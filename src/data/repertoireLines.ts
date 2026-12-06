@@ -1863,9 +1863,9 @@ const CURATED_SPECS: Record<string, CuratedLineSpec[]> = {
         17: {
           tag: { ru: 'Снимаем связку', uk: 'Знімаємо зв’язку', en: 'Break the Pin' },
           explanation: {
-            ru: 'Спокойно закрывайся слоном на d7 — снимаешь связку на c6, разгружаешь позицию и готовишь спокойное e6 + Be7 + O-O.',
-            uk: 'Спокійно закривайся слоном на d7 — знімаєш зв’язку й готуєш e6 + Be7 + O-O.',
-            en: 'Calmly block with Bd7 to break the pin and prepare e6 + Be7 + O-O with a great position.',
+            ru: 'Спокойно закрывайся слоном на d7 — снимаешь связку на c6, разгружаешь позицию и готовишь спокойное развитие королевского фланга и рокировку.',
+            uk: 'Спокійно закривайся слоном на d7 — знімаєш зв’язку й готуєш спокійний розвиток королівського флангу та рокіровку.',
+            en: 'Calmly block with Bd7 to break the pin and prepare smooth kingside development and castling.',
           },
         },
       },

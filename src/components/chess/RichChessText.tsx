@@ -61,16 +61,18 @@ const PROMO_EN_MAP: Record<string, string> = {
 };
 
 /**
- * Matches chess move notation inside RU/UK/EN prose without false-matching bare square names ("на g7")
- * or regular words:
+ * Matches genuine chess move notation inside RU/UK/EN prose without false-matching bare square names
+ * ("на g7!", "мат на c2!", "поле e5?") or regular words:
  * 1. Castling (O-O, O-O-O, 0-0, 0-0-0) with optional move number & annotation
  * 2. Piece moves (EN NBRQK or RU/UK Кр/К/С/Л/Ф/Т + square, e.g. 6...Сg7, 14...Лxc3!!, Bc4, Ng4!)
  * 3. Pawn captures (e.g. 3...cxd4, bxc3, exd5)
- * 4. Numbered/ellipsis pawn pushes (e.g. 5...g6, 7. f3, 12. h4!, ...d5)
- * 5. Annotated standalone pawn pushes (e.g. h5!, f3?, g6!)
+ * 4. Numbered or ellipsis pawn pushes (e.g. 5...g6, 7. f3, 12. h4!, ...d5!)
+ * 5. Unambiguous pawn promotions or checks (e.g. e8=Q, f7+, d5#)
+ *
+ * Bare square names with sentence punctuation (like "на g7!" or "на c2!") are intentionally NOT matched.
  */
 const MOVE_TOKEN_RE =
-  /(?<![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])(?:(?<num>(?:\d+\.{1,3}\s*|\.{3}))?(?<castle>O-O-O|O-O|0-0-0|0-0)|(?<numP>(?:\d+\.{1,3}\s*|\.{3}))?(?<pPrefix>Кр|[NBRQKКСЛФТ])(?<pDis>[a-h1-8])?(?<pCap>x)?(?<pDest>[a-h][1-8])(?<pPromo>=[NBRQКСЛФТ])?|(?<numC>(?:\d+\.{1,3}\s*|\.{3}))?(?<cFile>[a-h])x(?<cDest>[a-h][1-8])(?<cPromo>=[NBRQКСЛФТ])?|(?<numM>(?:\d+\.{1,3}\s*|\.{3}))(?<mDest>[a-h][1-8])(?<mPromo>=[NBRQКСЛФТ])?|(?<aDest>[a-h][1-8])(?<aPromo>=[NBRQКСЛФТ])?(?<aChk>[+#])?(?<aAnn>!!|\?\?|!\?|\?!|!|\?))(?<chk>[+#])?(?<ann>!!|\?\?|!\?|\?!|!|\?)?(?![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])/gu;
+  /(?<![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])(?:(?<num>(?:\d+\.{1,3}\s*|\.{3}))?(?<castle>O-O-O|O-O|0-0-0|0-0)|(?<numP>(?:\d+\.{1,3}\s*|\.{3}))?(?<pPrefix>Кр|[NBRQKКСЛФТ])(?<pDis>[a-h1-8])?(?<pCap>x)?(?<pDest>[a-h][1-8])(?<pPromo>=[NBRQКСЛФТ])?|(?<numC>(?:\d+\.{1,3}\s*|\.{3}))?(?<cFile>[a-h])x(?<cDest>[a-h][1-8])(?<cPromo>=[NBRQКСЛФТ])?|(?<numM>(?:\d+\.{1,3}\s*|\.{3}))(?<mDest>[a-h][1-8])(?<mPromo>=[NBRQКСЛФТ])?|(?<aDest>[a-h][1-8])(?:(?<aPromo>=[NBRQКСЛФТ])(?<aChk>[+#])?|(?<aChkOnly>[+#])|(?<aDoubleAnn>!!|\?\?|!\?|\?!)))(?<chk>[+#])?(?<ann>!!|\?\?|!\?|\?!|!|\?)?(?![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])/gu;
 
 export function normalizeSanForLookup(san: string): string {
   return san
@@ -128,8 +130,8 @@ function matchToParsedToken(match: RegExpExecArray, fallbackSide?: Side): Parsed
   if (!g) return null;
 
   const raw = match[0];
-  const chk = (g.chk ?? g.aChk ?? '') as string;
-  const ann = (g.ann ?? g.aAnn ?? '') as string;
+  const chk = (g.chk ?? g.aChk ?? g.aChkOnly ?? '') as string;
+  const ann = (g.ann ?? g.aDoubleAnn ?? '') as string;
 
   if (g.castle) {
     const moveNum = g.num?.trim();
@@ -272,7 +274,7 @@ function tryPlaySanOnFen(
   return null;
 }
 
-function tokenizeRichText(
+export function tokenizeRichText(
   text: string,
 ): Array<{ key: string; kind: 'text'; value: string } | { key: string; kind: 'move'; token: ParsedMoveToken }> {
   const nodes: Array<
@@ -420,10 +422,19 @@ export function resolveMovesInText(
       found = tryPlaySanOnFen(boardFen, tok.canonicalEnSan, tok.inferredSide, true);
     }
 
-    // Tier 6: Search recent context FENs in interactiveMoves (newest-first, then INITIAL_FEN)
+    // Tier 6: Search recent context FENs in interactiveMoves (direct first, then turn-flipped for future/opponent threats)
     if (!found && candidateFens.length > 0) {
       for (let i = candidateFens.length - 1; i >= 0; i--) {
         const hit = tryPlaySanOnFen(candidateFens[i], tok.canonicalEnSan, tok.inferredSide, false);
+        if (hit) {
+          found = hit;
+          break;
+        }
+      }
+    }
+    if (!found && candidateFens.length > 0) {
+      for (let i = candidateFens.length - 1; i >= 0; i--) {
+        const hit = tryPlaySanOnFen(candidateFens[i], tok.canonicalEnSan, tok.inferredSide, true);
         if (hit) {
           found = hit;
           break;
@@ -564,16 +575,12 @@ function ParsedMoveBadge({
       </span>
       <span className="font-mono text-[12.5px] font-black leading-none tracking-tight">
         {token.displayBody}
+        {token.annotation && <span className="opacity-95">{token.annotation}</span>}
       </span>
-      {token.annotation && (
-        <span className="font-mono text-[11.5px] font-black leading-none opacity-95">
-          {token.annotation}
-        </span>
-      )}
     </>
   );
 
-  const baseCls = `mx-[1px] inline-flex items-center gap-1 rounded-[7px] px-1.5 py-[2px] align-baseline transition ${toneCls} ${className}`;
+  const baseCls = `mx-[1px] inline-flex items-center gap-1 rounded-[7px] px-1.5 py-[2px] align-middle leading-none transition ${toneCls} ${className}`;
 
   // Use <button> only when clickable; use hoverable <span> when hover-only so it stays valid HTML inside <button> accordions!
   if (interactiveRef && onClickMove) {
@@ -628,13 +635,14 @@ export function RichChessText({
   onHoverMove,
   onClickMove,
 }: RichChessTextProps) {
+  const hasBoardContext = Boolean(boardFen || (interactiveMoves && interactiveMoves.length > 0));
   const nodes = useMemo(() => (text ? tokenizeRichText(text) : []), [text]);
   const resolvedMap = useMemo(
     () =>
-      onHoverMove || onClickMove
+      hasBoardContext
         ? resolveMovesInText(text, { boardFen, interactiveMoves })
         : new Map<string, InteractiveMoveRef>(),
-    [boardFen, interactiveMoves, onClickMove, onHoverMove, text],
+    [boardFen, hasBoardContext, interactiveMoves, text],
   );
 
   if (!text) return null;
@@ -646,6 +654,10 @@ export function RichChessText({
           return <Fragment key={n.key}>{n.value}</Fragment>;
         }
         const ref = resolvedMap.get(n.key);
+        // Ironclad rule: when rendered beside a live board, NEVER render an unverified / non-hoverable fake move badge!
+        if (hasBoardContext && !ref) {
+          return <Fragment key={n.key}>{n.token.raw}</Fragment>;
+        }
         return (
           <ParsedMoveBadge
             key={n.key}

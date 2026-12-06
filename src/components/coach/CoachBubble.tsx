@@ -2,12 +2,13 @@ import { BookmarkPlus, Check, Play } from 'lucide-react';
 import { MoveRatingBadge, RATING_META } from '../chess/MoveRatingBadge';
 import {
   MoveTokenBadge,
+  normalizeSanForLookup,
   RichChessText,
   type InteractiveMoveRef,
 } from '../chess/RichChessText';
 import { CoachAvatar, type CoachMood } from './CoachAvatar';
 import { useT } from '../../i18n/useT';
-import type { CoachFeedback } from '../../types/chess';
+import type { CoachFeedback, Side } from '../../types/chess';
 
 interface CoachBubbleProps {
   feedback: CoachFeedback | null;
@@ -50,6 +51,21 @@ export function CoachBubble({
   const moveSanOnly = feedback?.headline.includes(' — ')
     ? feedback.headline.split(' — ')[0]
     : feedback?.headline ?? '';
+
+  // Infer exact mover side from post-move boardFen (after a move is played, boardFen's turn is the opponent)
+  const inferredMoverSide: Side | undefined = boardFen
+    ? boardFen.split(' ')[1] === 'w'
+      ? 'black'
+      : 'white'
+    : undefined;
+  const playedMoveRef = interactiveMoves?.find(
+    (m) => normalizeSanForLookup(m.san) === normalizeSanForLookup(moveSanOnly),
+  );
+  const bestMoveRef = feedback?.bestSan
+    ? interactiveMoves?.find(
+        (m) => normalizeSanForLookup(m.san) === normalizeSanForLookup(feedback.bestSan ?? ''),
+      )
+    : undefined;
 
   const coachMood: CoachMood =
     thinking && !feedback
@@ -98,7 +114,13 @@ export function CoachBubble({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <MoveRatingBadge rating={feedback.rating} size="sm" />
-                  <MoveTokenBadge san={moveSanOnly} theme="light" />
+                  <MoveTokenBadge
+                    san={moveSanOnly}
+                    side={playedMoveRef?.side ?? inferredMoverSide}
+                    interactiveRef={playedMoveRef}
+                    onHoverMove={onHoverMove}
+                    theme="light"
+                  />
                   <span
                     className="rounded-md px-2 py-0.5 text-[11.5px] font-black text-white"
                     style={{ backgroundColor: ratingBg }}
@@ -147,7 +169,15 @@ export function CoachBubble({
             <Play className="h-4 w-4 fill-current" />
             <span className="inline-flex items-center gap-1.5">
               <span>{t.explorer.showBest}</span>
-              {feedback.bestSan && <MoveTokenBadge san={feedback.bestSan} theme="dark" />}
+              {feedback.bestSan && (
+                <MoveTokenBadge
+                  san={feedback.bestSan}
+                  side={bestMoveRef?.side ?? inferredMoverSide}
+                  interactiveRef={bestMoveRef}
+                  onHoverMove={onHoverMove}
+                  theme="dark"
+                />
+              )}
             </span>
           </button>
           {onSavePuzzle && (

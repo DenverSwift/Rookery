@@ -312,9 +312,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
         ],
         correctIndex: 0,
         explanation: {
-          en: 'The half-open c-file plus queenside expansion (...a6, ...b5, ...Rc8) is Black’s engine.',
-          uk: 'Напіввідкрита лінія c і наступ на ферзевому фланзі (...a6, ...b5, ...Rc8) — головна сила чорних.',
-          ru: 'Полуоткрытая линия c и наступление на ферзевом фланге (...a6, ...b5, ...Rc8) — главный мотор чёрных.',
+          en: 'The half-open c-file plus queenside expansion with your rook on the c-file is Black’s engine.',
+          uk: 'Напіввідкрита лінія c і наступ на ферзевому фланзі з турою на лінії c — головна сила чорних.',
+          ru: 'Полуоткрытая линия c и наступление на ферзевом фланге с ладьёй на линии c — главный мотор чёрных.',
         },
       },
     ],
@@ -1062,9 +1062,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
             ru: '2. f4 отвлекает пешку e5, чтобы захватить весь центр ходами d4 + e4.',
           },
           {
-            en: 'After O-O, your rook rockets down the open f-file toward f7.',
-            uk: 'Після O-O твоя тура одразу стріляє по відкритій лінії f у f7.',
-            ru: 'После O-O твоя ладья сразу стреляет по открытой линии f в пункт f7.',
+            en: 'After castling kingside, your rook rockets down the open f-file toward f7.',
+            uk: 'Після короткої рокіровки твоя тура одразу стріляє по відкритій лінії f у f7.',
+            ru: 'После короткой рокировки твоя ладья сразу стреляет по открытой линии f в пункт f7.',
           },
         ],
         moves: ['e4', 'e5', 'f4', 'exf4', 'Nf3'],
@@ -1083,9 +1083,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
             ru: '3. Nf3 сразу перекрывает опасный шах 3...Qh4+.',
           },
           {
-            en: 'Every tempo counts: develop Bc4, d4, O-O, and Bxf4.',
-            uk: 'Кожен темп на вагу золота: Bc4, d4, O-O і Bxf4.',
-            ru: 'Каждый темп на вес золота: Bc4, d4, O-O и Bxf4.',
+            en: 'Every tempo counts: develop Bc4, push d4, castle kingside, and reclaim f4 with the bishop.',
+            uk: 'Кожен темп на вагу золота: виведи Bc4, штовхни d4, рокіруй і відіграй пішака на f4 слоном.',
+            ru: 'Каждый темп на вес золота: выведи Bc4, захвати центр на d4, рокируй и отыграй пешку на f4 слоном.',
           },
         ],
         moves: ['e4', 'e5', 'f4', 'exf4', 'Nf3', 'd6', 'Bc4'],
@@ -1274,9 +1274,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
         title: { en: 'Blockade & Target c4', uk: 'Блокада й атака c4', ru: 'Блокада и атака на c4' },
         bullets: [
           {
-            en: 'After ...Bxc3+ bxc3, lock down c4 with ...c5, ...Nc6, and ...Ba6.',
-            uk: 'Після ...Bxc3+ bxc3 затискай слабкий c4 ходами ...c5, ...Nc6 і ...Ba6.',
-            ru: 'После ...Bxc3+ bxc3 атакуй слабую c4 ходами ...c5, ...Nc6 и ...Ba6.',
+            en: 'After trading on c3 to double White’s pawns, lock down the weak c4-pawn with c5, knight to c6, and bishop to a6.',
+            uk: 'Після розміну на c3 затискай слабкий пішак c4 ходами пешки на c5, коня на c6 і слона на a6.',
+            ru: 'После размена на c3 атакуй слабую пешку c4, выводя пешку на c5, коня на c6 и слона на a6.',
           },
           {
             en: 'Fast castling (...O-O) lets Black strike before White’s bishop pair wakes up.',
@@ -1844,9 +1844,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
             ru: 'Как и в Каро–Канне, выведи ...Bf5 или ...Bg4 ДО хода ...e6.',
           },
           {
-            en: 'Castle queenside (...O-O-O) or kingside cleanly once pieces are out.',
-            uk: 'Рокіруйся у довгу (...O-O-O) або коротку сторону після розвитку фігур.',
-            ru: 'Рокируйся в длинную (...O-O-O) или короткую сторону после развития.',
+            en: 'Castle queenside or kingside cleanly once your minor pieces are developed.',
+            uk: 'Рокіруйся в довгу або коротку сторону одразу після розвитку легких фігур.',
+            ru: 'Рокируйся в длинную или короткую сторону сразу после развития лёгких фигур.',
           },
         ],
         moves: ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qa5', 'd4', 'Nf6', 'Nf3', 'Bf5'],
@@ -2114,9 +2114,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
         title: { en: 'Push ...e5 or Attack the King', uk: 'Прорив ...e5 або атака короля', ru: 'Прорыв ...e5 или атака на короля' },
         bullets: [
           {
-            en: 'In the Leningrad, prepare the liberating ...e5 break with ...d6 and ...Qe8.',
-            uk: 'У Ленінградському готуй звільняючий прорив ...e5 ходами ...d6 і ...Qe8.',
-            ru: 'В Ленинградском готовь освобождающий прорыв ...e5 ходами ...d6 и ...Qe8.',
+            en: 'In the Leningrad setup, prepare the liberating central e5 break with d6 and queen to e8.',
+            uk: 'У Ленінградському готуй звільняючий прорив по центру e5 через d6 і ферзя на e8.',
+            ru: 'В Ленинградском готовь освобождающий прорыв по центру e5 через d6 и ферзя на e8.',
           },
           {
             en: 'In the Stonewall, plant a knight on e4 and swing the rook/queen to the kingside.',
@@ -2479,9 +2479,9 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
         title: { en: 'The Lion Setup (...Nbd7)', uk: 'Схема «Лев» (...Nbd7)', ru: 'Схема «Лев» (...Nbd7)' },
         bullets: [
           {
-            en: 'Keep e5 intact with ...Nbd7 + ...Be7 + ...c6, then expand with ...b5 or ...Qc7.',
-            uk: 'Тримай центр ходами ...Nbd7 + ...Be7 + ...c6, далі розгортай ...b5.',
-            ru: 'Держи центр ходами ...Nbd7 + ...Be7 + ...c6, затем разворачивай ...b5.',
+            en: 'Keep e5 intact with ...Nbd7 + ...Be7 + ...c6, then expand on the queenside with b5.',
+            uk: 'Тримай центр ходами ...Nbd7 + ...Be7 + ...c6, далі розгортай наступ на ферзевому фланзі.',
+            ru: 'Держи центр ходами ...Nbd7 + ...Be7 + ...c6, затем разворачивай наступление на ферзевом фланге.',
           },
           {
             en: 'Watch out for Bc4 + Ng5 targeting f7 before you castle!',
@@ -2680,7 +2680,6 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3'],
-        threatArrows: [{ from: 'e3', to: 'h6', tone: 'orange' }],
         acceptedSans: ['Bg7'],
         afterSolveSans: ['f3'],
         solvedArrows: [
@@ -3276,9 +3275,9 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
             ru: 'Обычно отдавать слона g7 страшно, но 12...h5! уже закрыл линию h — теперь взятие на h6 просто отправляет белого ферзя в отпуск на край доски, пока мы громим c1! Бей!',
           },
           flencher: {
-            en: 'Don’t flinch at trading your g7-bishop: with h5 locking the h-file, White has no checkmate on the kingside, and 14. Qxh6 strands their queen completely offside. Capture on h6.',
-            uk: 'Не бійся розміну: при закритій лінії h у білих немає мату, а 14. Фxh6 відправляє їхнього ферзя на край дошки. Бий на h6.',
-            ru: 'Не дёргайся из-за размена слона: при запертой линии h у белых нет мата, а после 14. Фxh6 их ферзь окажется полностью отрезан от ферзевого фланга. Бей на h6.',
+            en: 'Don’t flinch at trading your g7-bishop: with h5 locking the h-file, White has no checkmate on the kingside, and recapturing on h6 strands their queen completely offside. Capture on h6.',
+            uk: 'Не бійся розміну: при закритій лінії h у білих немає мату, а взяття на h6 відправляє їхнього ферзя на край дошки. Бий на h6.',
+            ru: 'Не дёргайся из-за размена слона: при запертой линии h у белых нет мата, а после ответного взятия на h6 их ферзь окажется полностью отрезан от ферзевого фланга. Бей на h6.',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'h5', 'Bh6'],

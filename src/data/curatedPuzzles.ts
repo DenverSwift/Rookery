@@ -7,7 +7,7 @@ import type { CustomPuzzle } from '../types/chess';
 export const CURATED_OPENING_PUZZLES: CustomPuzzle[] = [
   {
     id: 'curated-kg-bc5-d4',
-    title: "King's Gambit: Punish 3...Bc5?",
+    title: "King's Gambit: Punish the Early Bishop",
     familyId: 'kings-gambit',
     familyName: "King's Gambit",
     side: 'white',
@@ -142,7 +142,7 @@ export const CURATED_OPENING_PUZZLES: CustomPuzzle[] = [
   },
   {
     id: 'curated-petrov-trap',
-    title: "Petrov's Defense: Punish 3...Nxe4?",
+    title: "Petrov's Defense: Punish the Greedy Knight",
     familyId: 'petrovs-defense',
     familyName: "Petrov's Defense",
     side: 'white',

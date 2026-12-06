@@ -481,7 +481,7 @@ export function ChessBoard({
         );
       })()}
 
-      {/* Tactical SVG Arrows */}
+      {/* Tactical SVG Arrows (single unified vector path — zero alpha-overlap seam in arrowhead!) */}
       {arrows.length > 0 && (
         <svg
           className="pointer-events-none absolute inset-0 z-20 h-full w-full"
@@ -494,38 +494,52 @@ export function ChessBoard({
             const dx = p2.x - p1.x;
             const dy = p2.y - p1.y;
             const len = Math.hypot(dx, dy);
-            if (len < 1) return null;
+            if (len < 12) return null;
             const ux = dx / len;
             const uy = dy / len;
-            // Shorten end so arrowhead sits cleanly on square center
-            const endX = p2.x - ux * 24;
-            const endY = p2.y - uy * 24;
-            const tipX = p2.x - ux * 4;
-            const tipY = p2.y - uy * 4;
             const perpX = -uy;
             const perpY = ux;
-            const color = arrow.color || 'rgba(129, 182, 76, 0.88)';
-            const headBaseX = tipX - ux * 34;
-            const headBaseY = tipY - uy * 34;
-            const leftX = headBaseX + perpX * 22;
-            const leftY = headBaseY + perpY * 22;
-            const rightX = headBaseX - perpX * 22;
-            const rightY = headBaseY - perpY * 22;
 
-            return (
-              <g key={`${arrow.from}-${arrow.to}-${i}`}>
-                <line
-                  x1={p1.x}
-                  y1={p1.y}
-                  x2={endX}
-                  y2={endY}
-                  stroke={color}
-                  strokeWidth="16"
-                  strokeLinecap="round"
-                />
-                <polygon points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`} fill={color} />
-              </g>
-            );
+            // Start tail cleanly offset from square center so it doesn't obscure the piece icon
+            const startOffset = Math.min(20, len * 0.2);
+            const tailX = p1.x + ux * startOffset;
+            const tailY = p1.y + uy * startOffset;
+            const tipX = p2.x - ux * 6;
+            const tipY = p2.y - uy * 6;
+            const headLen = Math.min(34, len * 0.42);
+            const headBaseX = tipX - ux * headLen;
+            const headBaseY = tipY - uy * headLen;
+
+            const halfShaft = 8;
+            const halfHead = 21;
+
+            const tLeftX = tailX + perpX * halfShaft;
+            const tLeftY = tailY + perpY * halfShaft;
+            const tRightX = tailX - perpX * halfShaft;
+            const tRightY = tailY - perpY * halfShaft;
+            const sLeftX = headBaseX + perpX * halfShaft;
+            const sLeftY = headBaseY + perpY * halfShaft;
+            const sRightX = headBaseX - perpX * halfShaft;
+            const sRightY = headBaseY - perpY * halfShaft;
+            const hLeftX = headBaseX + perpX * halfHead;
+            const hLeftY = headBaseY + perpY * halfHead;
+            const hRightX = headBaseX - perpX * halfHead;
+            const hRightY = headBaseY - perpY * halfHead;
+
+            const d = [
+              `M ${tLeftX.toFixed(1)} ${tLeftY.toFixed(1)}`,
+              `L ${sLeftX.toFixed(1)} ${sLeftY.toFixed(1)}`,
+              `L ${hLeftX.toFixed(1)} ${hLeftY.toFixed(1)}`,
+              `L ${tipX.toFixed(1)} ${tipY.toFixed(1)}`,
+              `L ${hRightX.toFixed(1)} ${hRightY.toFixed(1)}`,
+              `L ${sRightX.toFixed(1)} ${sRightY.toFixed(1)}`,
+              `L ${tRightX.toFixed(1)} ${tRightY.toFixed(1)}`,
+              `A ${halfShaft} ${halfShaft} 0 0 1 ${tLeftX.toFixed(1)} ${tLeftY.toFixed(1)}`,
+              'Z',
+            ].join(' ');
+
+            const color = arrow.color || 'rgba(129, 182, 76, 0.88)';
+            return <path key={`${arrow.from}-${arrow.to}-${i}`} d={d} fill={color} />;
           })}
         </svg>
       )}
