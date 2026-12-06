@@ -2193,7 +2193,7 @@ export function TrainerPage() {
                   type="button"
                   onClick={() => trainingLines.length > 1 && setBranchMenuOpen((o) => !o)}
                   className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition ${
-                    trainingLines.length > 1 ? 'hover:bg-[#262c38]' : ''
+                    trainingLines.length > 1 ? 'hover:bg-[#262c38]' : 'cursor-default'
                   }`}
                 >
                   <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-md bg-[#262c38] px-1.5 font-mono text-[11px] font-black text-[#b0ec74]">
