@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import {
   coordsToSquare,
@@ -37,6 +37,13 @@ interface DragState {
   moved: boolean;
 }
 
+interface CapturedGhost {
+  id: number;
+  piece: string;
+  displayRow: number;
+  displayCol: number;
+}
+
 export function ChessBoard({
   fen,
   orientation = 'white',
@@ -49,9 +56,15 @@ export function ChessBoard({
   className = '',
 }: ChessBoardProps) {
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const pieceImgRefs = useRef<Map<string, HTMLImageElement>>(new Map());
+  const prevBoardRef = useRef<{ fen: string; matrix: (string | null)[][] } | null>(null);
+  const justDraggedRef = useRef<{ from: string; to: string; ts: number } | null>(null);
+  const ghostIdRef = useRef(1);
+
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string; color: 'w' | 'b' } | null>(null);
+  const [capturedGhosts, setCapturedGhosts] = useState<CapturedGhost[]>([]);
 
   const safeFen = fen || INITIAL_FEN;
   const flipped = orientation === 'black';
@@ -77,6 +90,126 @@ export function ChessBoard({
     }
     return { chess: instance, matrix: mat, inCheckKingSquare: checkSq };
   }, [safeFen]);
+
+  // Smooth Chess.com-style GPU FLIP animation whenever the position advances/reverts by a single move
+  useLayoutEffect(() => {
+    const prev = prevBoardRef.current;
+    prevBoardRef.current = { fen: safeFen, matrix };
+    if (!prev || prev.fen === safeFen) return;
+
+    const removed: Array<{ piece: string; r: number; c: number }> = [];
+    const added: Array<{ piece: string; r: number; c: number }> = [];
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const before = prev.matrix[r]?.[c] ?? null;
+        const after = matrix[r]?.[c] ?? null;
+        if (before !== after) {
+          if (before) removed.push({ piece: before, r, c });
+          if (after) added.push({ piece: after, r, c });
+        }
+      }
+    }
+
+    // Only animate real single moves (1 normal/capture/promotion move or 2 pieces for castling)
+    if (added.length === 0 || added.length > 2 || removed.length > 3) return;
+
+    const usedRemoved = new Set<number>();
+    const transitions: Array<{ fromR: number; fromC: number; toR: number; toC: number; piece: string }> = [];
+
+    for (const add of added) {
+      // Exact piece match first
+      let matchIdx = removed.findIndex((rem, idx) => !usedRemoved.has(idx) && rem.piece === add.piece);
+      // Promotion fallback: pawn of same color disappearing from rank 2/7
+      if (matchIdx === -1) {
+        const pawnCode = `${add.piece[0]}P`;
+        matchIdx = removed.findIndex(
+          (rem, idx) => !usedRemoved.has(idx) && rem.piece === pawnCode && (rem.r === 1 || rem.r === 6),
+        );
+      }
+      if (matchIdx !== -1) {
+        usedRemoved.add(matchIdx);
+        const rem = removed[matchIdx];
+        transitions.push({
+          fromR: rem.r,
+          fromC: rem.c,
+          toR: add.r,
+          toC: add.c,
+          piece: add.piece,
+        });
+      }
+    }
+
+    if (!transitions.length) return;
+
+    // Fade out captured opponent piece smoothly while attacker glides in
+    const newGhosts: CapturedGhost[] = [];
+    removed.forEach((rem, idx) => {
+      if (!usedRemoved.has(idx)) {
+        newGhosts.push({
+          id: ghostIdRef.current++,
+          piece: rem.piece,
+          displayRow: flipped ? 7 - rem.r : rem.r,
+          displayCol: flipped ? 7 - rem.c : rem.c,
+        });
+      }
+    });
+    if (newGhosts.length) {
+      setCapturedGhosts(newGhosts);
+    }
+
+    const recentDrag = justDraggedRef.current;
+    const isFreshDrag = recentDrag && Date.now() - recentDrag.ts < 350;
+    const timers: number[] = [];
+
+    for (const tr of transitions) {
+      const fromSq = coordsToSquare(tr.fromR, tr.fromC);
+      const toSq = coordsToSquare(tr.toR, tr.toC);
+      // Skip sliding animation for the piece the user just physically dropped via pointer drag
+      if (isFreshDrag && recentDrag.from === fromSq && recentDrag.to === toSq) {
+        continue;
+      }
+
+      const img = pieceImgRefs.current.get(toSq);
+      if (!img) continue;
+
+      const fromDisplayRow = flipped ? 7 - tr.fromR : tr.fromR;
+      const fromDisplayCol = flipped ? 7 - tr.fromC : tr.fromC;
+      const toDisplayRow = flipped ? 7 - tr.toR : tr.toR;
+      const toDisplayCol = flipped ? 7 - tr.toC : tr.toC;
+
+      // Piece image is 88% of square size, so 1 square = (100 / 0.88)% of image width
+      const dxPct = ((fromDisplayCol - toDisplayCol) * 100) / 0.88;
+      const dyPct = ((fromDisplayRow - toDisplayRow) * 100) / 0.88;
+
+      img.style.transition = 'none';
+      img.style.transform = `translate3d(${dxPct}%, ${dyPct}%, 0)`;
+      img.style.zIndex = '25';
+      // Commit start transform before paint
+      void img.getBoundingClientRect();
+
+      img.style.transition = 'transform 210ms cubic-bezier(0.22, 1, 0.36, 1)';
+      img.style.transform = 'translate3d(0, 0, 0)';
+
+      const timer = window.setTimeout(() => {
+        img.style.transition = '';
+        img.style.transform = '';
+        img.style.zIndex = '';
+      }, 235);
+      timers.push(timer);
+    }
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [flipped, matrix, safeFen]);
+
+  // Clear captured piece fade-out ghosts after animation finishes
+  useEffect(() => {
+    if (!capturedGhosts.length) return;
+    const id = window.setTimeout(() => setCapturedGhosts([]), 190);
+    return () => window.clearTimeout(id);
+  }, [capturedGhosts]);
 
   const legalTargets = useMemo(() => {
     const activeFrom = dragState?.from ?? selectedSquare;
@@ -182,8 +315,10 @@ export function ChessBoard({
     if (moved) {
       const dropSq = getSquareFromPointer(e.clientX, e.clientY);
       if (dropSq && dropSq !== from) {
+        justDraggedRef.current = { from, to: dropSq, ts: Date.now() };
         const ok = attemptMove(from, dropSq);
         if (!ok) {
+          justDraggedRef.current = null;
           setSelectedSquare(null);
         }
       }
@@ -290,19 +425,44 @@ export function ChessBoard({
                 <span className="pointer-events-none absolute inset-[5%] z-10 rounded-full border-[6px] border-black/22" />
               )}
 
+              {/* Piece Hint pulse ring (ChessReps Level 1 hint) */}
+              {isHintSquare && (
+                <span className="pointer-events-none absolute inset-[6%] z-10 animate-pulse rounded-full border-[4px] border-[#f7c631] shadow-[0_0_12px_rgba(247,198,49,0.65)]" />
+              )}
+
               {/* Chess piece SVG */}
               {piece && !isBeingDragged && (
                 <img
+                  ref={(el) => {
+                    if (el) pieceImgRefs.current.set(square, el);
+                    else pieceImgRefs.current.delete(square);
+                  }}
                   src={pieceCodeToAsset(piece)}
                   alt={piece}
                   draggable={false}
-                  className="pointer-events-none z-10 h-[88%] w-[88%] object-contain drop-shadow-[0_3px_3px_rgba(0,0,0,0.28)]"
+                  className="pointer-events-none relative z-10 h-[88%] w-[88%] object-contain will-change-transform drop-shadow-[0_3px_3px_rgba(0,0,0,0.28)]"
                 />
               )}
             </div>
           );
         })}
       </div>
+
+      {/* Smoothly fading captured piece ghost */}
+      {capturedGhosts.map((g) => (
+        <span
+          key={g.id}
+          className="pointer-events-none absolute z-10 flex h-[12.5%] w-[12.5%] items-center justify-center animate-capture-fade"
+          style={{ left: `${g.displayCol * 12.5}%`, top: `${g.displayRow * 12.5}%` }}
+        >
+          <img
+            src={pieceCodeToAsset(g.piece)}
+            alt=""
+            draggable={false}
+            className="h-[88%] w-[88%] object-contain"
+          />
+        </span>
+      ))}
 
       {/* Chess.com corner move classification badge overlay (sits cleanly on corner, never crowds piece) */}
       {moveRating && (() => {

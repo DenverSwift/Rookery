@@ -1,20 +1,48 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { CheckCircle2, Flame, Lightbulb, RefreshCw, Sparkles, Trophy } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookmarkPlus,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Flame,
+  GitBranch,
+  Lightbulb,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
 import { db, recordActivity } from '../db/database';
 import { ensureSrsCardsForVariation, extractVariationLines, gradeSrsCard } from '../engine/srsEngine';
+import { stockfish } from '../engine/stockfishClient';
+import { classifyMove } from '../engine/moveClassifier';
+import { buildRuleCoachFeedback } from '../engine/ruleCoach';
+import { buildMoveIdeaHint } from '../engine/moveHints';
+import {
+  findBookAlternativeInFamily,
+  judgeUnexpectedMove,
+  pickSparringOpponentMove,
+  type SparringStyle,
+  type UnexpectedMoveVerdict,
+} from '../engine/trainerJudge';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
-import { useAppStore } from '../store/useAppStore';
-import { INITIAL_FEN } from '../utils/chessHelpers';
+import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
 import { formatPlySan } from '../utils/treeHelpers';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../utils/sound';
+import { useAppStore } from '../store/useAppStore';
 import type {
   MoveRating,
   OpeningFamilySummary,
@@ -24,7 +52,20 @@ import type {
   SrsCard,
 } from '../types/chess';
 
-type TrainMode = 'learn' | 'practice';
+type TrainMode = 'learn' | 'practice' | 'sparring';
+type DrillStatus = 'turn' | 'checking' | 'reviewing_mistake' | 'correct' | 'complete';
+
+interface SparringMoveRecord {
+  ply: number;
+  san: string;
+  uci: string;
+  fen: string;
+  mover: Side;
+  rating?: MoveRating;
+  isOpponentMistake?: boolean;
+}
+
+const SPARRING_PLAYER_MOVES_TARGET = 8;
 
 export function TrainerPage() {
   const t = useT();
@@ -39,50 +80,97 @@ export function TrainerPage() {
   const [selectedFamilyId, setSelectedFamilyId] = useState(initialOpening);
   const [selectedVarId, setSelectedVarId] = useState(initialVariation);
   const [playSide, setPlaySide] = useState<Side>('white');
-  const [mode, setMode] = useState<TrainMode>('practice');
+  const [mode, setMode] = useState<TrainMode>('learn');
 
-  // Learn mode line state
+  // Learn mode state (ChessReps 3-tier scaffolding + recall confirmation)
   const [lines, setLines] = useState<OpeningStep[][]>([]);
   const [lineIdx, setLineIdx] = useState(0);
   const [stepIdx, setStepIdx] = useState(0);
+  const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
+  const [recallPass, setRecallPass] = useState(false);
+  const [lineUsedFullHintOrError, setLineUsedFullHintOrError] = useState(false);
 
   // Practice SRS state
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
   const [cardIdx, setCardIdx] = useState(0);
   const [cardHadError, setCardHadError] = useState(false);
 
-  // Shared board feedback
-  const [status, setStatus] = useState<'turn' | 'correct' | 'wrong' | 'complete'>('turn');
-  const [showHint, setShowHint] = useState(false);
+  // Sparring state (Live non-linear opponent + realistic club mistakes)
+  const [sparringStyle, setSparringStyle] = useState<SparringStyle>('club');
+  const [sparringFen, setSparringFen] = useState<string>(INITIAL_FEN);
+  const [sparringHistory, setSparringHistory] = useState<SparringMoveRecord[]>([]);
+  const [sparringOpponentThinking, setSparringOpponentThinking] = useState(false);
+  const [sparringOpponentSlipped, setSparringOpponentSlipped] = useState(false);
+  const [sparringAlreadyBlundered, setSparringAlreadyBlundered] = useState(false);
+  const [sparringEvalText, setSparringEvalText] = useState<string>('0.0');
+  const [sparringBanner, setSparringBanner] = useState<{
+    tone: 'neutral' | 'good' | 'alert';
+    title: string;
+    detail?: string;
+  } | null>(null);
+  const [sparringScores, setSparringScores] = useState<number[]>([]);
+
+  // Shared interactive board & refutation state
+  const [status, setStatus] = useState<DrillStatus>('turn');
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [ratingBadge, setRatingBadge] = useState<{ square: string; rating: MoveRating } | null>(null);
   const [streakDays, setStreakDays] = useState(0);
 
+  // Unexpected move / Chess.com refutation animation state
+  const [overrideFen, setOverrideFen] = useState<string | null>(null);
+  const [verdict, setVerdict] = useState<UnexpectedMoveVerdict | null>(null);
+  const [refutationShown, setRefutationShown] = useState(false);
+  const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
+  const [puzzleSaved, setPuzzleSaved] = useState(false);
+
+  // Guard stale async callbacks & timers
+  const actionEpochRef = useRef(0);
+  const refutationTimerRef = useRef<number | null>(null);
+  const opponentTimerRef = useRef<number | null>(null);
+
+  const clearPendingTimers = useCallback(() => {
+    if (refutationTimerRef.current !== null) {
+      window.clearTimeout(refutationTimerRef.current);
+      refutationTimerRef.current = null;
+    }
+    if (opponentTimerRef.current !== null) {
+      window.clearTimeout(opponentTimerRef.current);
+      opponentTimerRef.current = null;
+    }
+  }, []);
+
+  const clearFeedbackOverlays = useCallback(() => {
+    clearPendingTimers();
+    setOverrideFen(null);
+    setVerdict(null);
+    setRefutationShown(false);
+    setRefutationArrow(null);
+    setPuzzleSaved(false);
+  }, [clearPendingTimers]);
+
+  // Load opening list and streak
   useEffect(() => {
     void loadOpeningsIndex().then((idx) => setFamilies(idx.families));
     void db.userStats.get('global').then((st) => {
       if (st) setStreakDays(st.streakDays);
     });
-  }, []);
+    return () => {
+      clearPendingTimers();
+      stockfish.stop();
+    };
+  }, [clearPendingTimers]);
 
-  // Load family tree & reset trainer session
+  // Load selected opening family tree
   useEffect(() => {
     let alive = true;
     setLastFamilyId(selectedFamilyId);
-    loadFamilyTree(selectedFamilyId)
-      .then((data) => {
-        if (!alive) return;
-        setFamily(data);
-        setPlaySide(data.side);
-        const matchedVar =
-          data.variations.find((v) => v.id === selectedVarId) ?? data.variations[0] ?? null;
-        if (matchedVar) {
-          setSelectedVarId(matchedVar.id);
-        }
-      })
-      .catch(() => {
-        if (alive) setFamily(null);
-      });
+    loadFamilyTree(selectedFamilyId).then((data) => {
+      if (!alive) return;
+      setFamily(data);
+      setPlaySide(data.side);
+      const validVar = data.variations.find((v) => v.id === selectedVarId)?.id ?? data.variations[0]?.id ?? '';
+      setSelectedVarId(validVar);
+    });
     return () => {
       alive = false;
     };
@@ -93,104 +181,299 @@ export function TrainerPage() {
     return family.variations.find((v) => v.id === selectedVarId) ?? family.variations[0] ?? null;
   }, [family, selectedVarId]);
 
-  // Build Learn lines & SRS cards whenever variation or playSide changes
+  // Reset & initialize Learn/Practice data when opening/variation/side changes
   useEffect(() => {
     if (!family || !activeVariation) return;
     let alive = true;
+    actionEpochRef.current += 1;
+    clearFeedbackOverlays();
 
-    const extracted = extractVariationLines(family, activeVariation, 8);
+    const extracted = extractVariationLines(family, activeVariation);
     setLines(extracted);
     setLineIdx(0);
     setStepIdx(0);
+    setHintLevel(0);
+    setRecallPass(false);
+    setLineUsedFullHintOrError(false);
     setStatus('turn');
-    setShowHint(false);
     setLastMove(null);
     setRatingBadge(null);
+    setCardHadError(false);
 
     void ensureSrsCardsForVariation(family, activeVariation, playSide).then((cards) => {
       if (!alive) return;
-      // Sort due cards first
-      const sorted = [...cards].sort((a, b) => a.dueAt - b.dueAt);
-      setSrsCards(sorted);
+      setSrsCards(cards);
       setCardIdx(0);
-      setCardHadError(false);
     });
 
     return () => {
       alive = false;
     };
-  }, [activeVariation, family, playSide]);
+  }, [activeVariation, clearFeedbackOverlays, family, playSide]);
 
+  // Initialize a fresh Sparring session
+  const startSparringGame = useCallback(
+    (fam: OpeningFamilyTree | null = family, side: Side = playSide) => {
+      if (!fam) return;
+      actionEpochRef.current += 1;
+      clearFeedbackOverlays();
+      stockfish.stop();
+
+      const rootMoves: SparringMoveRecord[] = fam.rootMoves.map((m) => ({
+        ply: m.ply,
+        san: m.san,
+        uci: m.uci,
+        fen: m.fen,
+        mover: m.ply % 2 === 1 ? 'white' : 'black',
+        rating: 'book',
+      }));
+      const lastRoot = fam.rootMoves[fam.rootMoves.length - 1];
+
+      setSparringFen(fam.rootFen);
+      setSparringHistory(rootMoves);
+      setSparringOpponentThinking(false);
+      setSparringOpponentSlipped(false);
+      setSparringAlreadyBlundered(false);
+      setSparringEvalText('0.0');
+      setSparringScores([]);
+      setSparringBanner({
+        tone: 'neutral',
+        title: localizeOpeningName(fam.id, fam.name, lang),
+        detail: t.trainer.sparringIntro,
+      });
+      setStatus('turn');
+      setLastMove(
+        lastRoot?.uci && lastRoot.uci.length >= 4
+          ? { from: lastRoot.uci.slice(0, 2), to: lastRoot.uci.slice(2, 4) }
+          : null,
+      );
+      setRatingBadge(null);
+
+      // Keep side cleanly referenced
+      void side;
+    },
+    [clearFeedbackOverlays, family, lang, playSide, t.trainer.sparringIntro],
+  );
+
+  // Auto-init Sparring when entering sparring mode or changing opening/side/style
+  useEffect(() => {
+    if (mode !== 'sparring' || !family) return;
+    startSparringGame(family, playSide);
+  }, [family, mode, playSide, sparringStyle, startSparringGame]);
+
+  // Sparring: trigger live opponent move whenever it's opponent's turn
+  useEffect(() => {
+    if (mode !== 'sparring' || !family || status !== 'turn' || sparringOpponentThinking) return;
+    const chess = new Chess(sparringFen);
+    if (chess.isGameOver()) {
+      setStatus('complete');
+      return;
+    }
+
+    const turnSide: Side = chess.turn() === 'w' ? 'white' : 'black';
+    if (turnSide === playSide) return;
+
+    const epoch = actionEpochRef.current;
+    setSparringOpponentThinking(true);
+
+    opponentTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const choice = await pickSparringOpponentMove({
+            family,
+            fen: sparringFen,
+            style: sparringStyle,
+            plyCount: sparringHistory.length,
+            alreadyBlundered: sparringAlreadyBlundered,
+          });
+          if (epoch !== actionEpochRef.current) return;
+          if (!choice) {
+            setSparringOpponentThinking(false);
+            setStatus('complete');
+            return;
+          }
+
+          playMoveSound(choice.san.includes('x'));
+          setSparringFen(choice.fenAfter);
+          setLastMove({ from: choice.uci.slice(0, 2), to: choice.uci.slice(2, 4) });
+          setRatingBadge(
+            choice.isMistake
+              ? { square: choice.uci.slice(2, 4), rating: 'mistake' }
+              : choice.isBook
+                ? { square: choice.uci.slice(2, 4), rating: 'book' }
+                : null,
+          );
+
+          const oppSide: Side = playSide === 'white' ? 'black' : 'white';
+          setSparringHistory((prev) => [
+            ...prev,
+            {
+              ply: prev.length + 1,
+              san: choice.san,
+              uci: choice.uci,
+              fen: choice.fenAfter,
+              mover: oppSide,
+              rating: choice.isMistake ? 'mistake' : choice.isBook ? 'book' : undefined,
+              isOpponentMistake: choice.isMistake,
+            },
+          ]);
+
+          if (choice.isMistake) {
+            setSparringOpponentSlipped(true);
+            setSparringAlreadyBlundered(true);
+            setSparringBanner({
+              tone: 'alert',
+              title: t.trainer.sparringBlunderAlert,
+              detail: `${choice.san}?`,
+            });
+          } else {
+            setSparringOpponentSlipped(false);
+            const branchTxt = choice.branchLabel ? localizeVariationName(choice.branchLabel, lang) : '';
+            setSparringBanner({
+              tone: 'neutral',
+              title: `${t.trainer.opponentReplies}: ${choice.san}`,
+              detail: branchTxt || undefined,
+            });
+          }
+        } catch {
+          /* cancelled */
+        } finally {
+          if (epoch === actionEpochRef.current) {
+            setSparringOpponentThinking(false);
+          }
+        }
+      })();
+    }, 420);
+
+    return () => {
+      if (opponentTimerRef.current !== null) {
+        window.clearTimeout(opponentTimerRef.current);
+        opponentTimerRef.current = null;
+      }
+    };
+  }, [
+    family,
+    lang,
+    mode,
+    playSide,
+    sparringAlreadyBlundered,
+    sparringFen,
+    sparringHistory.length,
+    sparringOpponentThinking,
+    sparringStyle,
+    status,
+    t.trainer.opponentReplies,
+    t.trainer.sparringBlunderAlert,
+  ]);
+
+  // Derived active state for Learn & Practice
   const currentLine = lines[lineIdx] ?? [];
+  const currentStep = currentLine[stepIdx] ?? null;
   const currentCard = srsCards[cardIdx] ?? null;
 
-  // Auto-play opponent moves in Learn mode
-  useEffect(() => {
-    if (mode !== 'learn' || status === 'complete') return;
-    if (!currentLine.length || stepIdx >= currentLine.length) return;
+  const baseFen = useMemo(() => {
+    if (mode === 'sparring') return sparringFen;
+    if (mode === 'practice') return currentCard?.fen ?? family?.rootFen ?? INITIAL_FEN;
+    if (stepIdx === 0) return INITIAL_FEN;
+    return currentLine[stepIdx - 1]?.fen ?? INITIAL_FEN;
+  }, [currentCard?.fen, currentLine, family?.rootFen, mode, sparringFen, stepIdx]);
 
-    const step = currentLine[stepIdx];
-    const mover: Side = step.ply % 2 === 1 ? 'white' : 'black';
-    if (mover !== playSide) {
-      const timer = window.setTimeout(() => {
-        playMoveSound(step.san.includes('x'));
-        setLastMove({ from: step.uci.slice(0, 2), to: step.uci.slice(2, 4) });
-        setRatingBadge({ square: step.uci.slice(2, 4), rating: 'book' });
+  const displayedFen = overrideFen ?? baseFen;
+
+  const expectedUci = useMemo(() => {
+    if (mode === 'sparring') return '';
+    if (mode === 'practice') return currentCard?.expectedUci ?? '';
+    return currentStep?.uci ?? '';
+  }, [currentCard?.expectedUci, currentStep?.uci, mode]);
+
+  const expectedSan = useMemo(() => {
+    if (mode === 'sparring') return '';
+    if (mode === 'practice') return currentCard?.expectedSan ?? '';
+    return currentStep?.san ?? '';
+  }, [currentCard?.expectedSan, currentStep?.san, mode]);
+
+  // Conceptual non-spoiler idea hint for Learn mode (Level 0 & Level 1)
+  const ideaHint = useMemo(() => {
+    if (mode !== 'learn' || !expectedUci || status === 'complete') return null;
+    return buildMoveIdeaHint(baseFen, expectedUci, lang);
+  }, [baseFen, expectedUci, lang, mode, status]);
+
+  // Learn mode: smoothly animate opponent's reply on opponent's turn
+  useEffect(() => {
+    if (mode !== 'learn' || status === 'complete' || status === 'reviewing_mistake' || status === 'checking') {
+      return;
+    }
+    if (!currentStep) return;
+
+    const turnSide: Side = currentStep.ply % 2 === 1 ? 'white' : 'black';
+    if (turnSide !== playSide) {
+      opponentTimerRef.current = window.setTimeout(() => {
+        playMoveSound(currentStep.san.includes('x'));
+        setLastMove({ from: currentStep.uci.slice(0, 2), to: currentStep.uci.slice(2, 4) });
+        setRatingBadge({ square: currentStep.uci.slice(2, 4), rating: 'book' });
+        setHintLevel(0);
         if (stepIdx + 1 >= currentLine.length) {
+          setStepIdx(currentLine.length);
           setStatus('complete');
-          playSuccessSound();
+          void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
         } else {
           setStepIdx((s) => s + 1);
+          setStatus('turn');
         }
-      }, 360);
-      return () => window.clearTimeout(timer);
-    }
-  }, [currentLine, mode, playSide, status, stepIdx]);
-
-  // Compute current FEN & expected UCI for either mode
-  const { currentFen, expectedUci, expectedSan, progressPct } = useMemo(() => {
-    if (mode === 'practice') {
-      if (!currentCard) {
-        return { currentFen: family?.rootFen ?? INITIAL_FEN, expectedUci: '', expectedSan: '', progressPct: 100 };
-      }
-      const solvedFen = status === 'correct'
-        ? currentCard.lineMoves[currentCard.lineMoves.length - 1]?.fen ?? currentCard.fen
-        : currentCard.fen;
-      const pct = srsCards.length ? Math.round(((cardIdx + (status === 'correct' ? 1 : 0)) / srsCards.length) * 100) : 0;
-      return {
-        currentFen: solvedFen,
-        expectedUci: currentCard.expectedUci,
-        expectedSan: currentCard.expectedSan,
-        progressPct: pct,
+      }, 390);
+      return () => {
+        if (opponentTimerRef.current !== null) {
+          window.clearTimeout(opponentTimerRef.current);
+          opponentTimerRef.current = null;
+        }
       };
     }
+  }, [currentLine.length, currentStep, mode, playSide, status, stepIdx]);
 
-    // Learn mode
-    const fen = stepIdx > 0 ? currentLine[stepIdx - 1]?.fen ?? INITIAL_FEN : INITIAL_FEN;
-    const step = currentLine[stepIdx];
-    const pct = currentLine.length ? Math.round((stepIdx / currentLine.length) * 100) : 0;
-    return {
-      currentFen: fen,
-      expectedUci: step?.uci ?? '',
-      expectedSan: step?.san ?? '',
-      progressPct: pct,
-    };
-  }, [cardIdx, currentCard, currentLine, family, mode, srsCards.length, status, stepIdx]);
+  // Progress bar across all 3 modes
+  const progressPct = useMemo(() => {
+    if (mode === 'sparring') {
+      const played = sparringScores.length;
+      return Math.min(100, Math.round((played / SPARRING_PLAYER_MOVES_TARGET) * 100));
+    }
+    if (mode === 'practice') {
+      if (!srsCards.length) return 0;
+      const done = status === 'complete' ? srsCards.length : cardIdx;
+      return Math.round((done / srsCards.length) * 100);
+    }
+    if (!currentLine.length) return 0;
+    return Math.round((stepIdx / currentLine.length) * 100);
+  }, [cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
 
+  // Board arrows: ONLY show answer arrow on Hint Level 2 (NEVER auto-spoil on Level 0!)
+  // + red refutation arrow when Chess.com refutation is shown!
   const arrows: BoardArrow[] = useMemo(() => {
-    const shouldGuide = (mode === 'learn' && status === 'turn') || showHint;
-    if (!shouldGuide || !expectedUci || expectedUci.length < 4) return [];
-    return [
-      {
-        from: expectedUci.slice(0, 2),
-        to: expectedUci.slice(2, 4),
-        color: mode === 'learn' ? 'rgba(38, 194, 163, 0.85)' : 'rgba(247, 198, 49, 0.9)',
-      },
-    ];
-  }, [expectedUci, mode, showHint, status]);
+    if (refutationArrow) return [refutationArrow];
+    if (mode === 'sparring') return [];
+    if (status === 'turn' && hintLevel === 2 && expectedUci.length >= 4) {
+      return [
+        {
+          from: expectedUci.slice(0, 2),
+          to: expectedUci.slice(2, 4),
+          color: 'rgba(129, 182, 76, 0.92)',
+        },
+      ];
+    }
+    return [];
+  }, [expectedUci, hintLevel, mode, refutationArrow, status]);
+
+  // Level 1 piece highlight square (ChessReps Piece Nudge!)
+  const hintSquare = useMemo(() => {
+    if (mode === 'sparring' || status !== 'turn') return null;
+    if (hintLevel === 1 && expectedUci.length >= 2) {
+      return expectedUci.slice(0, 2);
+    }
+    return null;
+  }, [expectedUci, hintLevel, mode, status]);
 
   const advanceNextCard = useCallback(() => {
-    setShowHint(false);
+    clearFeedbackOverlays();
+    setHintLevel(0);
     setRatingBadge(null);
     setLastMove(null);
     setCardHadError(false);
@@ -202,21 +485,268 @@ export function TrainerPage() {
       setStatus('complete');
       playSuccessSound();
     }
-  }, [cardIdx, srsCards.length]);
+  }, [cardIdx, clearFeedbackOverlays, srsCards.length]);
 
+  const handleRetryAfterMistake = useCallback(() => {
+    actionEpochRef.current += 1;
+    clearFeedbackOverlays();
+    setRatingBadge(null);
+    setStatus('turn');
+    if (mode === 'learn' && stepIdx > 0) {
+      const prev = currentLine[stepIdx - 1];
+      setLastMove(prev ? { from: prev.uci.slice(0, 2), to: prev.uci.slice(2, 4) } : null);
+    } else if (mode === 'sparring') {
+      const prev = sparringHistory[sparringHistory.length - 1];
+      setLastMove(prev ? { from: prev.uci.slice(0, 2), to: prev.uci.slice(2, 4) } : null);
+    } else {
+      setLastMove(null);
+    }
+  }, [clearFeedbackOverlays, currentLine, mode, sparringHistory, stepIdx]);
+
+  const handleShowAnswerAfterMistake = useCallback(() => {
+    handleRetryAfterMistake();
+    setHintLevel(2);
+    setLineUsedFullHintOrError(true);
+  }, [handleRetryAfterMistake]);
+
+  const handleContinueSparringAfterMistake = useCallback(() => {
+    if (!verdict || mode !== 'sparring') return;
+    const fenAfterPlayer = verdict.fenAfter;
+    const playedUci = verdict.playedUci;
+    const playedSan = verdict.playedSan;
+    const rating = verdict.rating;
+
+    actionEpochRef.current += 1;
+    clearFeedbackOverlays();
+    setSparringFen(fenAfterPlayer);
+    setLastMove({ from: playedUci.slice(0, 2), to: playedUci.slice(2, 4) });
+    setRatingBadge({ square: playedUci.slice(2, 4), rating });
+    setSparringHistory((prev) => [
+      ...prev,
+      {
+        ply: prev.length + 1,
+        san: playedSan,
+        uci: playedUci,
+        fen: fenAfterPlayer,
+        mover: playSide,
+        rating,
+      },
+    ]);
+    const score = rating === 'inaccuracy' ? 65 : rating === 'mistake' ? 35 : 10;
+    const nextCount = sparringScores.length + 1;
+    setSparringScores((prev) => [...prev, score]);
+    setSparringOpponentSlipped(false);
+    setStatus(nextCount >= SPARRING_PLAYER_MOVES_TARGET ? 'complete' : 'turn');
+  }, [clearFeedbackOverlays, mode, playSide, sparringScores.length, verdict]);
+
+  const handleSaveMistakeToPuzzles = useCallback(async () => {
+    if (!family) return;
+    const puzzleFen = baseFen;
+    let solutionUci = expectedUci;
+    if (!solutionUci) {
+      const ev = await stockfish.evaluate(puzzleFen, { depth: 10 });
+      solutionUci = ev.bestMoveUci;
+    }
+    const solutionSan = solutionUci ? uciToSan(puzzleFen, solutionUci) ?? solutionUci : '';
+    if (!solutionUci || !solutionSan) return;
+
+    const famDisplay = localizeOpeningName(family.id, family.name, lang);
+    const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
+    await db.puzzles.put({
+      id: `trainer-${Date.now()}`,
+      title: varDisplay ? `${famDisplay}: ${varDisplay}` : famDisplay,
+      familyId: family.id,
+      familyName: family.name,
+      side: playSide,
+      fen: puzzleFen,
+      solutionUci,
+      solutionSan,
+      source: 'explorer',
+      solvedCount: 0,
+      attempts: 0,
+      createdAt: Date.now(),
+    });
+    setPuzzleSaved(true);
+  }, [activeVariation, baseFen, expectedUci, family, lang, playSide]);
+
+  // Handle user moves across all 3 modes!
   const handleBoardMove = useCallback(
     (from: string, to: string, promotion?: string) => {
-      if (status === 'complete' || (mode === 'practice' && status === 'correct')) return false;
-      const chess = new Chess(currentFen);
+      if (status !== 'turn' || sparringOpponentThinking) return false;
+      const chess = new Chess(baseFen);
+      const turnSide: Side = chess.turn() === 'w' ? 'white' : 'black';
+      if (turnSide !== playSide) return false;
+
       const move = chess.move({ from, to, promotion: promotion || 'q' });
       if (!move) return false;
 
       const playedUci = `${move.from}${move.to}${move.promotion ?? ''}`;
+      const fenAfter = chess.fen();
+
+      // === MODE 3: SPARRING (Any strong move counts; punish opponent mistakes!) ===
+      if (mode === 'sparring') {
+        playMoveSound(Boolean(move.captured));
+        const epoch = ++actionEpochRef.current;
+
+        // Instant book check first (if opponent didn't just blunder)
+        const bookMatch = !sparringOpponentSlipped
+          ? findBookAlternativeInFamily(family, baseFen, playedUci)
+          : null;
+
+        if (bookMatch) {
+          setSparringFen(fenAfter);
+          setLastMove({ from, to });
+          setRatingBadge({ square: to, rating: 'book' });
+          setSparringHistory((prev) => [
+            ...prev,
+            { ply: prev.length + 1, san: move.san, uci: playedUci, fen: fenAfter, mover: playSide, rating: 'book' },
+          ]);
+          const nextCount = sparringScores.length + 1;
+          setSparringScores((prev) => [...prev, 100]);
+          setSparringBanner({
+            tone: 'good',
+            title: `${move.san} — ${t.ratings.book}`,
+            detail: localizeVariationName(bookMatch.variationName, lang),
+          });
+          if (nextCount >= SPARRING_PLAYER_MOVES_TARGET || chess.isGameOver()) {
+            setStatus('complete');
+            playSuccessSound();
+            void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
+          }
+          return true;
+        }
+
+        // Live Stockfish 19 check for Sparring move
+        setOverrideFen(fenAfter);
+        setLastMove({ from, to });
+        setStatus('checking');
+
+        void (async () => {
+          try {
+            const beforeEv = await stockfish.evaluate(baseFen, { depth: 10 });
+            if (epoch !== actionEpochRef.current) return;
+            const afterEv = await stockfish.evaluate(fenAfter, { depth: 11 });
+            if (epoch !== actionEpochRef.current) return;
+
+            const rating = classifyMove({
+              mover: playSide,
+              playedUci,
+              beforeEval: beforeEv,
+              afterEval: afterEv,
+              isBookMove: false,
+            });
+            const evalTxt = formatEvalLabel(afterEv.cp, afterEv.mate);
+            setSparringEvalText(evalTxt);
+
+            if (rating === 'brilliant' || rating === 'great' || rating === 'best' || rating === 'good') {
+              playSuccessSound();
+              setOverrideFen(null);
+              setSparringFen(fenAfter);
+              setRatingBadge({ square: to, rating });
+              setSparringHistory((prev) => [
+                ...prev,
+                { ply: prev.length + 1, san: move.san, uci: playedUci, fen: fenAfter, mover: playSide, rating },
+              ]);
+              const score = rating === 'good' ? 88 : 100;
+              const nextCount = sparringScores.length + 1;
+              setSparringScores((prev) => [...prev, score]);
+
+              const punished = sparringOpponentSlipped;
+              setSparringOpponentSlipped(false);
+              setSparringBanner({
+                tone: 'good',
+                title: punished ? t.trainer.sparringPunished : `${move.san} — ${t.ratings[rating]}`,
+                detail: `${evalTxt}`,
+              });
+
+              if (nextCount >= SPARRING_PLAYER_MOVES_TARGET || chess.isGameOver()) {
+                setStatus('complete');
+                void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
+              } else {
+                setStatus('turn');
+              }
+              return;
+            }
+
+            // Real inaccuracy / mistake / blunder in Sparring -> Chess.com refutation flow!
+            playErrorSound();
+            const refUci = afterEv.bestMoveUci || null;
+            let refSan: string | null = null;
+            let fenAfterRef: string | null = null;
+            if (refUci && refUci.length >= 4) {
+              const rc = new Chess(fenAfter);
+              const rm = rc.move({
+                from: refUci.slice(0, 2),
+                to: refUci.slice(2, 4),
+                promotion: refUci.length >= 5 ? refUci[4] : undefined,
+              });
+              if (rm) {
+                refSan = rm.san;
+                fenAfterRef = rc.fen();
+              }
+            }
+            const fb = buildRuleCoachFeedback({
+              lang,
+              rating,
+              fenBefore: baseFen,
+              fenAfter,
+              playedSan: move.san,
+              playedUci,
+              beforeEval: beforeEv,
+              afterEval: afterEv,
+            });
+            setRatingBadge({ square: to, rating });
+            setVerdict({
+              kind: 'mistake_refuted',
+              rating,
+              playedSan: move.san,
+              playedUci,
+              fenAfter,
+              evalText: evalTxt,
+              headline: fb.headline,
+              message: fb.message,
+              refutationUci: refUci,
+              refutationSan: refSan,
+              fenAfterRefutation: fenAfterRef,
+            });
+            setStatus('reviewing_mistake');
+
+            if (refUci && fenAfterRef) {
+              setRefutationArrow({
+                from: refUci.slice(0, 2),
+                to: refUci.slice(2, 4),
+                color: 'rgba(250, 65, 45, 0.92)',
+              });
+              refutationTimerRef.current = window.setTimeout(() => {
+                if (epoch !== actionEpochRef.current) return;
+                playMoveSound(Boolean(refSan?.includes('x')));
+                setOverrideFen(fenAfterRef);
+                setLastMove({ from: refUci.slice(0, 2), to: refUci.slice(2, 4) });
+                setRatingBadge({ square: refUci.slice(2, 4), rating: 'best' });
+                setRefutationShown(true);
+              }, 700);
+            }
+          } catch {
+            if (epoch === actionEpochRef.current) {
+              setOverrideFen(null);
+              setStatus('turn');
+            }
+          }
+        })();
+
+        return true;
+      }
+
+      // === MODES 1 & 2: LEARN & PRACTICE (SRS) ===
       if (playedUci === expectedUci) {
         playSuccessSound();
-        setShowHint(false);
+        clearFeedbackOverlays();
         setLastMove({ from, to });
-        setRatingBadge({ square: to, rating: 'best' });
+        setRatingBadge({ square: to, rating: hintLevel === 2 ? 'good' : 'best' });
+        if (hintLevel === 2) {
+          setLineUsedFullHintOrError(true);
+        }
+        setHintLevel(0);
 
         if (mode === 'practice' && currentCard) {
           setStatus('correct');
@@ -224,9 +754,9 @@ export function TrainerPage() {
             setSrsCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
           });
           void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
-          window.setTimeout(advanceNextCard, 650);
+          opponentTimerRef.current = window.setTimeout(advanceNextCard, 680);
         } else {
-          // Learn mode
+          // Learn mode step advance
           if (stepIdx + 1 >= currentLine.length) {
             setStepIdx(currentLine.length);
             setStatus('complete');
@@ -239,44 +769,157 @@ export function TrainerPage() {
         return true;
       }
 
-      // Wrong move
-      playErrorSound();
-      setStatus('wrong');
-      setCardHadError(true);
-      setRatingBadge({ square: to, rating: 'mistake' });
-      return false;
+      // Unexpected move in Learn or Practice -> Animate it & run 3-tier ChessReps × Chess.com judge!
+      playMoveSound(Boolean(move.captured));
+      const epoch = ++actionEpochRef.current;
+      setOverrideFen(fenAfter);
+      setLastMove({ from, to });
+      setStatus('checking');
+      setVerdict(null);
+      setRefutationShown(false);
+      setRefutationArrow(null);
+
+      void (async () => {
+        try {
+          const result = await judgeUnexpectedMove({
+            family,
+            fenBefore: baseFen,
+            playedUci,
+            playedSan: move.san,
+            fenAfter,
+            mover: playSide,
+            lang,
+          });
+          if (epoch !== actionEpochRef.current) return;
+
+          setVerdict(result);
+          setRatingBadge({ square: to, rating: result.rating });
+          setStatus('reviewing_mistake');
+
+          if (result.kind === 'mistake_refuted') {
+            playErrorSound();
+            setCardHadError(true);
+            setLineUsedFullHintOrError(true);
+
+            // Auto-animate the opponent's refutation move so user SEES why the move fails!
+            if (result.refutationUci && result.fenAfterRefutation) {
+              const refUci = result.refutationUci;
+              const refFen = result.fenAfterRefutation;
+              const refSan = result.refutationSan;
+              setRefutationArrow({
+                from: refUci.slice(0, 2),
+                to: refUci.slice(2, 4),
+                color: 'rgba(250, 65, 45, 0.92)',
+              });
+              refutationTimerRef.current = window.setTimeout(() => {
+                if (epoch !== actionEpochRef.current) return;
+                playMoveSound(Boolean(refSan?.includes('x')));
+                setOverrideFen(refFen);
+                setLastMove({ from: refUci.slice(0, 2), to: refUci.slice(2, 4) });
+                setRatingBadge({ square: refUci.slice(2, 4), rating: 'best' });
+                setRefutationShown(true);
+              }, 720);
+            }
+          }
+          // Note: alternative_book & alternative_playable do NOT penalize SRS or set cardHadError!
+        } catch {
+          if (epoch === actionEpochRef.current) {
+            setOverrideFen(null);
+            setStatus('turn');
+          }
+        }
+      })();
+
+      return true;
     },
-    [advanceNextCard, cardHadError, currentCard, currentFen, currentLine.length, expectedUci, mode, status, stepIdx],
+    [
+      advanceNextCard,
+      baseFen,
+      cardHadError,
+      clearFeedbackOverlays,
+      currentCard,
+      currentLine.length,
+      expectedUci,
+      family,
+      hintLevel,
+      lang,
+      mode,
+      playSide,
+      sparringOpponentSlipped,
+      sparringOpponentThinking,
+      sparringScores.length,
+      status,
+      stepIdx,
+      t.ratings,
+      t.trainer.sparringPunished,
+    ],
   );
 
   const dueCount = useMemo(() => srsCards.filter((c) => c.dueAt <= Date.now()).length, [srsCards]);
   const masteredCount = useMemo(() => srsCards.filter((c) => c.reps >= 2).length, [srsCards]);
 
-  const restartSession = () => {
+  const restartSession = (asRecall = false) => {
+    actionEpochRef.current += 1;
+    clearFeedbackOverlays();
     setStatus('turn');
-    setShowHint(false);
+    setHintLevel(0);
     setLastMove(null);
     setRatingBadge(null);
     setCardHadError(false);
-    if (mode === 'practice') {
+
+    if (mode === 'sparring') {
+      startSparringGame(family, playSide);
+    } else if (mode === 'practice') {
       setCardIdx(0);
     } else {
       setStepIdx(0);
+      setRecallPass(asRecall);
+      setLineUsedFullHintOrError(false);
     }
   };
 
-  const nextLearnLine = () => {
-    setLineIdx((idx) => (idx + 1) % Math.max(1, lines.length));
+  const switchLearnLine = (delta: number) => {
+    if (!lines.length) return;
+    actionEpochRef.current += 1;
+    clearFeedbackOverlays();
+    setLineIdx((idx) => (idx + delta + lines.length) % lines.length);
     setStepIdx(0);
+    setHintLevel(0);
+    setRecallPass(false);
+    setLineUsedFullHintOrError(false);
     setStatus('turn');
-    setShowHint(false);
     setLastMove(null);
     setRatingBadge(null);
   };
 
+  const handleProgressiveHint = () => {
+    setHintLevel((prev) => {
+      if (prev === 0) return 1;
+      setLineUsedFullHintOrError(true);
+      return 2;
+    });
+  };
+
+  const handleSwitchToAlternativeVariation = (varId: string) => {
+    clearFeedbackOverlays();
+    setSelectedVarId(varId);
+    setSearchParams({ opening: selectedFamilyId, variation: varId });
+  };
+
+  const sparringAccuracy = useMemo(() => {
+    if (!sparringScores.length) return 100;
+    const sum = sparringScores.reduce((a, b) => a + b, 0);
+    return Math.round(sum / sparringScores.length);
+  }, [sparringScores]);
+
+  const playedStepsInLearn = useMemo(
+    () => (mode === 'learn' ? currentLine.slice(0, stepIdx) : []),
+    [currentLine, mode, stepIdx],
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
-      {/* LEFT: Full-Scale Chess.com Board + Duolingo Progress Bar */}
+      {/* LEFT: Full-Scale Chess.com Animated Board + Duolingo Progress Bar */}
       <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
         <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-56px),calc(100vw-650px),780px)] lg:max-w-none">
           <div className="mb-2.5 h-3.5 w-full overflow-hidden rounded-full bg-[#242934] shadow-inner">
@@ -287,21 +930,22 @@ export function TrainerPage() {
           </div>
 
           <ChessBoard
-            fen={currentFen}
+            fen={displayedFen}
             orientation={playSide}
+            interactive={status === 'turn' && !sparringOpponentThinking}
             lastMove={lastMove}
             moveRating={ratingBadge}
             arrows={arrows}
-            hintSquare={showHint && expectedUci ? expectedUci.slice(0, 2) : null}
+            hintSquare={hintSquare}
             onMove={handleBoardMove}
           />
         </div>
       </div>
 
       {/* RIGHT: Tall Trainer Panel matching Board Height */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[520px]">
-        {/* Header + Streak + Mode Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[390px] lg:max-w-[530px]">
+        {/* Header + Streak + Mastery */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffa459] shadow-[0_3px_0_#c46c22]">
               <Flame className="h-5 w-5 fill-white text-white" />
@@ -323,31 +967,41 @@ export function TrainerPage() {
           </div>
         </div>
 
-        {/* Learn / Practice Mode Toggle */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#181b22] p-1">
-          {(['learn', 'practice'] as const).map((m) => (
+        {/* 3-Mode Switcher: Learn | Review (SRS) | Sparring */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#181b22] p-1">
+          {(
+            [
+              { id: 'learn', label: t.trainer.learn },
+              { id: 'practice', label: t.trainer.practice },
+              { id: 'sparring', label: t.trainer.sparring },
+            ] as const
+          ).map((m) => (
             <button
-              key={m}
+              key={m.id}
               type="button"
               onClick={() => {
-                setMode(m);
+                actionEpochRef.current += 1;
+                clearFeedbackOverlays();
+                setMode(m.id);
                 setStatus('turn');
-                setShowHint(false);
+                setHintLevel(0);
                 setLastMove(null);
                 setRatingBadge(null);
                 setStepIdx(0);
                 setCardIdx(0);
+                setRecallPass(false);
+                setLineUsedFullHintOrError(false);
               }}
-              className={`rounded-lg py-2 text-sm font-black transition ${
-                mode === m ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+              className={`rounded-lg py-2 text-[13.5px] font-black transition ${
+                mode === m.id ? 'bg-[#81b64c] text-white shadow-xs' : 'text-[#98a4b8] hover:text-white'
               }`}
             >
-              {m === 'learn' ? t.trainer.learn : t.trainer.practice}
+              {m.label}
             </button>
           ))}
         </div>
 
-        {/* Opening & Variation Pickers */}
+        {/* Opening & Variation (or Sparring Opponent Style) Pickers */}
         <div className="grid grid-cols-1 gap-2.5">
           <CustomSelect
             value={selectedFamilyId}
@@ -366,22 +1020,47 @@ export function TrainerPage() {
             }))}
           />
 
-          <CustomSelect
-            value={activeVariation?.id ?? ''}
-            onChange={(val) => {
-              setSelectedVarId(val);
-              setSearchParams({ opening: selectedFamilyId, variation: val });
-            }}
-            ariaLabel="Variation"
-            searchable={(family?.variations.length ?? 0) > 8}
-            searchPlaceholder={t.library.searchPlaceholder}
-            options={(family?.variations ?? []).map((v) => ({
-              value: v.id,
-              label: localizeVariationName(v.name, lang),
-              badge: v.trigger,
-              searchText: v.name,
-            }))}
-          />
+          {mode !== 'sparring' ? (
+            <CustomSelect
+              value={activeVariation?.id ?? ''}
+              onChange={(val) => {
+                setSelectedVarId(val);
+                setSearchParams({ opening: selectedFamilyId, variation: val });
+              }}
+              ariaLabel="Variation"
+              searchable={(family?.variations.length ?? 0) > 8}
+              searchPlaceholder={t.library.searchPlaceholder}
+              options={(family?.variations ?? []).map((v) => ({
+                value: v.id,
+                label: localizeVariationName(v.name, lang),
+                badge: v.trigger,
+                searchText: v.name,
+              }))}
+            />
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#181b22] p-1">
+              {(
+                [
+                  { id: 'club', label: t.trainer.sparringClub },
+                  { id: 'traps', label: t.trainer.sparringTraps },
+                  { id: 'master', label: t.trainer.sparringMaster },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setSparringStyle(st.id)}
+                  className={`rounded-lg py-1.5 text-xs font-black transition ${
+                    sparringStyle === st.id
+                      ? 'bg-[#26c2a3] text-white'
+                      : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Side switcher */}
@@ -391,7 +1070,7 @@ export function TrainerPage() {
               key={s}
               type="button"
               onClick={() => setPlaySide(s)}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-black transition ${
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
                 playSide === s
                   ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
                   : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
@@ -403,113 +1082,391 @@ export function TrainerPage() {
           ))}
         </div>
 
-        {/* Vibrant Status Card */}
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-[#1b1f27] p-6 text-center">
-            {status === 'complete' ? (
-              <>
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
-                  <CheckCircle2 className="h-9 w-9 text-white" />
+        {/* Learn Mode Branch Switcher Bar */}
+        {mode === 'learn' && lines.length > 1 && (
+          <div className="flex items-center justify-between rounded-xl bg-[#1b1f27] px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => switchLearnLine(-1)}
+              className="rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+            >
+              <ChevronLeft className="h-4.5 w-4.5" />
+            </button>
+            <div className="flex items-center gap-2 text-xs font-black text-[#c7d1e0]">
+              <span>
+                {t.trainer.lineLabel} {lineIdx + 1} / {lines.length}
+              </span>
+              {recallPass && (
+                <span className="rounded-md bg-[#26c2a3]/20 px-2 py-0.5 text-[11px] text-[#58ebd0]">
+                  {t.trainer.recallClean}
                 </span>
-                <p className="text-xl font-black text-white">
-                  {mode === 'practice' ? t.trainer.allCaughtUp : t.trainer.lineComplete}
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => switchLearnLine(1)}
+              className="rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+            >
+              <ChevronRight className="h-4.5 w-4.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Main Interactive Coach / Status Card */}
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-5">
+          {status === 'checking' ? (
+            <div className="flex flex-col items-center gap-3 py-4 text-center">
+              <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#81b64c]/25 border-t-[#81b64c]" />
+              <p className="text-base font-black text-[#c8d2e3]">{t.trainer.checkingMove}</p>
+            </div>
+          ) : status === 'reviewing_mistake' && verdict ? (
+            /* === CHESS.COM × CHESSREPS SMART FEEDBACK CARD === */
+            <div className="flex flex-col gap-3">
+              <div className="flex items-start gap-3">
+                <MoveRatingBadge rating={verdict.rating} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="truncate text-[16px] font-black text-white">{verdict.headline}</h3>
+                    {'evalText' in verdict && (
+                      <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
+                        {verdict.evalText}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[14px] font-bold leading-snug text-[#cbd5e1]">{verdict.message}</p>
+                </div>
+              </div>
+
+              {verdict.kind === 'mistake_refuted' && verdict.refutationSan && (
+                <div
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-black transition ${
+                    refutationShown
+                      ? 'border-[#fa412d]/50 bg-[#fa412d]/15 text-[#ff9f94]'
+                      : 'border-white/10 bg-[#242934] text-[#98a4b8]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-[#fa412d]" />
+                    <span>{t.trainer.opponentReplies}:</span>
+                  </span>
+                  <span className="rounded-lg bg-[#fa412d] px-2.5 py-0.5 font-mono text-sm font-black text-white">
+                    {verdict.refutationSan}
+                  </span>
+                </div>
+              )}
+
+              {/* Contextual Action Buttons */}
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleRetryAfterMistake}
+                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                >
+                  <RotateCcw className="h-4 w-4" strokeWidth={2.6} />
+                  <span>{t.trainer.retryMove}</span>
+                </button>
+
+                {verdict.kind === 'alternative_book' && mode !== 'sparring' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchToAlternativeVariation(verdict.alternativeVariationId)}
+                    className="btn-tactile btn-teal flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                  >
+                    <GitBranch className="h-4 w-4" />
+                    <span>{t.trainer.switchToBranch}</span>
+                  </button>
+                )}
+
+                {verdict.kind === 'mistake_refuted' && mode !== 'sparring' && (
+                  <button
+                    type="button"
+                    onClick={handleShowAnswerAfterMistake}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                  >
+                    <Eye className="h-4 w-4 text-[#f7c631]" />
+                    <span>{t.trainer.showAnswer}</span>
+                  </button>
+                )}
+
+                {verdict.kind === 'mistake_refuted' && mode === 'sparring' && (
+                  <button
+                    type="button"
+                    onClick={handleContinueSparringAfterMistake}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                    <span>{t.trainer.sparringContinue}</span>
+                  </button>
+                )}
+
+                {verdict.kind === 'mistake_refuted' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveMistakeToPuzzles()}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-black"
+                    title={t.explorer.savePuzzle}
+                  >
+                    {puzzleSaved ? (
+                      <Check className="h-4 w-4 text-[#81b64c]" />
+                    ) : (
+                      <BookmarkPlus className="h-4 w-4 text-[#ffa459]" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : status === 'complete' ? (
+            /* === COMPLETION CARD === */
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
+                <CheckCircle2 className="h-9 w-9 text-white" />
+              </span>
+              <p className="text-2xl font-black text-white">
+                {mode === 'sparring'
+                  ? t.trainer.sparringDone
+                  : mode === 'practice'
+                    ? t.trainer.allCaughtUp
+                    : !lineUsedFullHintOrError && recallPass
+                      ? t.trainer.recallClean
+                      : t.trainer.lineComplete}
+              </p>
+              {mode === 'sparring' && (
+                <div className="flex items-center gap-3">
+                  <span className="rounded-xl bg-[#242934] px-3.5 py-1.5 text-sm font-black text-[#b0ec74]">
+                    {t.trainer.sparringAccuracy}: {sparringAccuracy}%
+                  </span>
+                  <span className="rounded-xl bg-[#242934] px-3.5 py-1.5 font-mono text-sm font-black text-white">
+                    {sparringEvalText}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : status === 'correct' ? (
+            <div className="flex flex-col items-center gap-3 text-center">
+              <MoveRatingBadge rating="best" size="lg" />
+              <p className="text-2xl font-black text-[#a8e66d]">{t.trainer.correct}</p>
+            </div>
+          ) : mode === 'sparring' ? (
+            /* === SPARRING LIVE STATUS === */
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span
+                className={`flex h-14 w-14 items-center justify-center rounded-2xl shadow-[0_4px_0_rgba(0,0,0,0.3)] ${
+                  sparringOpponentSlipped
+                    ? 'bg-[#ffa459]'
+                    : sparringBanner?.tone === 'good'
+                      ? 'bg-[#81b64c]'
+                      : 'bg-[#26c2a3]'
+                }`}
+              >
+                {sparringOpponentSlipped ? (
+                  <AlertTriangle className="h-7 w-7 text-white" />
+                ) : (
+                  <Swords className="h-7 w-7 text-white" />
+                )}
+              </span>
+
+              <p className="text-lg font-black text-white">
+                {sparringOpponentThinking
+                  ? t.trainer.opponentTurn
+                  : (sparringBanner?.title ?? t.trainer.yourTurn)}
+              </p>
+
+              {sparringBanner?.detail && !sparringOpponentThinking && (
+                <p className="max-w-sm text-[13.5px] font-bold leading-snug text-[#98a4b8]">
+                  {sparringBanner.detail}
                 </p>
-              </>
-            ) : status === 'correct' ? (
-              <>
-                <MoveRatingBadge rating="best" size="lg" />
-                <p className="text-xl font-black text-[#a8e66d]">{t.trainer.correct}</p>
-              </>
-            ) : status === 'wrong' ? (
-              <>
-                <MoveRatingBadge rating="mistake" size="lg" />
-                <p className="text-lg font-black text-[#ffb777]">{t.trainer.tryAgain}</p>
-              </>
-            ) : (
-              <>
-                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#26c2a3] shadow-[0_4px_0_#188c75]">
-                  <Sparkles className="h-7 w-7 text-white" />
+              )}
+
+              {sparringHistory.length > 0 && (
+                <div className="mt-1 flex max-h-16 flex-wrap justify-center gap-1 overflow-y-auto">
+                  {sparringHistory.slice(-8).map((m) => (
+                    <span
+                      key={`${m.ply}-${m.uci}`}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${
+                        m.isOpponentMistake
+                          ? 'bg-[#ffa459]/25 text-[#ffc58f]'
+                          : 'bg-[#2e3442] text-[#d5deed]'
+                      }`}
+                    >
+                      {formatPlySan(m.ply, m.san)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : mode === 'learn' && ideaHint ? (
+            /* === LEARN MODE: CHESSREPS NON-SPOILER IDEA CARD === */
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#26c2a3]/20 px-2.5 py-1 text-xs font-black text-[#58ebd0]">
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  <span>{recallPass ? t.trainer.yourTurn : t.trainer.ideaTag}</span>
                 </span>
-                <p className="text-xl font-black text-white">{t.trainer.yourTurn}</p>
-                {mode === 'learn' && expectedSan && (
-                  <span className="rounded-xl bg-[#26c2a3]/20 px-3.5 py-1.5 font-mono text-base font-black text-[#58ebd0]">
+                {hintLevel === 2 && expectedSan && (
+                  <span className="rounded-lg bg-[#81b64c]/25 px-2.5 py-1 font-mono text-xs font-black text-[#b0ec74]">
                     {expectedSan}
                   </span>
                 )}
-              </>
-            )}
-
-            {/* Compact line preview chips */}
-            {mode === 'practice' && currentCard && currentCard.lineMoves.length > 1 && (
-              <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-                {currentCard.lineMoves.slice(0, -1).map((m) => (
-                  <span
-                    key={m.ply}
-                    className="rounded-lg bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-bold text-[#c4cedf]"
-                  >
-                    {formatPlySan(m.ply, m.san)}
-                  </span>
-                ))}
               </div>
-            )}
-          </div>
 
-          {/* Bottom Tactile Actions */}
-          <div className="flex gap-2.5">
-            {status === 'complete' ? (
+              <p className="text-[16px] font-black leading-snug text-white">
+                {recallPass && hintLevel === 0
+                  ? t.trainer.yourTurn
+                  : hintLevel === 0
+                    ? ideaHint.idea
+                    : ideaHint.pieceNudge}
+              </p>
+
+              {playedStepsInLearn.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {playedStepsInLearn.slice(-8).map((s) => (
+                    <span
+                      key={`${s.ply}-${s.uci}`}
+                      className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
+                    >
+                      {formatPlySan(s.ply, s.san)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* === PRACTICE SRS PURE ACTIVE RECALL === */
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#26c2a3] shadow-[0_4px_0_#188c75]">
+                <Sparkles className="h-7 w-7 text-white" />
+              </span>
+              <p className="text-xl font-black text-white">{t.trainer.yourTurn}</p>
+
+              {hintLevel === 1 && currentCard && (
+                <p className="text-sm font-bold text-[#f7c631]">
+                  {buildMoveIdeaHint(baseFen, currentCard.expectedUci, lang).pieceNudge}
+                </p>
+              )}
+
+              {currentCard && currentCard.lineMoves.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {currentCard.lineMoves.slice(-6).map((m) => (
+                    <span
+                      key={`${m.ply}-${m.uci}`}
+                      className="rounded-lg bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
+                    >
+                      {formatPlySan(m.ply, m.san)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Action Buttons */}
+        <div className="flex gap-2.5">
+          {status === 'complete' ? (
+            mode === 'sparring' ? (
+              <button
+                type="button"
+                onClick={() => startSparringGame(family, playSide)}
+                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+              >
+                <Swords className="h-4.5 w-4.5" />
+                <span>{t.trainer.sparringNewGame}</span>
+              </button>
+            ) : mode === 'learn' ? (
               <>
-                <button
-                  type="button"
-                  onClick={restartSession}
-                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  <span>{t.trainer.restart}</span>
-                </button>
-                {mode === 'learn' && lines.length > 1 && (
+                {lineUsedFullHintOrError && !recallPass && (
                   <button
                     type="button"
-                    onClick={nextLearnLine}
-                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
+                    onClick={() => restartSession(true)}
+                    className="btn-tactile btn-teal flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
                   >
-                    <span>{t.trainer.nextLine}</span>
+                    <Sparkles className="h-4.5 w-4.5" />
+                    <span>{t.trainer.recallNow}</span>
                   </button>
                 )}
-              </>
-            ) : (
-              <>
                 <button
                   type="button"
-                  onClick={() => setShowHint(true)}
-                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
+                  onClick={() => switchLearnLine(1)}
+                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                >
+                  <span>{t.trainer.nextLine}</span>
+                  <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => restartSession(false)}
+                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+              >
+                <RefreshCw className="h-4.5 w-4.5" />
+                <span>{t.trainer.restart}</span>
+              </button>
+            )
+          ) : (
+            <>
+              {mode !== 'sparring' && (
+                <button
+                  type="button"
+                  disabled={status !== 'turn' || hintLevel === 2}
+                  onClick={handleProgressiveHint}
+                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black disabled:opacity-45"
                 >
                   <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
                   <span>
-                    {t.trainer.hint} {showHint && expectedSan ? `(${expectedSan})` : ''}
+                    {hintLevel === 0
+                      ? t.trainer.hintPiece
+                      : hintLevel === 1
+                        ? t.trainer.hintMove
+                        : `${t.trainer.hint}: ${expectedSan}`}
                   </span>
                 </button>
+              )}
+
+              {mode === 'sparring' && (
                 <button
                   type="button"
-                  onClick={restartSession}
-                  className="btn-tactile btn-slate flex h-12 w-12 items-center justify-center rounded-xl"
-                  title={t.trainer.restart}
+                  onClick={() => startSparringGame(family, playSide)}
+                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
                 >
-                  <RefreshCw className="h-4.5 w-4.5" />
+                  <RefreshCw className="h-4.5 w-4.5 text-[#26c2a3]" />
+                  <span>{t.trainer.sparringNewGame}</span>
                 </button>
-              </>
-            )}
-          </div>
+              )}
 
-          {/* Due counter footer */}
-          {mode === 'practice' && (
-            <div className="flex items-center justify-between text-xs font-extrabold text-[#98a4b8]">
-              <span>
-                {t.trainer.dueNow}: {dueCount}
-              </span>
-              <span>
-                {Math.min(cardIdx + 1, srsCards.length)} / {srsCards.length}
-              </span>
-            </div>
+              <button
+                type="button"
+                onClick={() => restartSession(false)}
+                className="btn-tactile btn-slate flex h-12 w-12 items-center justify-center rounded-xl"
+                title={t.trainer.restart}
+              >
+                <RefreshCw className="h-4.5 w-4.5" />
+              </button>
+            </>
           )}
+        </div>
+
+        {/* Footer stats */}
+        {mode === 'practice' && (
+          <div className="flex items-center justify-between text-xs font-extrabold text-[#98a4b8]">
+            <span>
+              {t.trainer.dueNow}: {dueCount}
+            </span>
+            <span>
+              {Math.min(cardIdx + 1, srsCards.length)} / {srsCards.length}
+            </span>
+          </div>
+        )}
+        {mode === 'sparring' && (
+          <div className="flex items-center justify-between text-xs font-extrabold text-[#98a4b8]">
+            <span>
+              {t.trainer.sparringAccuracy}: {sparringAccuracy}%
+            </span>
+            <span>
+              {sparringScores.length} / {SPARRING_PLAYER_MOVES_TARGET}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

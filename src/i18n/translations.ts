@@ -83,22 +83,44 @@ export interface Translations {
     title: string;
     learn: string;
     practice: string;
+    sparring: string;
     dueNow: string;
     mastered: string;
     streak: string;
     pickOpening: string;
     yourTurn: string;
     opponentTurn: string;
+    checkingMove: string;
     correct: string;
     tryAgain: string;
+    retryMove: string;
     hint: string;
+    hintPiece: string;
+    hintMove: string;
+    ideaTag: string;
     nextLine: string;
     lineComplete: string;
+    recallNow: string;
+    recallClean: string;
     restart: string;
     allCaughtUp: string;
     startFromLibrary: string;
     playForWhite: string;
     playForBlack: string;
+    switchToBranch: string;
+    showAnswer: string;
+    opponentReplies: string;
+    lineLabel: string;
+    sparringClub: string;
+    sparringTraps: string;
+    sparringMaster: string;
+    sparringBlunderAlert: string;
+    sparringPunished: string;
+    sparringContinue: string;
+    sparringDone: string;
+    sparringAccuracy: string;
+    sparringNewGame: string;
+    sparringIntro: string;
   };
   puzzles: {
     title: string;
@@ -191,22 +213,44 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       title: 'Тренировка',
       learn: 'Изучение',
       practice: 'Повторение',
+      sparring: 'Спарринг',
       dueNow: 'К повтору',
       mastered: 'Выучено',
       streak: 'Серия',
       pickOpening: 'Дебют',
       yourTurn: 'Твой ход!',
       opponentTurn: 'Ход соперника...',
+      checkingMove: 'Оцениваю ход...',
       correct: 'Точно!',
       tryAgain: 'Не тот ход — попробуй ещё',
+      retryMove: 'Попробовать снова',
       hint: 'Подсказка',
-      nextLine: 'Дальше',
+      hintPiece: 'Какой фигурой?',
+      hintMove: 'Показать ход',
+      ideaTag: 'Идея хода',
+      nextLine: 'Следующая ветка',
       lineComplete: 'Ветка пройдена!',
+      recallNow: 'Закрепить по памяти',
+      recallClean: 'Чисто по памяти!',
       restart: 'Заново',
       allCaughtUp: 'Всё повторено на сегодня!',
       startFromLibrary: 'Выбрать дебют',
       playForWhite: 'За белых',
       playForBlack: 'За чёрных',
+      switchToBranch: 'Перейти в эту ветку',
+      showAnswer: 'Показать ответ',
+      opponentReplies: 'Ответ соперника',
+      lineLabel: 'Ветка',
+      sparringClub: 'Клубный',
+      sparringTraps: 'Ловушки',
+      sparringMaster: 'По веткам',
+      sparringBlunderAlert: 'Соперник ошибся — найди наказание!',
+      sparringPunished: 'Отлично! Ошибка соперника наказана',
+      sparringContinue: 'Продолжить партию',
+      sparringDone: 'Дебют разыгран!',
+      sparringAccuracy: 'Точность',
+      sparringNewGame: 'Новая партия',
+      sparringIntro: 'Соперник ветвится по всему дебюту и допускает реальные ошибки — играй любые сильные ходы!',
     },
     puzzles: {
       title: 'Задачки',
@@ -306,22 +350,44 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       title: 'Тренування',
       learn: 'Вивчення',
       practice: 'Повторення',
+      sparring: 'Спаринг',
       dueNow: 'До повтору',
       mastered: 'Вивчено',
       streak: 'Серія',
       pickOpening: 'Дебют',
       yourTurn: 'Твій хід!',
       opponentTurn: 'Хід суперника...',
+      checkingMove: 'Оцінюю хід...',
       correct: 'Точно!',
       tryAgain: 'Інший хід — спробуй ще',
+      retryMove: 'Спробувати ще раз',
       hint: 'Підказка',
-      nextLine: 'Далі',
+      hintPiece: 'Якою фігурою?',
+      hintMove: 'Показати хід',
+      ideaTag: 'Ідея ходу',
+      nextLine: 'Наступна гілка',
       lineComplete: 'Гілку пройдено!',
+      recallNow: 'Закріпити по памʼяті',
+      recallClean: 'Чисто по памʼяті!',
       restart: 'Спочатку',
       allCaughtUp: 'Усе повторено на сьогодні!',
       startFromLibrary: 'Обрати дебют',
       playForWhite: 'За білих',
       playForBlack: 'За чорних',
+      switchToBranch: 'Перейти в цю гілку',
+      showAnswer: 'Показати відповідь',
+      opponentReplies: 'Відповідь суперника',
+      lineLabel: 'Гілка',
+      sparringClub: 'Клубний',
+      sparringTraps: 'Пастки',
+      sparringMaster: 'По гілках',
+      sparringBlunderAlert: 'Суперник помилився — знайди покарання!',
+      sparringPunished: 'Чудово! Помилку суперника покарано',
+      sparringContinue: 'Продовжити партію',
+      sparringDone: 'Дебют розіграно!',
+      sparringAccuracy: 'Точність',
+      sparringNewGame: 'Нова партія',
+      sparringIntro: 'Суперник розгалужується по всьому дебюту й припускається реальних помилок — грай будь-які сильні ходи!',
     },
     puzzles: {
       title: 'Задачі',
@@ -420,23 +486,45 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     trainer: {
       title: 'Trainer',
       learn: 'Learn',
-      practice: 'Practice',
+      practice: 'Review',
+      sparring: 'Sparring',
       dueNow: 'Due now',
       mastered: 'Mastered',
       streak: 'Streak',
       pickOpening: 'Opening',
       yourTurn: 'Your move!',
-      opponentTurn: 'Opponent thinking...',
+      opponentTurn: 'Opponent moving...',
+      checkingMove: 'Evaluating move...',
       correct: 'Spot on!',
       tryAgain: 'Not quite — try again',
+      retryMove: 'Try again',
       hint: 'Hint',
-      nextLine: 'Next',
-      lineComplete: 'Line mastered!',
+      hintPiece: 'Which piece?',
+      hintMove: 'Show move',
+      ideaTag: 'Move idea',
+      nextLine: 'Next branch',
+      lineComplete: 'Line complete!',
+      recallNow: 'Lock in from memory',
+      recallClean: 'Clean recall!',
       restart: 'Restart',
       allCaughtUp: 'All caught up for today!',
       startFromLibrary: 'Browse openings',
       playForWhite: 'As White',
       playForBlack: 'As Black',
+      switchToBranch: 'Switch to this line',
+      showAnswer: 'Show answer',
+      opponentReplies: 'Opponent replies',
+      lineLabel: 'Line',
+      sparringClub: 'Club',
+      sparringTraps: 'Traps',
+      sparringMaster: 'Branches',
+      sparringBlunderAlert: 'Opponent slipped — punish it!',
+      sparringPunished: 'Nice! Opponent mistake punished',
+      sparringContinue: 'Keep playing',
+      sparringDone: 'Opening complete!',
+      sparringAccuracy: 'Accuracy',
+      sparringNewGame: 'New game',
+      sparringIntro: 'Opponent branches across the opening & makes real human mistakes — any strong move counts!',
     },
     puzzles: {
       title: 'Puzzles',

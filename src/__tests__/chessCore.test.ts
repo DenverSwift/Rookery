@@ -6,6 +6,8 @@ import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import { classifyMove, evalToWhiteWinChance } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { computeNextSrsState } from '../engine/srsEngine';
+import { buildMoveIdeaHint } from '../engine/moveHints';
+import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import {
   appendTempNode,
   collectLinearChain,
@@ -231,5 +233,47 @@ describe('Generated ECO Opening Dataset', () => {
     expect(localizeVariationName('Accepted', 'uk')).toBe('Прийнятий');
     expect(localizeVariationName('Dragon Variation', 'ru')).toBe('Вариант дракона');
     expect(localizeVariationName("Bishop's Gambit, Bledow Variation", 'ru')).toBe('Гамбит слона, Вариант Bledow');
+  });
+});
+
+describe('Trainer Hints & Book Alternative Detection', () => {
+  it('generates non-spoiler conceptual move ideas across EN, UK, and RU', () => {
+    const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    for (const lang of ['en', 'uk', 'ru'] as const) {
+      const h = buildMoveIdeaHint(startFen, 'e2e4', lang);
+      expect(h.idea.length).toBeGreaterThan(15);
+      expect(h.idea).not.toContain('e4'); // never spoils exact square!
+      expect(h.pieceNudge.length).toBeGreaterThan(10);
+    }
+
+    // Castling clue
+    const castleFen = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+    const castleHint = buildMoveIdeaHint(castleFen, 'e1g1', 'ru');
+    expect(castleHint.idea.toLowerCase()).toContain('корол');
+  });
+
+  it('recognizes valid book alternatives across variations without mislabeling them as mistakes', () => {
+    const kgPath = path.resolve(process.cwd(), 'public/data/trees/kings-gambit.json');
+    const kg = JSON.parse(fs.readFileSync(kgPath, 'utf8')) as OpeningFamilyTree;
+
+    // At King's Gambit root (1. e4 e5 2. f4), 2...Bc5 (Declined) & 2...d5 (Falkbeer) are book!
+    const declined = findBookAlternativeInFamily(kg, kg.rootFen, 'f8c5');
+    expect(declined?.variationId).toBe('declined');
+
+    const falkbeer = findBookAlternativeInFamily(kg, kg.rootFen, 'd7d5');
+    expect(falkbeer?.variationId).toBe('falkbeer-countergambit');
+
+    // After 2...exf4, 3. Bc4 is a real book alternative (Bishop's Gambit), while 3. h3 is off-book
+    const acceptedNode = kg.variations.find((v) => v.id === 'accepted')?.tree[0];
+    expect(acceptedNode).toBeDefined();
+    if (acceptedNode) {
+      const bishopAlt = findBookAlternativeInFamily(kg, acceptedNode.fen, 'f1c4');
+      expect(bishopAlt).not.toBeNull();
+      const weirdMove = findBookAlternativeInFamily(kg, acceptedNode.fen, 'h2h3');
+      expect(weirdMove).toBeNull();
+
+      const continuations = findBookContinuationsInFamily(kg, acceptedNode.fen);
+      expect(continuations.length).toBeGreaterThanOrEqual(5);
+    }
   });
 });

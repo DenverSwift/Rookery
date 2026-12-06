@@ -86,6 +86,21 @@ body {
   box-shadow: 0 4px 0 rgba(12, 15, 22, 0.45);
 }
 
+@keyframes capture-fade {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+}
+
+.animate-capture-fade {
+  animation: capture-fade 180ms ease-out forwards;
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
