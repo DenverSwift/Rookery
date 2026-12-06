@@ -7,6 +7,7 @@ import { classifyMove, evalToWhiteWinChance } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { computeNextSrsState, extractLineMatchingBranch } from '../engine/srsEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
+import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
@@ -265,7 +266,7 @@ describe('Trainer Hints & Book Alternative Detection', () => {
     const castleHint = buildMoveIdeaHint(castleFen, 'e1g1', 'ru');
     expect(castleHint.idea.toLowerCase()).toContain('корол');
 
-    // Variation entry step explicitly teaches how to enter the variation
+    // Variation entry step explicitly teaches how to enter the variation cleanly (capture vs push)
     const beforeAdvanceFen = 'rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3';
     const entryHint = buildMoveIdeaHint(beforeAdvanceFen, 'e4e5', 'ru', {
       isEntryStep: true,
@@ -273,7 +274,32 @@ describe('Trainer Hints & Book Alternative Detection', () => {
     });
     expect(entryHint.isEntryMove).toBe(true);
     expect(entryHint.idea).toContain('Закрытый вариант (e5)');
-    expect(entryHint.idea).toContain('e5');
+    expect(entryHint.entrySan).toBe('e5');
+    expect(entryHint.entryUci).toBe('e4e5');
+
+    // Smith-Morra capture (1. e4 c5 2. d4 -> 2...cxd4) says capture (not push!) & builds readable MoveChipInfo
+    const beforeCxd4Fen = 'rnbqkbnr/pp1ppppp/8/2p5/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2';
+    const morraEntry = buildMoveIdeaHint(beforeCxd4Fen, 'c5d4', 'ru', {
+      isEntryStep: true,
+      variationLabel: 'Гамбит Морра (принятый)',
+    });
+    expect(morraEntry.idea).toContain('забери');
+    expect(morraEntry.idea).not.toContain('(cxd4)');
+
+    const chipCxd4 = describeMoveChip(beforeCxd4Fen, 'c5d4', 'ru');
+    expect(chipCxd4).toMatchObject({
+      side: 'black',
+      piece: 'p',
+      from: 'c5',
+      to: 'd4',
+      san: 'cxd4',
+      isCapture: true,
+      actionLabel: 'Пешка берёт',
+    });
+
+    const chipCastle = describeMoveChip(castleFen, 'e1g1', 'ru');
+    expect(chipCastle?.isCastleShort).toBe(true);
+    expect(chipCastle?.actionLabel).toBe('Короткая рокировка');
 
     // French Advance (1. e4 e6 2. d4 d5 3. e5 c5): 4. c3 specifically detects attack on d4 after c5!
     const frenchAdvanceAfterC5 = 'rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/8/PPP2PPP/RNBQKBNR w KQkq - 0 4';

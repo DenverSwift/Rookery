@@ -25,6 +25,10 @@ export interface MoveIdeaHint {
   pieceNudge: string;
   /** True when this move is part of the opening/variation entry setup */
   isEntryMove?: boolean;
+  /** UCI move for visual MoveChipCard rendering on entry steps */
+  entryUci?: string;
+  /** SAN label for entry step */
+  entrySan?: string;
 }
 
 export interface MoveHintOptions {
@@ -102,29 +106,53 @@ export function buildMoveIdeaHint(
           ? `Спробуй знайти найкращий хід підсвіченою фігурою (${pieceWord}).`
           : `Find the strongest move with the highlighted ${pieceWord}.`;
 
-    // 0. Variation entry setup move: teach HOW to steer into the chosen variation clearly!
-    if (isEntryStep && variationLabel) {
-      const entryAction =
-        move.piece === 'p'
-          ? lang === 'ru'
-            ? `Вход в «${variationLabel}»: выдвинь пешку для построения нужной структуры (${move.san}).`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: висунь пішака для побудови потрібної структури (${move.san}).`
-              : `Entering ${variationLabel}: push the pawn to set up this variation (${move.san}).`
-          : lang === 'ru'
-            ? `Вход в «${variationLabel}»: выведи фигуру по стартовой схеме (${move.san}).`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: виведи фігуру за стартовою схемою (${move.san}).`
-              : `Entering ${variationLabel}: develop along the starting setup (${move.san}).`;
-
-      return { idea: entryAction, pieceNudge, isEntryMove: true };
-    }
-
     const isCastling = move.flags.includes('k') || move.flags.includes('q');
     const isCapture = Boolean(move.captured);
     const givesCheck = after.inCheck();
     const fromRank = Number(from[1]);
     const isBackRank = (move.color === 'w' && fromRank === 1) || (move.color === 'b' && fromRank === 8);
+
+    // 0. Variation entry setup move: clean human wording (paired with clickable visual MoveChipCard!)
+    if (isEntryStep && variationLabel) {
+      let entryAction: string;
+      if (isCastling) {
+        entryAction =
+          lang === 'ru'
+            ? `Вход в «${variationLabel}»: сделай рокировку по стартовой схеме.`
+            : lang === 'uk'
+              ? `Вхід у «${variationLabel}»: зроби рокірування за стартовою схемою.`
+              : `Entering ${variationLabel}: castle to complete the opening setup.`;
+      } else if (isCapture) {
+        entryAction =
+          lang === 'ru'
+            ? `Вход в «${variationLabel}»: забери фигуру, переходя в схему этого варианта.`
+            : lang === 'uk'
+              ? `Вхід у «${variationLabel}»: забери фігуру, переходячи до схеми цього варіанта.`
+              : `Entering ${variationLabel}: make the capture to enter this variation.`;
+      } else if (move.piece === 'p') {
+        entryAction =
+          lang === 'ru'
+            ? `Вход в «${variationLabel}»: продвинь пешку по стартовой схеме варианта.`
+            : lang === 'uk'
+              ? `Вхід у «${variationLabel}»: просунь пішака за стартовою схемою варіанта.`
+              : `Entering ${variationLabel}: advance the pawn along the starting setup.`;
+      } else {
+        entryAction =
+          lang === 'ru'
+            ? `Вход в «${variationLabel}»: выведи фигуру по стартовой схеме варианта.`
+            : lang === 'uk'
+              ? `Вхід у «${variationLabel}»: виведи фігуру за стартовою схемою варіанта.`
+              : `Entering ${variationLabel}: develop the piece along the starting setup.`;
+      }
+
+      return {
+        idea: entryAction,
+        pieceNudge,
+        isEntryMove: true,
+        entryUci: expectedUci,
+        entrySan: move.san,
+      };
+    }
 
     // 1. Castling
     if (isCastling) {

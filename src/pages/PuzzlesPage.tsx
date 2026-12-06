@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -31,6 +30,7 @@ import {
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { stockfish } from '../engine/stockfishClient';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
+import { MoveChipCard } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -1059,22 +1059,25 @@ export function PuzzlesPage() {
                         </div>
                       </div>
 
-                      {verdict.refutationSan && (
-                        <div
-                          className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-black transition ${
-                            refutationShown
-                              ? 'bg-[#362226] text-[#ffb3aa]'
-                              : 'bg-[#242934] text-[#98a4b8]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 text-[#fa412d]" />
-                            <span>{t.puzzles.opponentReplies}:</span>
-                          </span>
-                          <span className="rounded-lg bg-[#fa412d] px-2.5 py-0.5 font-mono text-sm font-black text-white">
-                            {verdict.refutationSan}
-                          </span>
-                        </div>
+                      {verdict.refutationUci && (
+                        <MoveChipCard
+                          fen={verdict.fenAfter}
+                          uci={verdict.refutationUci}
+                          lang={lang}
+                          caption={t.puzzles.opponentReplies}
+                          tone={refutationShown ? 'danger' : 'default'}
+                          arrowActive={
+                            refutationArrow?.from === verdict.refutationUci.slice(0, 2) &&
+                            refutationArrow?.to === verdict.refutationUci.slice(2, 4)
+                          }
+                          onToggleArrow={(from, to) =>
+                            setRefutationArrow((prev) =>
+                              prev && prev.from === from && prev.to === to
+                                ? null
+                                : { from, to, color: 'rgba(250, 65, 45, 0.92)' },
+                            )
+                          }
+                        />
                       )}
 
                       <div className="flex gap-2">
