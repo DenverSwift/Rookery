@@ -3311,6 +3311,133 @@ export function TrainerPage() {
         )}
 
         {/* Bottom Action Buttons */}
+        {status === 'complete' && mode === 'learn' ? (
+          <div className="flex flex-col gap-2">
+            {/* Primary full-width next step CTA — full branch title fits cleanly with zero squashing */}
+            {stageParam === 'deviations' ? (
+              nextDeviationVar ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedVarId(nextDeviationVar.id);
+                    setSearchParams({
+                      opening: selectedFamilyId,
+                      variation: nextDeviationVar.id,
+                      side: playSide,
+                      mode: 'learn',
+                      stage: 'deviations',
+                      trackVar: trackVarParam,
+                      fromCourse: '1',
+                    });
+                  }}
+                  className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
+                >
+                  <span className="truncate">
+                    {lang === 'ru'
+                      ? `Далее: ${localizeVariationName(nextDeviationVar.name, 'ru')}`
+                      : lang === 'uk'
+                        ? `Далі: ${localizeVariationName(nextDeviationVar.name, 'uk')}`
+                        : `Next: ${nextDeviationVar.name}`}
+                  </span>
+                  <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mainVarId = trackVarParam || activeVariation?.id || '';
+                    setSelectedVarId(mainVarId);
+                    setMode('sparring');
+                    setSearchParams({
+                      opening: selectedFamilyId,
+                      variation: mainVarId,
+                      side: playSide,
+                      mode: 'sparring',
+                      stage: 'sparring',
+                      fromCourse: '1',
+                    });
+                  }}
+                  className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
+                >
+                  <Swords className="h-4.5 w-4.5 shrink-0" />
+                  <span className="truncate">
+                    {lang === 'ru'
+                      ? 'К игре против бота'
+                      : lang === 'uk'
+                        ? 'До гри проти бота'
+                        : 'Start Bot Sparring'}
+                  </span>
+                  <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+                </button>
+              )
+            ) : stageParam === 'lines' && fromCourse && allLearnLinesCompleted ? (
+              <button
+                type="button"
+                onClick={() => navigate(`${courseBackUrl}&launch=traps`)}
+                className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
+              >
+                <span className="truncate">
+                  {lang === 'ru'
+                    ? 'К ловушкам и тактике'
+                    : lang === 'uk'
+                      ? 'До пасток і тактики'
+                      : 'Next: Traps & Tactics'}
+                </span>
+                <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => switchLearnLine(1)}
+                className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
+                title={nextTrainingLine ? nextTrainingLine.title[lang] : t.trainer.nextLine}
+              >
+                <span className="truncate">
+                  {nextTrainingLine
+                    ? `${lang === 'ru' ? 'Далее' : lang === 'uk' ? 'Далі' : 'Next'}: ${nextTrainingLine.title[lang]}`
+                    : t.trainer.nextLine}
+                </span>
+                <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+              </button>
+            )}
+
+            {/* Secondary calm utility row (Recall from memory / Back to course) */}
+            {((lineUsedFullHintOrError && !recallPass && stageParam !== 'deviations' && !(stageParam === 'lines' && fromCourse && allLearnLinesCompleted)) || fromCourse) && (
+              <div className="flex gap-2">
+                {lineUsedFullHintOrError &&
+                  !recallPass &&
+                  stageParam !== 'deviations' &&
+                  !(stageParam === 'lines' && fromCourse && allLearnLinesCompleted) && (
+                    <button
+                      type="button"
+                      onClick={() => restartSession(true)}
+                      className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black whitespace-nowrap"
+                    >
+                      <Sparkles className="h-4 w-4 shrink-0 text-[#4aa3ff]" />
+                      <span>{t.trainer.recallNow}</span>
+                    </button>
+                  )}
+                {fromCourse && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(courseBackUrl)}
+                    className={`btn-tactile btn-slate flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black whitespace-nowrap ${
+                      lineUsedFullHintOrError &&
+                      !recallPass &&
+                      stageParam !== 'deviations' &&
+                      !(stageParam === 'lines' && fromCourse && allLearnLinesCompleted)
+                        ? 'shrink-0'
+                        : 'flex-1'
+                    }`}
+                  >
+                    <BookOpen className="h-4 w-4 shrink-0 text-[#81b64c]" />
+                    <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="flex gap-2.5">
           {status === 'complete' ? (
             mode === 'sparring' ? (
@@ -3319,131 +3446,20 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={() => navigate(courseBackUrl)}
-                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
+                    className="btn-tactile btn-slate flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black whitespace-nowrap"
                   >
-                    <BookOpen className="h-4 w-4 text-[#81b64c]" />
+                    <BookOpen className="h-4 w-4 shrink-0 text-[#81b64c]" />
                     <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => startSparringGame(family, playSide)}
-                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                  className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 >
-                  <Swords className="h-4.5 w-4.5" />
-                  <span>{t.trainer.sparringNewGame}</span>
+                  <Swords className="h-4.5 w-4.5 shrink-0" />
+                  <span className="truncate">{t.trainer.sparringNewGame}</span>
                 </button>
-              </>
-            ) : mode === 'learn' ? (
-              <>
-                {stageParam === 'deviations' ? (
-                  nextDeviationVar ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedVarId(nextDeviationVar.id);
-                        setSearchParams({
-                          opening: selectedFamilyId,
-                          variation: nextDeviationVar.id,
-                          side: playSide,
-                          mode: 'learn',
-                          stage: 'deviations',
-                          trackVar: trackVarParam,
-                          fromCourse: '1',
-                        });
-                      }}
-                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
-                    >
-                      <span className="truncate">
-                        {lang === 'ru'
-                          ? `Далее: ${localizeVariationName(nextDeviationVar.name, 'ru')}`
-                          : lang === 'uk'
-                            ? `Далі: ${localizeVariationName(nextDeviationVar.name, 'uk')}`
-                            : `Next: ${nextDeviationVar.name}`}
-                      </span>
-                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const mainVarId = trackVarParam || activeVariation?.id || '';
-                        setSelectedVarId(mainVarId);
-                        setMode('sparring');
-                        setSearchParams({
-                          opening: selectedFamilyId,
-                          variation: mainVarId,
-                          side: playSide,
-                          mode: 'sparring',
-                          stage: 'sparring',
-                          fromCourse: '1',
-                        });
-                      }}
-                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
-                    >
-                      <Swords className="h-4.5 w-4.5 shrink-0" />
-                      <span className="truncate">
-                        {lang === 'ru'
-                          ? 'К игре против бота'
-                          : lang === 'uk'
-                            ? 'До гри проти бота'
-                            : 'Start Bot Sparring'}
-                      </span>
-                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
-                    </button>
-                  )
-                ) : stageParam === 'lines' && fromCourse && allLearnLinesCompleted ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`${courseBackUrl}&launch=traps`)}
-                    className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
-                  >
-                    <span className="truncate">
-                      {lang === 'ru'
-                        ? 'К ловушкам и тактике'
-                        : lang === 'uk'
-                          ? 'До пасток і тактики'
-                          : 'Next: Traps & Tactics'}
-                    </span>
-                    <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
-                  </button>
-                ) : (
-                  <>
-                    {lineUsedFullHintOrError && !recallPass && (
-                      <button
-                        type="button"
-                        onClick={() => restartSession(true)}
-                        className="btn-tactile btn-teal flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
-                      >
-                        <Sparkles className="h-4.5 w-4.5" />
-                        <span>{t.trainer.recallNow}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => switchLearnLine(1)}
-                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
-                      title={nextTrainingLine ? nextTrainingLine.title[lang] : t.trainer.nextLine}
-                    >
-                      <span className="truncate">
-                        {nextTrainingLine
-                          ? `${lang === 'ru' ? 'Далее' : lang === 'uk' ? 'Далі' : 'Next'}: ${nextTrainingLine.title[lang]}`
-                          : t.trainer.nextLine}
-                      </span>
-                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
-                    </button>
-                  </>
-                )}
-                {fromCourse && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(courseBackUrl)}
-                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
-                  >
-                    <BookOpen className="h-4 w-4 text-[#81b64c]" />
-                    <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
-                  </button>
-                )}
               </>
             ) : (
               <>
@@ -3451,10 +3467,10 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={() => navigate(courseBackUrl)}
-                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                    className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                   >
-                    <BookOpen className="h-4.5 w-4.5" />
-                    <span>
+                    <BookOpen className="h-4.5 w-4.5 shrink-0" />
+                    <span className="truncate">
                       {lang === 'ru' ? 'Вернуться к курсу' : lang === 'uk' ? 'Повернутись до курсу' : 'Back to Course'}
                     </span>
                   </button>
@@ -3462,9 +3478,9 @@ export function TrainerPage() {
                 <button
                   type="button"
                   onClick={() => restartSession(false)}
-                  className={`btn-tactile ${fromCourse ? 'btn-slate px-4' : 'btn-green flex-1'} flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black`}
+                  className={`btn-tactile ${fromCourse ? 'btn-slate shrink-0 px-4' : 'btn-green flex-1 px-4'} flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black whitespace-nowrap`}
                 >
-                  <RefreshCw className="h-4.5 w-4.5" />
+                  <RefreshCw className="h-4.5 w-4.5 shrink-0" />
                   <span>{t.trainer.restart}</span>
                 </button>
               </>
@@ -3476,10 +3492,10 @@ export function TrainerPage() {
                   type="button"
                   disabled={status !== 'turn' || hintLevel === 2 || demoPlaying}
                   onClick={handleProgressiveHint}
-                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black disabled:opacity-45"
+                  className="btn-tactile btn-slate flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black disabled:opacity-45"
                 >
-                  <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
-                  <span className="inline-flex items-center gap-1.5">
+                  <Lightbulb className="h-4.5 w-4.5 shrink-0 text-[#f7c631]" />
+                  <span className="inline-flex items-center gap-1.5 truncate">
                     {hintLevel === 0 ? (
                       t.trainer.hintPiece
                     ) : hintLevel === 1 ? (
@@ -3500,17 +3516,17 @@ export function TrainerPage() {
                 <button
                   type="button"
                   onClick={() => startSparringGame(family, playSide)}
-                  className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
+                  className="btn-tactile btn-slate flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black"
                 >
-                  <RefreshCw className="h-4.5 w-4.5 text-[#26c2a3]" />
-                  <span>{t.trainer.sparringNewGame}</span>
+                  <RefreshCw className="h-4.5 w-4.5 shrink-0 text-[#26c2a3]" />
+                  <span className="truncate">{t.trainer.sparringNewGame}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => restartSession(false)}
-                className="btn-tactile btn-slate flex h-12 w-12 items-center justify-center rounded-xl"
+                className="btn-tactile btn-slate flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
                 title={t.trainer.restart}
               >
                 <RefreshCw className="h-4.5 w-4.5" />
@@ -3518,6 +3534,7 @@ export function TrainerPage() {
             </>
           )}
         </div>
+        )}
 
         {/* Footer stats */}
         {mode === 'practice' && (
