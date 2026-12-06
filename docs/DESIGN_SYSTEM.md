@@ -84,3 +84,24 @@ Everything else (callouts, modals, popovers, floating toolbars, legends, icon ba
 - **Piece hint highlight (`hintSquare`):** clean solid blue square highlight (`#7cb9f8` on light / `#3c84d6` on dark) — no pulsing rings or circles around the piece.
 - **Inline move references (`InlineMovePill` in `MoveChipCard.tsx`):** whenever coach text mentions a concrete move (entry setup, branch plan, refutation), render it as a compact inline pill (`[piece glyph] e2→e4` / `c5×d4` / `O-O`) embedded directly in the sentence — NOT a bulky full-width card. Hovering previews the arrow on the board; clicking pins/unpins it.
 - **Localization:** 100% EN / UK / RU parity for every UI string, opening family, variation, surname, and puzzle theme (`src/i18n/translations.ts`, `src/i18n/openingNames.ts`).
+
+---
+
+## 6. Visual Hierarchy, Attention Budget & Spatial Composition Rules (MANDATORY)
+
+Every page MUST have an unmistakable **reading order (1 → 2 → 3)** in under 1 second. Never produce "flat dashboard soup" where every block has equal size, equal card weight, and competing buttons.
+
+1. **The 60 / 30 / 10 Attention Budget:**
+   - **Level 1 — Focal Point (~60% of visual weight):** Exactly **ONE** dominant primary object per screen (either the interactive Chessboard + Coach prompt, or ONE elevated Next-Step Hero Card with **the ONLY primary green CTA button** on the viewport).
+   - **Level 2 — Structured Content (~30%):** Clean, scannable lists/rows (variation tracks, 4-pillar mastery rows, game rows) using subtle row separators (`divide-y divide-white/6`) and typographic contrast — NOT grids of heavy identical cards.
+   - **Level 3 — Quiet Chrome (~10%):** Breadcrumbs, metadata (`1. e4 c5 · B20–B99 · 24 вариации`), favourite star, and secondary shortcuts sit directly on the `#1b1f27` canvas as quiet text/ghost controls — NEVER wrapped in pill boxes or heavy 3D buttons.
+
+2. **STRICTLY BANNED Layout Mistakes:**
+   - **NO duplicate CTAs on one viewport.** If the primary hero CTA is "Start 60s Briefing", do NOT also render a second "60s Briefing" toolbar button AND a third "Take Briefing →" button inside a stat card. One intent = one clear action.
+   - **NO equal-weight 2×2 stat card grids with redundant icons, subtitles, progress bars, and buttons inside every card.** Render multi-factor breakdowns as **compact single-line clickable rows** (icon + title + thin progress bar + score + chevron) so the primary content stays above the fold.
+   - **NO card-wrapping the page title/header.** Page titles, breadcrumbs, and metadata breathe directly on the `#1b1f27` canvas with strong typographic scale (`text-3xl`/`text-4xl font-black` title vs `text-sm text-[#98a4b8]` meta) instead of sitting inside yet another gray box with 4 rounded badge pills.
+   - **NO full-width rows of 4–5 identical 3D-lip (`btn-tactile`) buttons.** Reserve `btn-tactile` strictly for the primary CTA and core board/drill controls; secondary navigation shortcuts use quiet ghost buttons (`text-[#aeb9cc] hover:bg-[#242934] hover:text-white`).
+
+3. **Asymmetric 2-Column Composition for Course/Hub Pages:**
+   - On desktop (`lg:`), split hub/detail pages asymmetrically: **Main Flow (`~65%`, `minmax(0, 1fr)`)** for Next Step Hero → Compact Progress Rows → Core List, paired with a **Sticky Visual Rail (`~340px`)** holding the large Chessboard anchor + big typographic Mastery score.
+   - Primary actionable content (variations / lessons / games) MUST be visible above the fold on `1440×900`, never buried beneath walls of stat cards.

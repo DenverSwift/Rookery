@@ -5,15 +5,13 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Flame,
+  ChevronRight,
   GitBranch,
   History,
   Lock,
   Puzzle,
-  Sparkles,
   Star,
   Swords,
-  Trophy,
 } from 'lucide-react';
 import { loadFamilyTree } from '../data/openingsLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
@@ -60,34 +58,37 @@ export function OpeningHubPage() {
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [showAllVariations, setShowAllVariations] = useState(false);
 
-  const loadHubData = useCallback(async (id: string) => {
-    setLoading(true);
-    setLastFamilyId(id);
-    try {
-      const [tree, fav, brief, srs, spars, pack, pStats, saved, games] = await Promise.all([
-        loadFamilyTree(id).catch(() => null),
-        db.favourites.get(id),
-        db.briefingProgress.get(id),
-        db.srsCards.where('familyId').equals(id).toArray(),
-        db.sparringResults.where('familyId').equals(id).toArray(),
-        loadPuzzlePack().catch(() => [] as PuzzlePackItem[]),
-        getPuzzleStats(),
-        db.puzzles.where('familyId').equals(id).toArray(),
-        db.analyzedGames.where('familyId').equals(id).toArray(),
-      ]);
-      setFamily(tree);
-      setIsFav(Boolean(fav));
-      setBriefingRec(brief ?? null);
-      setSrsCards(srs);
-      setSparringResults(spars);
-      setPuzzlePack(pack);
-      setSolvedPuzzleIds(new Set(pStats.solvedIds));
-      setSavedPuzzles(saved);
-      setAnalyzedGames(games);
-    } finally {
-      setLoading(false);
-    }
-  }, [setLastFamilyId]);
+  const loadHubData = useCallback(
+    async (id: string) => {
+      setLoading(true);
+      setLastFamilyId(id);
+      try {
+        const [tree, fav, brief, srs, spars, pack, pStats, saved, games] = await Promise.all([
+          loadFamilyTree(id).catch(() => null),
+          db.favourites.get(id),
+          db.briefingProgress.get(id),
+          db.srsCards.where('familyId').equals(id).toArray(),
+          db.sparringResults.where('familyId').equals(id).toArray(),
+          loadPuzzlePack().catch(() => [] as PuzzlePackItem[]),
+          getPuzzleStats(),
+          db.puzzles.where('familyId').equals(id).toArray(),
+          db.analyzedGames.where('familyId').equals(id).toArray(),
+        ]);
+        setFamily(tree);
+        setIsFav(Boolean(fav));
+        setBriefingRec(brief ?? null);
+        setSrsCards(srs);
+        setSparringResults(spars);
+        setPuzzlePack(pack);
+        setSolvedPuzzleIds(new Set(pStats.solvedIds));
+        setSavedPuzzles(saved);
+        setAnalyzedGames(games);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setLastFamilyId],
+  );
 
   useEffect(() => {
     setBriefingOpen(false);
@@ -138,11 +139,14 @@ export function OpeningHubPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-6 sm:px-7">
-        <div className="h-52 animate-pulse rounded-2xl bg-[#242934]" />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="h-36 animate-pulse rounded-2xl bg-[#242934]" />
-          <div className="h-36 animate-pulse rounded-2xl bg-[#242934]" />
+      <div className="mx-auto max-w-[1200px] space-y-6 px-4 py-7 sm:px-8">
+        <div className="h-14 w-72 animate-pulse rounded-xl bg-[#242934]" />
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_336px]">
+          <div className="space-y-4">
+            <div className="h-44 animate-pulse rounded-2xl bg-[#242934]" />
+            <div className="h-56 animate-pulse rounded-2xl bg-[#202530]" />
+          </div>
+          <div className="h-96 animate-pulse rounded-2xl bg-[#202530]" />
         </div>
       </div>
     );
@@ -177,6 +181,8 @@ export function OpeningHubPage() {
     );
   }
 
+  const { principlesAndLines: p1, sparring: p2, tactics: p3, realGames: p4 } = mastery.pillars;
+
   const runNextStep = () => {
     const ns = mastery.nextStep;
     if (ns.kind === 'briefing') {
@@ -202,148 +208,558 @@ export function OpeningHubPage() {
     }
   };
 
-  const nextStepLabel = (() => {
-    const ns = mastery.nextStep.kind;
-    if (ns === 'briefing') {
-      return lang === 'ru'
-        ? 'Начать 60-сек брифинг'
-        : lang === 'uk'
-          ? 'Почати 60-сек брифінг'
-          : 'Start 60s Briefing';
+  const nextStepMeta = (() => {
+    const ns = mastery.nextStep;
+    const targetVar = ns.variationId
+      ? mastery.variations.find((v) => v.variationId === ns.variationId)
+      : mastery.variations[0];
+    const targetVarLabel = targetVar ? localizeVariationName(targetVar.name, lang) : '';
+
+    if (ns.kind === 'briefing') {
+      return {
+        eyebrow:
+          lang === 'ru'
+            ? 'Следующий шаг · Старт курса'
+            : lang === 'uk'
+              ? 'Наступний крок · Старт курсу'
+              : 'Next Step · Start Here',
+        title:
+          lang === 'ru'
+            ? 'Пройди 60-секундный брифинг'
+            : lang === 'uk'
+              ? 'Пройди 60-секундний брифінг'
+              : 'Take the 60-second Briefing',
+        desc:
+          lang === 'ru'
+            ? 'Пешечный скелет, главный план, типовой ход на доске и мини-проверка (+5% к мастерству).'
+            : lang === 'uk'
+              ? 'Пішаковий скелет, головний план, типовий хід на дошці та міні-перевірка (+5% до майстерності).'
+              : 'Pawn skeleton, middlegame plan, one move on the board, and a quick principle check (+5% mastery).',
+        cta:
+          lang === 'ru' ? 'Начать брифинг' : lang === 'uk' ? 'Почати брифінг' : 'Start Briefing',
+      };
     }
-    if (ns === 'learn') {
-      return lang === 'ru'
-        ? 'Учить главную вариацию'
-        : lang === 'uk'
-          ? 'Вчити головну варіацію'
-          : 'Learn Main Variation';
+    if (ns.kind === 'learn') {
+      return {
+        eyebrow:
+          lang === 'ru'
+            ? 'Следующий шаг · Теория линий'
+            : lang === 'uk'
+              ? 'Наступний крок · Теорія ліній'
+              : 'Next Step · Core Lines',
+        title:
+          lang === 'ru'
+            ? `Выучи ветку «${targetVarLabel}»`
+            : lang === 'uk'
+              ? `Вивчи гілку «${targetVarLabel}»`
+              : `Learn "${targetVarLabel}"`,
+        desc:
+          lang === 'ru'
+            ? 'Пошаговая тренировка с подсказками идей и закреплением карточек SRS.'
+            : lang === 'uk'
+              ? 'Покрокове тренування з підказками ідей та закріпленням карток SRS.'
+              : 'Guided step-by-step rehearsal with idea clues and spaced repetition.',
+        cta:
+          lang === 'ru' ? 'Начать тренировку' : lang === 'uk' ? 'Почати тренування' : 'Start Training',
+      };
     }
-    if (ns === 'puzzles') {
-      return lang === 'ru'
-        ? 'Решать тактику дебюта'
-        : lang === 'uk'
-          ? 'Розв’язати тактику дебюту'
-          : 'Solve Opening Tactics';
+    if (ns.kind === 'puzzles') {
+      return {
+        eyebrow:
+          lang === 'ru'
+            ? 'Следующий шаг · Тактика'
+            : lang === 'uk'
+              ? 'Наступний крок · Тактика'
+              : 'Next Step · Tactics',
+        title:
+          lang === 'ru'
+            ? 'Реши типовые задачи дебюта'
+            : lang === 'uk'
+              ? 'Розв’яжи типові задачі дебюту'
+              : 'Solve Opening Tactics',
+        desc:
+          lang === 'ru'
+            ? `Осталось закрыть ${Math.max(1, Math.min(5, p3.packTotal) - p3.packSolved)} задач из реальных партий в этом дебюте.`
+            : lang === 'uk'
+              ? `Залишилось закрити ${Math.max(1, Math.min(5, p3.packTotal) - p3.packSolved)} задач із реальних партій у цьому дебюті.`
+              : `${Math.max(1, Math.min(5, p3.packTotal) - p3.packSolved)} opening-tagged tactical puzzles left to unlock full tactics credit.`,
+        cta:
+          lang === 'ru' ? 'Решать задачи' : lang === 'uk' ? 'Розв’язати задачі' : 'Solve Puzzles',
+      };
     }
-    if (ns === 'sparring') {
-      return lang === 'ru'
-        ? 'Проверить в спарринге'
-        : lang === 'uk'
-          ? 'Перевірити у спарингу'
-          : 'Test in Live Sparring';
+    if (ns.kind === 'sparring') {
+      return {
+        eyebrow:
+          lang === 'ru'
+            ? 'Следующий шаг · Спарринг'
+            : lang === 'uk'
+              ? 'Наступний крок · Спаринг'
+              : 'Next Step · Off-Book Sparring',
+        title:
+          lang === 'ru'
+            ? 'Проверь себя против отклонений'
+            : lang === 'uk'
+              ? 'Перевір себе проти відхилень'
+              : 'Test Against Unexpected Moves',
+        desc:
+          lang === 'ru'
+            ? 'Живой соперник уходит с теории и иногда ошибается — удержи точность 85%+.'
+            : lang === 'uk'
+              ? 'Живий суперник сходить із теорії й інколи помиляється — втримай точність 85%+.'
+              : 'Live opponent deviates off-book and slips occasionally — punish mistakes at 85%+ accuracy.',
+        cta:
+          lang === 'ru' ? 'Запустить спарринг' : lang === 'uk' ? 'Запустити спаринг' : 'Start Sparring',
+      };
     }
-    if (ns === 'review') {
-      return lang === 'ru'
-        ? 'Подтвердить в реальных партиях'
-        : lang === 'uk'
-          ? 'Підтвердити у реальних партіях'
-          : 'Verify in Real Games';
+    if (ns.kind === 'review') {
+      return {
+        eyebrow:
+          lang === 'ru'
+            ? 'Финальный этап · Боевые 35%'
+            : lang === 'uk'
+              ? 'Фінальний етап · Бойові 35%'
+              : 'Final Stage · 35% Battle Proof',
+        title:
+          lang === 'ru'
+            ? 'Подтверди дебют в реальных партиях'
+            : lang === 'uk'
+              ? 'Підтверди дебют у реальних партіях'
+              : 'Verify Against Real Human Opponents',
+        desc:
+          lang === 'ru'
+            ? 'Подключи Chess.com / Lichess или загрузи PGN — проверим первые 12 ходов и найдём реальные утечки.'
+            : lang === 'uk'
+              ? 'Підключи Chess.com / Lichess або завантаж PGN — перевіримо перші 12 ходів і знайдемо реальні помилки.'
+              : 'Import Chess.com / Lichess / PGN — Stockfish checks moves 1–12 and turns real blunders into personal drills.',
+        cta:
+          lang === 'ru' ? 'Импортировать партии' : lang === 'uk' ? 'Імпортувати партії' : 'Import Real Games',
+      };
     }
-    return lang === 'ru'
-      ? 'Закрепить повторением'
-      : lang === 'uk'
-        ? 'Закріпити повторенням'
-        : 'Practice SRS Recall';
+    return {
+      eyebrow:
+        lang === 'ru'
+          ? 'Поддержка формы · SRS'
+          : lang === 'uk'
+            ? 'Підтримка форми · SRS'
+            : 'Maintenance · SRS Recall',
+      title:
+        lang === 'ru'
+          ? 'Закрепи линии повторением'
+          : lang === 'uk'
+            ? 'Закріпи лінії повторенням'
+            : 'Keep Lines Sharp with SRS',
+      desc:
+        lang === 'ru'
+          ? 'Быстрое повторение ключевых развилок без подсказок.'
+          : lang === 'uk'
+            ? 'Швидке повторення ключових розвилок без підказок.'
+            : 'Quick active-recall review of your core branches.',
+      cta: lang === 'ru' ? 'Повторить сейчас' : lang === 'uk' ? 'Повторити зараз' : 'Practice Now',
+    };
   })();
 
-  const { principlesAndLines: p1, sparring: p2, tactics: p3, realGames: p4 } = mastery.pillars;
-  const visibleVariations = showAllVariations ? mastery.variations : mastery.variations.slice(0, 8);
+  const pillarRows = [
+    {
+      id: 'principles',
+      title:
+        lang === 'ru'
+          ? 'Принципы и вариации'
+          : lang === 'uk'
+            ? 'Принципи та варіації'
+            : 'Principles & Variations',
+      meta: p1.briefingDone
+        ? lang === 'ru'
+          ? `Брифинг пройден · Ветки ${p1.coveredVariations}/${p1.trackedVariations} · SRS ${p1.masteredCards}/${p1.totalCards}`
+          : lang === 'uk'
+            ? `Брифінг пройдено · Гілки ${p1.coveredVariations}/${p1.trackedVariations} · SRS ${p1.masteredCards}/${p1.totalCards}`
+            : `Briefing done · Branches ${p1.coveredVariations}/${p1.trackedVariations} · SRS ${p1.masteredCards}/${p1.totalCards}`
+        : lang === 'ru'
+          ? `60-сек брифинг · Ветки ${p1.coveredVariations}/${p1.trackedVariations}`
+          : lang === 'uk'
+            ? `60-сек брифінг · Гілки ${p1.coveredVariations}/${p1.trackedVariations}`
+            : `60s briefing · Branches ${p1.coveredVariations}/${p1.trackedVariations}`,
+      points: p1.points,
+      maxPoints: p1.maxPoints,
+      percent: p1.percent,
+      barColor: 'bg-[#26c2a3]',
+      icon: p1.briefingDone ? CheckCircle2 : BookOpen,
+      iconColor: p1.briefingDone ? 'text-[#81b64c]' : 'text-[#98a4b8]',
+      isActive: mastery.nextStep.kind === 'briefing' || mastery.nextStep.kind === 'learn',
+      onClick: () =>
+        p1.briefingDone
+          ? navigate(`/train?opening=${encodeURIComponent(family.id)}`)
+          : setBriefingOpen(true),
+    },
+    {
+      id: 'tactics',
+      title: lang === 'ru' ? 'Тактика дебюта' : lang === 'uk' ? 'Тактика дебюту' : 'Opening Tactics',
+      meta:
+        p3.packTotal > 0
+          ? lang === 'ru'
+            ? `Решено ${p3.packSolved} из ${Math.min(5, p3.packTotal)} (всего ${p3.packTotal} задач)`
+            : lang === 'uk'
+              ? `Розв’язано ${p3.packSolved} з ${Math.min(5, p3.packTotal)} (усього ${p3.packTotal} задач)`
+              : `Solved ${p3.packSolved} of ${Math.min(5, p3.packTotal)} (${p3.packTotal} available)`
+          : lang === 'ru'
+            ? `Личных задач решено: ${p3.myCleared}`
+            : lang === 'uk'
+              ? `Особистих задач розв’язано: ${p3.myCleared}`
+              : `Saved puzzles cleared: ${p3.myCleared}`,
+      points: p3.points,
+      maxPoints: p3.maxPoints,
+      percent: p3.percent,
+      barColor: 'bg-[#4aa3ff]',
+      icon: Puzzle,
+      iconColor: p3.points > 0 ? 'text-[#4aa3ff]' : 'text-[#98a4b8]',
+      isActive: mastery.nextStep.kind === 'puzzles',
+      onClick: () => navigate(`/puzzles?opening=${encodeURIComponent(family.id)}`),
+    },
+    {
+      id: 'sparring',
+      title:
+        lang === 'ru'
+          ? 'Непредвиденные ходы (Спарринг)'
+          : lang === 'uk'
+            ? 'Несподівані ходи (Спаринг)'
+            : 'Off-Book Resilience (Sparring)',
+      meta:
+        p2.sessionsCount > 0
+          ? lang === 'ru'
+            ? `Спаррингов: ${p2.sessionsCount}/2 · Точность ${p2.avgAccuracy}%`
+            : lang === 'uk'
+              ? `Спарингів: ${p2.sessionsCount}/2 · Точність ${p2.avgAccuracy}%`
+              : `Runs: ${p2.sessionsCount}/2 · Accuracy ${p2.avgAccuracy}%`
+          : lang === 'ru'
+            ? 'Сыграй 2 спарринга против клубных отклонений'
+            : lang === 'uk'
+              ? 'Зіграй 2 спаринги проти клубних відхилень'
+              : 'Complete 2 sparring runs vs off-book moves',
+      points: p2.points,
+      maxPoints: p2.maxPoints,
+      percent: p2.percent,
+      barColor: 'bg-[#ffa459]',
+      icon: Swords,
+      iconColor: p2.points > 0 ? 'text-[#ffa459]' : 'text-[#98a4b8]',
+      isActive: mastery.nextStep.kind === 'sparring',
+      onClick: () => navigate(`/train?opening=${encodeURIComponent(family.id)}&mode=sparring`),
+    },
+    {
+      id: 'realGames',
+      title:
+        lang === 'ru'
+          ? 'Боевой опыт против людей'
+          : lang === 'uk'
+            ? 'Бойовий досвід проти людей'
+            : 'Real Human Battle Proof',
+      meta: p4.locked
+        ? lang === 'ru'
+          ? 'Подключи Chess.com / Lichess или PGN — потолок без партий 65%'
+          : lang === 'uk'
+            ? 'Підключи Chess.com / Lichess або PGN — максимум без партій 65%'
+            : 'Connect Chess.com / Lichess / PGN — capped at 65% without games'
+        : lang === 'ru'
+          ? `${p4.gamesCount}/${p4.targetGames} парт. (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Точность ${p4.avgOpeningAccuracy}% · Выход ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`
+          : lang === 'uk'
+            ? `${p4.gamesCount}/${p4.targetGames} парт. (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Точність ${p4.avgOpeningAccuracy}% · Вихід ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`
+            : `${p4.gamesCount}/${p4.targetGames} games (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Acc ${p4.avgOpeningAccuracy}% · Exit ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`,
+      points: p4.points,
+      maxPoints: p4.maxPoints,
+      percent: p4.percent,
+      barColor: 'bg-[#81b64c]',
+      icon: p4.locked ? Lock : History,
+      iconColor: p4.locked ? 'text-[#6c788e]' : 'text-[#81b64c]',
+      isActive: mastery.nextStep.kind === 'review',
+      onClick: () => navigate(`/review?opening=${encodeURIComponent(family.id)}`),
+    },
+  ];
+
+  const visibleVariations = showAllVariations ? mastery.variations : mastery.variations.slice(0, 6);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 px-4 py-5 sm:px-7 sm:py-6">
-      {/* Top Breadcrumb */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#242934] px-3.5 py-2 text-sm font-black text-[#cbd5e1] transition hover:bg-[#2e3442] hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>{t.nav.openings}</span>
-        </button>
+    <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-4 py-5 sm:px-8 sm:py-7">
+      {/* LEVEL 3: Quiet Canvas-Level Header (ZERO card wrapper, ZERO boxed pill soup!) */}
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#8d99ae] transition hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>{t.nav.openings}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => void toggleFavourite()}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-black transition ${
-            isFav ? 'bg-[#352f1e] text-[#f7c631]' : 'bg-[#242934] text-[#98a4b8] hover:text-white'
-          }`}
-        >
-          <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-          <span>
-            {isFav
-              ? lang === 'ru'
-                ? 'В избранном'
-                : lang === 'uk'
-                  ? 'В обраному'
-                  : 'Favourited'
-              : lang === 'ru'
-                ? 'В избранное'
-                : lang === 'uk'
-                  ? 'В обране'
-                  : 'Favourite'}
-          </span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => void toggleFavourite()}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
+              isFav ? 'text-[#f7c631]' : 'text-[#8d99ae] hover:bg-[#242934] hover:text-white'
+            }`}
+          >
+            <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+            <span>
+              {isFav
+                ? lang === 'ru'
+                  ? 'В избранном'
+                  : lang === 'uk'
+                    ? 'В обраному'
+                    : 'Favourited'
+                : lang === 'ru'
+                  ? 'В избранное'
+                  : lang === 'uk'
+                    ? 'В обране'
+                    : 'Favourite'}
+            </span>
+          </button>
+        </div>
 
-      {/* HERO: Opening Identity + Overall Mastery Scale + Recommended Next Step */}
-      <section className="rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.32)] sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
-          <div className="flex items-start gap-4 sm:gap-5">
-            <div className="shrink-0">
-              <MiniBoard fen={family.rootFen} orientation={family.side} size={126} />
-            </div>
+        <div className="space-y-1.5">
+          <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{openingTitle}</h1>
 
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-black text-[#dce4f0]">
-                  <SideIcon side={family.side} size="sm" />
-                  <span>{family.side === 'white' ? t.library.white : t.library.black}</span>
-                </span>
-                <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 font-mono text-xs font-extrabold text-[#cbd5e1]">
-                  {family.rootPgn}
-                </span>
-                <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 font-mono text-xs font-extrabold text-[#98a4b8]">
-                  {family.ecoRange}
-                </span>
-                <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
-                  {formatCountWord(lang, family.variations.length, 'variations')}
-                </span>
-              </div>
-
-              <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {openingTitle}
-              </h1>
-
-              <p className="max-w-xl text-sm font-bold leading-snug text-[#aeb9cc]">{briefing.tagline}</p>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-bold text-[#8d99ae]">
+            <span className="inline-flex items-center gap-1.5 text-[#cbd5e1]">
+              <SideIcon side={family.side} size="sm" />
+              <span>{family.side === 'white' ? t.library.white : t.library.black}</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[#cbd5e1]">{family.rootPgn}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono">{family.ecoRange}</span>
+            <span aria-hidden="true">·</span>
+            <span>{formatCountWord(lang, family.variations.length, 'variations')}</span>
           </div>
 
-          {/* Right: Mastery Meter + Primary Recommended CTA */}
-          <div className="flex flex-col gap-3 rounded-2xl bg-[#1b1f27] p-4 lg:ml-auto lg:w-[340px] lg:shrink-0">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#98a4b8]">
-                <Trophy className="h-4 w-4 text-[#f7c631]" />
-                <span>
-                  {lang === 'ru'
-                    ? 'Мастерство дебюта'
-                    : lang === 'uk'
-                      ? 'Майстерність дебюту'
-                      : 'Opening Mastery'}
-                </span>
+          <p className="max-w-2xl text-[15px] font-semibold text-[#98a4b8]">{briefing.tagline}</p>
+        </div>
+      </header>
+
+      {/* ASYMMETRIC 2-COLUMN STAGE (65% Guided Action & Lists | 35% Sticky Board & Mastery Anchor) */}
+      <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_336px]">
+        {/* MAIN COLUMN */}
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* LEVEL 1: SINGLE DOMINANT FOCAL CARD (The ONLY primary green CTA on the screen!) */}
+          <section className="rounded-2xl bg-[#242934] p-6 shadow-[0_12px_32px_rgba(0,0,0,0.34)]">
+            <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[#98d15e]">
+              {nextStepMeta.eyebrow}
+            </p>
+            <h2 className="mt-1.5 text-2xl font-black tracking-tight text-white">
+              {nextStepMeta.title}
+            </h2>
+            <p className="mt-2 max-w-xl text-sm font-bold leading-relaxed text-[#aeb9cc]">
+              {nextStepMeta.desc}
+            </p>
+
+            <div className="mt-5 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={runNextStep}
+                className="btn-tactile btn-green inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-[15px] font-black"
+              >
+                <span>{nextStepMeta.cta}</span>
+                <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+              </button>
+
+              {mastery.nextStep.kind !== 'briefing' && (
+                <button
+                  type="button"
+                  onClick={() => setBriefingOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#98a4b8] transition hover:text-white"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  <span>
+                    {lang === 'ru'
+                      ? 'Повторить брифинг'
+                      : lang === 'uk'
+                        ? 'Повторити брифінг'
+                        : 'Replay 60s briefing'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* LEVEL 2: COMPACT 4-ROW MASTERY BREAKDOWN (Single quiet surface, whole rows clickable!) */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.12em] text-[#7c879b]">
+                {lang === 'ru'
+                  ? 'Из чего складывается 100%'
+                  : lang === 'uk'
+                    ? 'З чого складається 100%'
+                    : 'Mastery Breakdown'}
+              </h3>
+              <span className="font-mono text-xs font-extrabold text-[#7c879b]">
+                {mastery.totalPercent} / 100%
               </span>
-              <span className="font-mono text-2xl font-black text-white">{mastery.totalPercent}%</span>
             </div>
 
-            {/* Segmented Bar: 65% local skills + 35% real-game verification */}
-            <div className="flex h-3 w-full gap-1 overflow-hidden rounded-full bg-[#13161c] p-0.5">
-              <div className="relative h-full flex-[65] overflow-hidden rounded-l-full bg-[#242934]">
+            <div className="divide-y divide-white/6 overflow-hidden rounded-2xl bg-[#202530]">
+              {pillarRows.map((row) => {
+                const Icon = row.icon;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={row.onClick}
+                    className={`group flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-[#272d3b] ${
+                      row.isActive ? 'bg-[#242a37]' : ''
+                    }`}
+                  >
+                    <Icon className={`h-4.5 w-4.5 shrink-0 ${row.iconColor}`} strokeWidth={2.3} />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-extrabold text-white">{row.title}</div>
+                      <div className="mt-0.5 truncate text-xs font-semibold text-[#8d99ae]">{row.meta}</div>
+                    </div>
+
+                    <div className="hidden w-20 shrink-0 sm:block">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#151820]">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-300 ${row.barColor}`}
+                          style={{ width: `${row.percent}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <span className="w-12 shrink-0 text-right font-mono text-xs font-black text-[#cbd5e1]">
+                      {row.points}/{row.maxPoints}%
+                    </span>
+
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#6c788e] transition group-hover:translate-x-0.5 group-hover:text-white" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* LEVEL 2: VARIATIONS COURSE LIST (Clean flat rows, visible above the fold!) */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-black uppercase tracking-[0.12em] text-[#7c879b]">
+                {lang === 'ru'
+                  ? `Главные вариации (${mastery.variations.length})`
+                  : lang === 'uk'
+                    ? `Головні варіації (${mastery.variations.length})`
+                    : `Key Variations (${mastery.variations.length})`}
+              </h3>
+              {mastery.variations.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllVariations((prev) => !prev)}
+                  className="text-xs font-extrabold text-[#98a4b8] transition hover:text-white"
+                >
+                  {showAllVariations
+                    ? lang === 'ru'
+                      ? 'Свернуть'
+                      : lang === 'uk'
+                        ? 'Згорнути'
+                        : 'Show less'
+                    : lang === 'ru'
+                      ? `Показать все (${mastery.variations.length})`
+                      : lang === 'uk'
+                        ? `Показати всі (${mastery.variations.length})`
+                        : `Show all (${mastery.variations.length})`}
+                </button>
+              )}
+            </div>
+
+            <div className="divide-y divide-white/6 overflow-hidden rounded-2xl bg-[#202530]">
+              {visibleVariations.map((v, idx) => (
+                <div
+                  key={v.variationId}
+                  className="group flex items-center gap-3 px-4 py-3 transition hover:bg-[#272d3b]"
+                >
+                  <span className="w-5 shrink-0 font-mono text-xs font-bold text-[#6c788e]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/train?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
+                          v.variationId,
+                        )}`,
+                      )
+                    }
+                    className="flex min-w-0 flex-1 items-baseline gap-2 text-left"
+                  >
+                    <span className="truncate text-sm font-extrabold text-white group-hover:text-[#b0ec74]">
+                      {localizeVariationName(v.name, lang)}
+                    </span>
+                    {v.trigger && (
+                      <span className="shrink-0 font-mono text-xs font-semibold text-[#7c879b]">
+                        {v.trigger}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="hidden items-center gap-2 sm:flex">
+                    <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[#151820]">
+                      <div
+                        className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
+                        style={{ width: `${v.percent}%` }}
+                      />
+                    </div>
+                    <span className="w-8 text-right font-mono text-[11px] font-bold text-[#8d99ae]">
+                      {v.percent}%
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/explore/${family.id}?variation=${encodeURIComponent(v.variationId)}`)
+                    }
+                    className="rounded-lg p-1.5 text-[#7c879b] transition hover:bg-[#323949] hover:text-white"
+                    title={t.nav.explorer}
+                    aria-label={t.nav.explorer}
+                  >
+                    <GitBranch className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* RIGHT STICKY RAIL: Large Chessboard Anchor + Clean Mastery Readout (ZERO competing CTAs) */}
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+          {/* Interactive-looking Board Preview -> clicks straight into Opening Graph Tree */}
+          <button
+            type="button"
+            onClick={() => navigate(`/explore/${family.id}`)}
+            className="group flex flex-col items-center rounded-2xl bg-[#202530] p-4 text-left transition hover:bg-[#252b38]"
+          >
+            <MiniBoard fen={family.rootFen} orientation={family.side} fluid className="max-w-[304px]" />
+            <div className="mt-3 flex w-full items-center justify-between text-xs font-extrabold">
+              <span className="font-mono text-[#cbd5e1]">{family.rootPgn}</span>
+              <span className="inline-flex items-center gap-1 text-[#98a4b8] transition group-hover:text-white">
+                <GitBranch className="h-3.5 w-3.5" />
+                <span>
+                  {lang === 'ru' ? 'Открыть дерево' : lang === 'uk' ? 'Відкрити дерево' : 'Open Tree'}
+                </span>
+              </span>
+            </div>
+          </button>
+
+          {/* Compact Mastery Gauge (Typographic clarity, NO duplicate CTA button) */}
+          <div className="rounded-2xl bg-[#202530] p-5">
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs font-black uppercase tracking-[0.12em] text-[#7c879b]">
+                {lang === 'ru' ? 'Мастерство' : lang === 'uk' ? 'Майстерність' : 'Mastery'}
+              </span>
+              <span className="font-mono text-3xl font-black text-white">{mastery.totalPercent}%</span>
+            </div>
+
+            <div className="mt-3 flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-[#151820]">
+              <div className="relative h-full flex-[65] overflow-hidden rounded-l-full bg-[#2a303e]">
                 <div
                   className="h-full rounded-l-full bg-[#81b64c] transition-[width] duration-300"
                   style={{ width: `${Math.round((mastery.localPercent / 65) * 100)}%` }}
                 />
               </div>
-              <div className="relative h-full flex-[35] overflow-hidden rounded-r-full bg-[#242934]">
+              <div className="relative h-full flex-[35] overflow-hidden rounded-r-full bg-[#2a303e]">
                 <div
                   className="h-full rounded-r-full bg-[#4aa3ff] transition-[width] duration-300"
                   style={{ width: `${p4.percent}%` }}
@@ -351,472 +767,17 @@ export function OpeningHubPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] font-extrabold text-[#8d99ae]">
+            <div className="mt-2.5 flex items-center justify-between text-xs font-bold text-[#8d99ae]">
               <span>
-                {lang === 'ru' ? 'Подготовка' : lang === 'uk' ? 'Підготовка' : 'Prep'}: {mastery.localPercent}/65%
+                {lang === 'ru' ? 'Подготовка' : lang === 'uk' ? 'Підготовка' : 'Prep'} {mastery.localPercent}/65%
               </span>
-              <span className={p4.locked ? 'text-[#7c879b]' : 'text-[#8dc7ff]'}>
-                {lang === 'ru' ? 'Реальные партии' : lang === 'uk' ? 'Реальні партії' : 'Real games'}:{' '}
-                {p4.points}/35%
+              <span className={p4.locked ? 'text-[#6c788e]' : 'text-[#8dc7ff]'}>
+                {lang === 'ru' ? 'Партии' : lang === 'uk' ? 'Партії' : 'Games'} {p4.points}/35%
               </span>
             </div>
-
-            <button
-              type="button"
-              onClick={runNextStep}
-              className="btn-tactile btn-green mt-1 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
-            >
-              <span>{nextStepLabel}</span>
-              <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
-            </button>
           </div>
-        </div>
-
-        {/* Quick Mode Bar */}
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          <button
-            type="button"
-            onClick={() => setBriefingOpen(true)}
-            className="btn-tactile btn-slate flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black sm:text-sm"
-          >
-            {p1.briefingDone ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#81b64c]" />
-            ) : (
-              <BookOpen className="h-4 w-4 shrink-0 text-[#26c2a3]" />
-            )}
-            <span className="truncate">
-              {lang === 'ru' ? 'Брифинг 60с' : lang === 'uk' ? 'Брифінг 60с' : '60s Briefing'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate(`/explore/${family.id}`)}
-            className="btn-tactile btn-slate flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black sm:text-sm"
-          >
-            <GitBranch className="h-4 w-4 shrink-0 text-[#cbd5e1]" />
-            <span className="truncate">{t.nav.explorer}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate(`/train?opening=${encodeURIComponent(family.id)}`)}
-            className="btn-tactile btn-slate flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black sm:text-sm"
-          >
-            <Flame className="h-4 w-4 shrink-0 text-[#ffa459]" />
-            <span className="truncate">{t.nav.trainer}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate(`/train?opening=${encodeURIComponent(family.id)}&mode=sparring`)}
-            className="btn-tactile btn-slate flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black sm:text-sm"
-          >
-            <Swords className="h-4 w-4 shrink-0 text-[#26c2a3]" />
-            <span className="truncate">{t.trainer.sparring}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate(`/puzzles?opening=${encodeURIComponent(family.id)}`)}
-            className="btn-tactile btn-slate col-span-2 flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-black sm:col-span-1 sm:text-sm"
-          >
-            <Puzzle className="h-4 w-4 shrink-0 text-[#4aa3ff]" />
-            <span className="truncate">
-              {t.nav.puzzles}
-              {p3.packTotal > 0 ? ` (${p3.packTotal})` : ''}
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* 4-PILLAR MASTERY BREAKDOWN */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {/* Pillar 1: Principles & Variations (25%) */}
-        <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[#242934] p-5 shadow-[0_6px_18px_rgba(0,0,0,0.26)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1d3330] text-[#26c2a3]">
-                <BookOpen className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-base font-black text-white">
-                  {lang === 'ru'
-                    ? '1. Принципы и вариации'
-                    : lang === 'uk'
-                      ? '1. Принципи та варіації'
-                      : '1. Principles & Variations'}
-                </h2>
-                <p className="text-xs font-bold text-[#98a4b8]">
-                  {lang === 'ru'
-                    ? `Брифинг: ${p1.briefingDone ? 'пройден' : 'не пройден'} · Карточки SRS: ${p1.masteredCards}/${p1.totalCards}`
-                    : lang === 'uk'
-                      ? `Брифінг: ${p1.briefingDone ? 'пройдено' : 'не пройдено'} · Картки SRS: ${p1.masteredCards}/${p1.totalCards}`
-                      : `Briefing: ${p1.briefingDone ? 'done' : 'pending'} · SRS mastered: ${p1.masteredCards}/${p1.totalCards}`}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 font-mono text-sm font-black text-white">
-              {p1.points}/{p1.maxPoints}%
-            </span>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#181b22]">
-            <div
-              className="h-full rounded-full bg-[#26c2a3] transition-[width] duration-300"
-              style={{ width: `${p1.percent}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-extrabold text-[#98a4b8]">
-            <span>
-              {lang === 'ru'
-                ? `Ключевые ветки: ${p1.coveredVariations}/${p1.trackedVariations}`
-                : lang === 'uk'
-                  ? `Ключові гілки: ${p1.coveredVariations}/${p1.trackedVariations}`
-                  : `Core branches: ${p1.coveredVariations}/${p1.trackedVariations}`}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                p1.briefingDone
-                  ? navigate(`/train?opening=${encodeURIComponent(family.id)}`)
-                  : setBriefingOpen(true)
-              }
-              className="rounded-lg bg-[#2e3442] px-3 py-1.5 font-black text-white transition hover:bg-[#3a4254]"
-            >
-              {p1.briefingDone
-                ? lang === 'ru'
-                  ? 'Учить ветки →'
-                  : lang === 'uk'
-                    ? 'Вчити гілки →'
-                    : 'Drill lines →'
-                : lang === 'ru'
-                  ? 'Пройти брифинг →'
-                  : lang === 'uk'
-                    ? 'Пройти брифінг →'
-                    : 'Take briefing →'}
-            </button>
-          </div>
-        </div>
-
-        {/* Pillar 2: Unexpected Moves / Sparring (20%) */}
-        <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[#242934] p-5 shadow-[0_6px_18px_rgba(0,0,0,0.26)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2e261f] text-[#ffa459]">
-                <Swords className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-base font-black text-white">
-                  {lang === 'ru'
-                    ? '2. Непредвиденные ходы'
-                    : lang === 'uk'
-                      ? '2. Несподівані ходи'
-                      : '2. Off-Book Resilience'}
-                </h2>
-                <p className="text-xs font-bold text-[#98a4b8]">
-                  {p2.sessionsCount > 0
-                    ? lang === 'ru'
-                      ? `Спаррингов: ${p2.sessionsCount} · Точность: ${p2.avgAccuracy}% · Наказано зевков: ${p2.punishedBlunders}`
-                      : lang === 'uk'
-                        ? `Спарингів: ${p2.sessionsCount} · Точність: ${p2.avgAccuracy}% · Покарано зівків: ${p2.punishedBlunders}`
-                        : `Sparrings: ${p2.sessionsCount} · Accuracy: ${p2.avgAccuracy}% · Slips punished: ${p2.punishedBlunders}`
-                    : lang === 'ru'
-                      ? 'Сыграй 2 спарринга против клубных отклонений и ловушек'
-                      : lang === 'uk'
-                        ? 'Зіграй 2 спаринги проти клубних відхилень і пасток'
-                        : 'Play 2 sparring sessions vs club deviations & traps'}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 font-mono text-sm font-black text-white">
-              {p2.points}/{p2.maxPoints}%
-            </span>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#181b22]">
-            <div
-              className="h-full rounded-full bg-[#ffa459] transition-[width] duration-300"
-              style={{ width: `${p2.percent}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-extrabold text-[#98a4b8]">
-            <span>
-              {lang === 'ru'
-                ? 'Цель: ≥ 2 спарринга с точностью 85%+'
-                : lang === 'uk'
-                  ? 'Ціль: ≥ 2 спаринги з точністю 85%+'
-                  : 'Goal: ≥ 2 sparring runs at 85%+ accuracy'}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate(`/train?opening=${encodeURIComponent(family.id)}&mode=sparring`)}
-              className="rounded-lg bg-[#2e3442] px-3 py-1.5 font-black text-white transition hover:bg-[#3a4254]"
-            >
-              {lang === 'ru' ? 'В спарринг →' : lang === 'uk' ? 'У спаринг →' : 'Play sparring →'}
-            </button>
-          </div>
-        </div>
-
-        {/* Pillar 3: Opening Tactics (20%) */}
-        <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[#242934] p-5 shadow-[0_6px_18px_rgba(0,0,0,0.26)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#1d2b3c] text-[#4aa3ff]">
-                <Puzzle className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 className="text-base font-black text-white">
-                  {lang === 'ru'
-                    ? '3. Тактика дебюта'
-                    : lang === 'uk'
-                      ? '3. Тактика дебюту'
-                      : '3. Opening Tactics'}
-                </h2>
-                <p className="text-xs font-bold text-[#98a4b8]">
-                  {p3.packTotal > 0
-                    ? lang === 'ru'
-                      ? `Задачи по дебюту: ${p3.packSolved}/${Math.min(5, p3.packTotal)} (всего ${p3.packTotal}) · Личные: ${p3.myCleared}/${p3.myCleared + p3.myPending}`
-                      : lang === 'uk'
-                        ? `Задачі дебюту: ${p3.packSolved}/${Math.min(5, p3.packTotal)} (усього ${p3.packTotal}) · Особисті: ${p3.myCleared}/${p3.myCleared + p3.myPending}`
-                        : `Opening puzzles: ${p3.packSolved}/${Math.min(5, p3.packTotal)} (${p3.packTotal} total) · Saved: ${p3.myCleared}/${p3.myCleared + p3.myPending}`
-                    : lang === 'ru'
-                      ? `Сохраняй ошибки из Дерева или Тренировки в «Мои» (${p3.myCleared} решено)`
-                      : lang === 'uk'
-                        ? `Зберігай помилки з Дерева або Тренування у «Мої» (${p3.myCleared} розв’язано)`
-                        : `Save positions from Tree or Trainer into My Puzzles (${p3.myCleared} cleared)`}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 font-mono text-sm font-black text-white">
-              {p3.points}/{p3.maxPoints}%
-            </span>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#181b22]">
-            <div
-              className="h-full rounded-full bg-[#4aa3ff] transition-[width] duration-300"
-              style={{ width: `${p3.percent}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-extrabold text-[#98a4b8]">
-            <span>
-              {p3.myPending > 0
-                ? lang === 'ru'
-                  ? `Незакрытых личных ошибок: ${p3.myPending}`
-                  : lang === 'uk'
-                    ? `Незакритих особистих помилок: ${p3.myPending}`
-                    : `Pending saved mistakes: ${p3.myPending}`
-                : lang === 'ru'
-                  ? 'Типовые удары и ловушки этого дебюта'
-                  : lang === 'uk'
-                    ? 'Типові удари й пастки цього дебюту'
-                    : 'Typical tactical motifs for this opening'}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate(`/puzzles?opening=${encodeURIComponent(family.id)}`)}
-              className="rounded-lg bg-[#2e3442] px-3 py-1.5 font-black text-white transition hover:bg-[#3a4254]"
-            >
-              {lang === 'ru' ? 'Решать задачи →' : lang === 'uk' ? 'До задач →' : 'Open puzzles →'}
-            </button>
-          </div>
-        </div>
-
-        {/* Pillar 4: Real Human Battle Experience (35%) */}
-        <div className="flex flex-col justify-between gap-3 rounded-2xl bg-[#242934] p-5 shadow-[0_6px_18px_rgba(0,0,0,0.26)]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                  p4.locked ? 'bg-[#1b1f27] text-[#8d99ae]' : 'bg-[#223225] text-[#81b64c]'
-                }`}
-              >
-                {p4.locked ? <Lock className="h-5 w-5" /> : <History className="h-5 w-5" />}
-              </span>
-              <div>
-                <h2 className="text-base font-black text-white">
-                  {lang === 'ru'
-                    ? '4. Боевой опыт против людей'
-                    : lang === 'uk'
-                      ? '4. Бойовий досвід проти людей'
-                      : '4. Real Human Battle Proof'}
-                </h2>
-                <p className="text-xs font-bold text-[#98a4b8]">
-                  {p4.locked
-                    ? lang === 'ru'
-                      ? 'Подключи Chess.com / Lichess или загрузи PGN — проверим первые 12 ходов'
-                      : lang === 'uk'
-                        ? 'Підключи Chess.com / Lichess або завантаж PGN — перевіримо перші 12 ходів'
-                        : 'Import Chess.com / Lichess / PGN to verify your first 12 moves'
-                    : lang === 'ru'
-                      ? `Партий: ${p4.gamesCount}/${p4.targetGames} (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Точность: ${p4.avgOpeningAccuracy}% · Выход: ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`
-                      : lang === 'uk'
-                        ? `Партій: ${p4.gamesCount}/${p4.targetGames} (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Точність: ${p4.avgOpeningAccuracy}% · Вихід: ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`
-                        : `Games: ${p4.gamesCount}/${p4.targetGames} (${p4.wins}W–${p4.draws}D–${p4.losses}L) · Acc: ${p4.avgOpeningAccuracy}% · Exit: ${formatEvalLabel(p4.avgOpeningEvalCp, null)}`}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 font-mono text-sm font-black text-white">
-              {p4.points}/{p4.maxPoints}%
-            </span>
-          </div>
-
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#181b22]">
-            <div
-              className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
-              style={{ width: `${p4.percent}%` }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-extrabold text-[#98a4b8]">
-            <span>
-              {p4.locked
-                ? lang === 'ru'
-                  ? 'Без реальных партий потолок — 65%'
-                  : lang === 'uk'
-                    ? 'Без реальних партій максимум — 65%'
-                    : 'Capped at 65% until verified in real games'
-                : lang === 'ru'
-                  ? `Для 100% веса нужно ≥ ${p4.targetGames} живых партий`
-                  : lang === 'uk'
-                    ? `Для 100% ваги потрібно ≥ ${p4.targetGames} живих партій`
-                    : `Full weight unlocks at ≥ ${p4.targetGames} real games`}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate(`/review?opening=${encodeURIComponent(family.id)}`)}
-              className="rounded-lg bg-[#2e3442] px-3 py-1.5 font-black text-white transition hover:bg-[#3a4254]"
-            >
-              {p4.locked
-                ? lang === 'ru'
-                  ? 'Импорт партий →'
-                  : lang === 'uk'
-                    ? 'Імпорт партій →'
-                    : 'Import games →'
-                : lang === 'ru'
-                  ? 'Разбор партий →'
-                  : lang === 'uk'
-                    ? 'Розбір партій →'
-                    : 'Review games →'}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* VARIATIONS COURSE PATH */}
-      <section className="rounded-2xl bg-[#242934] p-5 shadow-[0_6px_18px_rgba(0,0,0,0.26)] sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5 text-[#26c2a3]" />
-            <h2 className="text-lg font-black text-white">
-              {lang === 'ru'
-                ? 'Вариации дебюта'
-                : lang === 'uk'
-                  ? 'Варіації дебюту'
-                  : 'Opening Variations'}
-            </h2>
-            <span className="rounded-lg bg-[#1b1f27] px-2.5 py-0.5 font-mono text-xs font-black text-[#98a4b8]">
-              {mastery.variations.length}
-            </span>
-          </div>
-          <span className="text-xs font-bold text-[#8d99ae]">
-            {lang === 'ru'
-              ? 'Отсортировано от самых частых веток к редким'
-              : lang === 'uk'
-                ? 'Відсортовано від найчастіших гілок до рідкісних'
-                : 'Sorted from most frequent lines to sidelines'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-          {visibleVariations.map((v, idx) => (
-            <div
-              key={v.variationId}
-              className="flex items-center justify-between gap-3 rounded-xl bg-[#1b1f27] p-3.5 transition hover:bg-[#202530]"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#262c38] font-mono text-[11px] font-black text-[#98a4b8]">
-                    {idx + 1}
-                  </span>
-                  <span className="truncate text-sm font-black text-white">
-                    {localizeVariationName(v.name, lang)}
-                  </span>
-                  {v.trigger && (
-                    <span className="shrink-0 rounded-md bg-[#262c38] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#cbd5e1]">
-                      {v.trigger}
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-2 flex items-center gap-2.5">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#13161c]">
-                    <div
-                      className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
-                      style={{ width: `${v.percent}%` }}
-                    />
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] font-black text-[#98a4b8]">
-                    {v.percent}% · {formatCountWord(lang, v.lineCount, 'lines')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/train?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
-                        v.variationId,
-                      )}`,
-                    )
-                  }
-                  className="btn-tactile btn-slate inline-flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-black"
-                >
-                  <Flame className="h-3.5 w-3.5 text-[#ffa459]" />
-                  <span>{lang === 'ru' ? 'Учить' : lang === 'uk' ? 'Вчити' : 'Learn'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate(`/explore/${family.id}?variation=${encodeURIComponent(v.variationId)}`)}
-                  className="btn-tactile btn-slate flex h-8 w-8 items-center justify-center rounded-lg"
-                  title={t.nav.explorer}
-                  aria-label={t.nav.explorer}
-                >
-                  <GitBranch className="h-3.5 w-3.5 text-[#cbd5e1]" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {mastery.variations.length > 8 && (
-          <div className="mt-4 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setShowAllVariations((prev) => !prev)}
-              className="btn-tactile btn-slate rounded-xl px-5 py-2 text-xs font-black"
-            >
-              {showAllVariations
-                ? lang === 'ru'
-                  ? 'Свернуть редкие ветки'
-                  : lang === 'uk'
-                    ? 'Згорнути рідкісні гілки'
-                    : 'Show fewer variations'
-                : lang === 'ru'
-                  ? `Показать все вариации (${mastery.variations.length})`
-                  : lang === 'uk'
-                    ? `Показати всі варіації (${mastery.variations.length})`
-                    : `Show all variations (${mastery.variations.length})`}
-            </button>
-          </div>
-        )}
-      </section>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ interface MiniBoardProps {
   fen: string;
   orientation?: Side;
   size?: number;
+  fluid?: boolean;
   className?: string;
 }
 
@@ -13,6 +14,7 @@ export const MiniBoard = memo(function MiniBoard({
   fen,
   orientation = 'white',
   size = 76,
+  fluid = false,
   className = '',
 }: MiniBoardProps) {
   const matrix = useMemo(() => parseFenBoard(fen), [fen]);
@@ -20,8 +22,10 @@ export const MiniBoard = memo(function MiniBoard({
 
   return (
     <div
-      className={`grid shrink-0 grid-cols-8 grid-rows-8 overflow-hidden rounded-lg shadow-md ${className}`}
-      style={{ width: size, height: size }}
+      className={`grid shrink-0 grid-cols-8 grid-rows-8 overflow-hidden rounded-lg shadow-md ${
+        fluid ? 'aspect-square w-full' : ''
+      } ${className}`}
+      style={fluid ? undefined : { width: size, height: size }}
       aria-hidden="true"
     >
       {Array.from({ length: 64 }, (_, idx) => {

@@ -636,22 +636,22 @@ export function ReviewPage() {
         </div>
       ) : (
         <>
-          {/* SUMMARY METRICS STRIP */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl bg-[#242934] p-4">
-              <div className="text-xs font-extrabold text-[#98a4b8]">
+          {/* UNIFIED SUMMARY METRICS STRIP (Single clean bar instead of 4 separate floating boxes) */}
+          <section className="grid grid-cols-2 divide-y divide-white/6 rounded-2xl bg-[#202530] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="p-4">
+              <div className="text-xs font-bold text-[#8d99ae]">
                 {lang === 'ru' ? 'Разобрано партий' : lang === 'uk' ? 'Розібрано партій' : 'Analyzed games'}
               </div>
               <div className="mt-1 font-mono text-2xl font-black text-white">{globalStats.count}</div>
             </div>
-            <div className="rounded-2xl bg-[#242934] p-4">
-              <div className="text-xs font-extrabold text-[#98a4b8]">
+            <div className="p-4">
+              <div className="text-xs font-bold text-[#8d99ae]">
                 {lang === 'ru' ? 'Точность в дебюте' : lang === 'uk' ? 'Точність у дебюті' : 'Opening accuracy'}
               </div>
               <div className="mt-1 font-mono text-2xl font-black text-[#81b64c]">{globalStats.avgAcc}%</div>
             </div>
-            <div className="rounded-2xl bg-[#242934] p-4">
-              <div className="text-xs font-extrabold text-[#98a4b8]">
+            <div className="p-4">
+              <div className="text-xs font-bold text-[#8d99ae]">
                 {lang === 'ru' ? 'Средний выход (12 ход)' : lang === 'uk' ? 'Середній вихід (12 хід)' : 'Avg exit (move 12)'}
               </div>
               <div
@@ -662,8 +662,8 @@ export function ReviewPage() {
                 {formatEvalLabel(globalStats.avgEval, null)}
               </div>
             </div>
-            <div className="flex flex-col justify-between rounded-2xl bg-[#242934] p-4">
-              <div className="text-xs font-extrabold text-[#98a4b8]">
+            <div className="flex flex-col justify-between p-4">
+              <div className="text-xs font-bold text-[#8d99ae]">
                 {lang === 'ru' ? 'Ошибок в дебюте' : lang === 'uk' ? 'Помилок у дебюті' : 'Opening leaks'}
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
@@ -672,7 +672,7 @@ export function ReviewPage() {
                   <button
                     type="button"
                     onClick={() => navigate('/puzzles?tab=saved')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#2e3442] px-2.5 py-1 text-xs font-black text-white hover:bg-[#3a4254]"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#2b3140] px-2.5 py-1 text-xs font-black text-white hover:bg-[#353d4f]"
                   >
                     <Puzzle className="h-3.5 w-3.5 text-[#4aa3ff]" />
                     <span>{lang === 'ru' ? 'В «Мои»' : lang === 'uk' ? 'У «Мої»' : 'My Puzzles'}</span>

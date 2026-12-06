@@ -10,6 +10,7 @@ Read this file at the start of any coding session in `D:\Projects\rookery`.
 ## 2. Mandatory Documentation
 - **Design System & Banned Anti-Patterns:** ALWAYS read [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) before touching any component or page.
   - Hard rule: **NEVER** use thin 1px translucent borders (`border border-[#color]/40`, `border-white/10`) on callouts, buttons, popovers, or modals. Use solid opaque tonal surfaces (`#1b1f27`, `#242934`, `#2e3442`, `#362226`, `#332d1e`) and `btn-tactile` 3D buttons.
+  - Hard rule: **NEVER** ship flat equal-weight dashboard soup (2×2 identical stat cards with redundant buttons, 5-button 3D toolbars, duplicate CTAs on one viewport, or card-wrapped page headers). Enforce the **60 / 30 / 10 Attention Budget** (`docs/DESIGN_SYSTEM.md` §6): ONE focal primary action, compact scannable rows for progress/lists, quiet canvas-level header & secondary links.
   - Hard rule: **NEVER** use native `<select>` (use `CustomSelect.tsx`) or tiny downscaled board SVGs inside buttons (use `SideIcon.tsx`).
 - **Blind UX Verification:** See [docs/UX_CRITIC.md](docs/UX_CRITIC.md) for running cold-start usability critiques via isolated `delegate_task`.
 
