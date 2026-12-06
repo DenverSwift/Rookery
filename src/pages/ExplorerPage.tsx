@@ -25,7 +25,11 @@ import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
-import { RichChessText } from '../components/chess/RichChessText';
+import {
+  getMovePreviewArrowColor,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../components/chess/RichChessText';
 import { CoachBubble } from '../components/coach/CoachBubble';
 import { MoveTreeRenderer } from '../components/explorer/MoveTreeRenderer';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
@@ -130,7 +134,12 @@ export function ExplorerPage() {
   const [activeVarId, setActiveVarId] = useState<string | null>(null);
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [previewFen, setPreviewFen] = useState<string | null>(null);
+  const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const [orientation, setOrientation] = useState<Side>('white');
+
+  useEffect(() => {
+    setHoverMoveRef(null);
+  }, [activeNodeId, activeVarId, freeMoves.length]);
 
   // Engine & Coach state
   const [currentEval, setCurrentEval] = useState<EngineEval | null>(null);
@@ -1021,6 +1030,35 @@ export function ExplorerPage() {
 
   const evalBadgeText = currentEval ? formatEvalLabel(currentEval.cp, currentEval.mate) : undefined;
   const canStepBack = isFreeStartMode ? freeMoves.length > 0 : Boolean(activeNodeId || (family && family.rootMoves.length > 0));
+  const explorerInteractiveMoves: InteractiveMoveRef[] = [
+    ...fullLineSteps
+      .filter((s) => s.uci.length >= 4)
+      .map((s) => ({
+        san: s.san,
+        from: s.uci.slice(0, 2),
+        to: s.uci.slice(2, 4),
+        fen: s.fen,
+        ply: s.ply,
+        side: (s.ply % 2 === 1 ? 'white' : 'black') as Side,
+      })),
+    ...(feedback?.bestUci && feedback.bestUci.length >= 4 && feedback.bestSan
+      ? [
+          {
+            san: feedback.bestSan,
+            from: feedback.bestUci.slice(0, 2),
+            to: feedback.bestUci.slice(2, 4),
+            tone: 'good' as const,
+          },
+        ]
+      : []),
+  ];
+  const displayedBoardFen = hoverMoveRef?.fen ?? currentFen;
+  const displayedBoardLastMove = hoverMoveRef
+    ? { from: hoverMoveRef.from, to: hoverMoveRef.to }
+    : lastMove;
+  const displayedBoardArrows: BoardArrow[] = hoverMoveRef
+    ? [{ from: hoverMoveRef.from, to: hoverMoveRef.to, color: getMovePreviewArrowColor(hoverMoveRef) }]
+    : boardArrows;
 
   const selectOptions = [
     {
@@ -1117,7 +1155,13 @@ export function ExplorerPage() {
                   {feedback && <MoveRatingBadge rating={feedback.rating} size="xs" />}
                   <span className="truncate text-xs font-black text-white">
                     {feedback ? (
-                      <RichChessText text={feedback.headline} theme="dark" />
+                      <RichChessText
+                        text={feedback.headline}
+                        theme="dark"
+                        boardFen={currentFen}
+                        interactiveMoves={explorerInteractiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                      />
                     ) : (
                       family?.rootPgn || t.explorer.startPosition
                     )}
@@ -1140,11 +1184,11 @@ export function ExplorerPage() {
               </div>
 
               <ChessBoard
-                fen={currentFen}
+                fen={displayedBoardFen}
                 orientation={orientation}
-                lastMove={lastMove}
-                moveRating={moveRatingBadge}
-                arrows={boardArrows}
+                lastMove={displayedBoardLastMove}
+                moveRating={hoverMoveRef ? null : moveRatingBadge}
+                arrows={displayedBoardArrows}
                 onMove={handleBoardMove}
               />
 
@@ -1198,11 +1242,11 @@ export function ExplorerPage() {
         <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
         <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none">
           <ChessBoard
-            fen={currentFen}
+            fen={displayedBoardFen}
             orientation={orientation}
-            lastMove={lastMove}
-            moveRating={moveRatingBadge}
-            arrows={boardArrows}
+            lastMove={displayedBoardLastMove}
+            moveRating={hoverMoveRef ? null : moveRatingBadge}
+            arrows={displayedBoardArrows}
             onMove={handleBoardMove}
           />
         </div>
@@ -1311,6 +1355,9 @@ export function ExplorerPage() {
             evalLabel={evalBadgeText}
             thinking={thinking}
             emptyPrompt={isFreeStartMode ? t.explorer.playFirstMovePrompt : t.explorer.playOnBoard}
+            boardFen={currentFen}
+            interactiveMoves={explorerInteractiveMoves}
+            onHoverMove={setHoverMoveRef}
             onShowBest={handleShowBestOnBoard}
             onSavePuzzle={() => void handleSavePuzzle()}
             puzzleSaved={puzzleSaved}

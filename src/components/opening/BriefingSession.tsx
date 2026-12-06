@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ChessBoard, type BoardArrow } from '../chess/ChessBoard';
 import {
+  getMovePreviewArrowColor,
   MoveTokenBadge,
   RichChessText,
   type InteractiveMoveRef,
@@ -434,8 +435,6 @@ export function BriefingSession({
 
     if (activeProofDemo) {
       pushSteps(activeProofDemo.moves);
-      pushSteps(step.timelineMoves);
-      return list;
     }
 
     if (challengeSolved && step.kind === 'move_challenge') {
@@ -460,17 +459,31 @@ export function BriefingSession({
       pushSteps(step.afterSolveMoves);
     }
 
+    // ALWAYS include the step's tactical proof & deep-dive side-lines so hovering chips like
+    // "6...Ng4??" and "7. Bb5+" previews them immediately even BEFORE clicking the proof toggle!
+    pushSteps(step.proofDemo?.moves);
+    if (step.deepDives) {
+      for (const dd of step.deepDives) {
+        pushSteps(dd.proofDemo?.moves);
+      }
+    }
+
     pushSteps(step.timelineMoves);
     pushSteps(step.animMoves);
+
+    // Also include prior steps' timeline moves so backward references (e.g. "3...cxd4") stay hoverable
+    for (let i = stepIdx - 1; i >= 0; i--) {
+      pushSteps(briefing.steps[i]?.timelineMoves);
+    }
     return list;
-  }, [activeProofDemo, challengeSolved, step]);
+  }, [activeProofDemo, briefing.steps, challengeSolved, step, stepIdx]);
 
   const inspectedMove = !isAnimating ? hoverMoveRef ?? pinnedMoveRef : null;
 
   const activeArrows: BoardArrow[] = useMemo(() => {
     if (!step) return [];
     if (inspectedMove) {
-      return [{ from: inspectedMove.from, to: inspectedMove.to, color: 'rgba(38, 194, 163, 0.94)' }];
+      return [{ from: inspectedMove.from, to: inspectedMove.to, color: getMovePreviewArrowColor(inspectedMove) }];
     }
     if (proofActive && activeProofDemo) {
       return proofDone ? activeProofDemo.arrows ?? [] : [];
@@ -559,10 +572,10 @@ export function BriefingSession({
       (stepIdx === 0 ? briefing.tagline : step.bullets?.join(' ') ?? briefing.tagline);
   }
 
-  const displayedFen =
-    inspectedMove?.fen ??
+  const baseBoardFen =
     animFen ??
     (step.kind === 'move_challenge' && challengeFenOverride ? challengeFenOverride : step.fen);
+  const displayedFen = inspectedMove?.fen ?? baseBoardFen;
   const displayedLastMove =
     (inspectedMove ? { from: inspectedMove.from, to: inspectedMove.to } : null) ??
     animLastMove ??
@@ -755,6 +768,7 @@ export function BriefingSession({
                 <RichChessText
                   text={step.title}
                   theme="light"
+                  boardFen={baseBoardFen}
                   interactiveMoves={interactiveMoves}
                   onHoverMove={setHoverMoveRef}
                   onClickMove={handleTogglePinMove}
@@ -764,6 +778,7 @@ export function BriefingSession({
                 <RichChessText
                   text={bubbleText}
                   theme="light"
+                  boardFen={baseBoardFen}
                   interactiveMoves={interactiveMoves}
                   onHoverMove={setHoverMoveRef}
                   onClickMove={handleTogglePinMove}
@@ -818,7 +833,13 @@ export function BriefingSession({
                                 ? 'Повернутись до головної лінії'
                                 : 'Return to main line'
                           ) : (
-                            <RichChessText text={dd.question} theme="dark" />
+                            <RichChessText
+                              text={dd.question}
+                              theme="dark"
+                              boardFen={baseBoardFen}
+                              interactiveMoves={interactiveMoves}
+                              onHoverMove={setHoverMoveRef}
+                            />
                           )}
                         </span>
                       </span>
@@ -837,6 +858,7 @@ export function BriefingSession({
                           <RichChessText
                             text={dd.answer}
                             theme="dark"
+                            boardFen={baseBoardFen}
                             interactiveMoves={interactiveMoves}
                             onHoverMove={setHoverMoveRef}
                             onClickMove={handleTogglePinMove}
@@ -961,6 +983,7 @@ export function BriefingSession({
                 <RichChessText
                   text={step.takeaway}
                   theme="dark"
+                  boardFen={baseBoardFen}
                   interactiveMoves={interactiveMoves}
                   onHoverMove={setHoverMoveRef}
                   onClickMove={handleTogglePinMove}
@@ -991,6 +1014,7 @@ export function BriefingSession({
                     <RichChessText
                       text={rule}
                       theme="dark"
+                      boardFen={baseBoardFen}
                       interactiveMoves={interactiveMoves}
                       onHoverMove={setHoverMoveRef}
                       onClickMove={handleTogglePinMove}
@@ -1093,6 +1117,7 @@ export function BriefingSession({
                     <RichChessText
                       text={line}
                       theme="dark"
+                      boardFen={baseBoardFen}
                       interactiveMoves={interactiveMoves}
                       onHoverMove={setHoverMoveRef}
                       onClickMove={handleTogglePinMove}
@@ -1130,7 +1155,13 @@ export function BriefingSession({
                     className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-extrabold transition ${cls}`}
                   >
                     <span>
-                      <RichChessText text={opt} theme="dark" />
+                      <RichChessText
+                        text={opt}
+                        theme="dark"
+                        boardFen={baseBoardFen}
+                        interactiveMoves={interactiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                      />
                     </span>
                     {answered && isCorrectOpt && (
                       <Check className="h-4.5 w-4.5 shrink-0 text-[#81b64c]" strokeWidth={3} />

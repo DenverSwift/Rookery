@@ -23,7 +23,11 @@ import {
   saveTrackTrapsCompleted,
 } from '../db/database';
 import { ChessBoard } from '../components/chess/ChessBoard';
-import { RichChessText } from '../components/chess/RichChessText';
+import {
+  getMovePreviewArrowColor,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../components/chess/RichChessText';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { getCoachHubTip } from '../data/coaches';
@@ -70,6 +74,11 @@ export function OpeningHubPage() {
   const [analyzedGames, setAnalyzedGames] = useState<AnalyzedGameRecord[]>([]);
 
   const [activeLessonMode, setActiveLessonMode] = useState<'idea' | 'traps' | null>(null);
+  const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
+
+  useEffect(() => {
+    setHoverMoveRef(null);
+  }, [selectedVarId, selectedSide, familyId]);
 
   const loadHubData = useCallback(
     async (id: string) => {
@@ -457,6 +466,20 @@ export function OpeningHubPage() {
           },
         ];
 
+  const hubBoardFen = activeVariation.fen || family.rootFen;
+  const hubInteractiveMoves: InteractiveMoveRef[] = (
+    activeVariation.baseMoves.length ? activeVariation.baseMoves : family.rootMoves
+  )
+    .filter((m) => m.uci.length >= 4)
+    .map((m) => ({
+      san: m.san,
+      from: m.uci.slice(0, 2),
+      to: m.uci.slice(2, 4),
+      fen: m.fen,
+      ply: m.ply,
+      side: m.ply % 2 === 1 ? 'white' : 'black',
+    }));
+
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Duolingo Mastery Bar + Full-Scale Live Board */}
@@ -479,10 +502,21 @@ export function OpeningHubPage() {
           </div>
 
           <ChessBoard
-            fen={activeVariation.fen || family.rootFen}
+            fen={hoverMoveRef?.fen ?? hubBoardFen}
             orientation={selectedSide}
             interactive={false}
-            lastMove={boardLastMove}
+            lastMove={hoverMoveRef ? { from: hoverMoveRef.from, to: hoverMoveRef.to } : boardLastMove}
+            arrows={
+              hoverMoveRef
+                ? [
+                    {
+                      from: hoverMoveRef.from,
+                      to: hoverMoveRef.to,
+                      color: getMovePreviewArrowColor(hoverMoveRef),
+                    },
+                  ]
+                : []
+            }
           />
         </div>
       </div>
@@ -585,7 +619,13 @@ export function OpeningHubPage() {
               aria-hidden="true"
             />
             <p className="text-[13.5px] font-bold leading-snug text-[#2c3444]">
-              <RichChessText text={coachTip} theme="light" />
+              <RichChessText
+                text={coachTip}
+                theme="light"
+                boardFen={hubBoardFen}
+                interactiveMoves={hubInteractiveMoves}
+                onHoverMove={setHoverMoveRef}
+              />
             </p>
           </div>
         </div>

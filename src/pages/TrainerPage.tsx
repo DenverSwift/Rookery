@@ -59,7 +59,12 @@ import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
-import { MoveTokenBadge, RichChessText } from '../components/chess/RichChessText';
+import {
+  getMovePreviewArrowColor,
+  MoveTokenBadge,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../components/chess/RichChessText';
 import { SideIcon } from '../components/chess/SideIcon';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -173,6 +178,7 @@ export function TrainerPage() {
   const [refutationShown, setRefutationShown] = useState(false);
   const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
   const [hoverArrow, setHoverArrow] = useState<BoardArrow | null>(null);
+  const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const [pinnedArrow, setPinnedArrow] = useState<BoardArrow | null>(null);
   const [previewBaseBoard, setPreviewBaseBoard] = useState(false);
   const suppressHoverRef = useRef(false);
@@ -215,6 +221,7 @@ export function TrainerPage() {
     setRefutationShown(false);
     setRefutationArrow(null);
     setHoverArrow(null);
+    setHoverMoveRef(null);
     setPinnedArrow(null);
     setPreviewBaseBoard(false);
     suppressHoverRef.current = false;
@@ -573,7 +580,112 @@ export function TrainerPage() {
     return currentLine[stepIdx - 1]?.fen ?? INITIAL_FEN;
   }, [currentCard?.fen, currentLine, family?.rootFen, mode, sparringFen, stepIdx]);
 
-  const displayedFen = previewBaseBoard ? baseFen : (overrideFen ?? baseFen);
+  const stableBoardFen = overrideFen ?? baseFen;
+  const displayedFen = previewBaseBoard ? baseFen : (hoverMoveRef?.fen ?? stableBoardFen);
+  const displayedLastMove = hoverMoveRef
+    ? { from: hoverMoveRef.from, to: hoverMoveRef.to }
+    : lastMove;
+
+  // Interactive move catalog so EVERY move chip in TrainerPage previews live on the board on hover!
+  const trainerInteractiveMoves = useMemo<InteractiveMoveRef[]>(() => {
+    const list: InteractiveMoveRef[] = [];
+    if (mode === 'sparring') {
+      for (const m of sparringHistory) {
+        if (m.uci.length >= 4) {
+          list.push({
+            san: m.san,
+            from: m.uci.slice(0, 2),
+            to: m.uci.slice(2, 4),
+            fen: m.fen,
+            ply: m.ply,
+            side: m.mover,
+            tone: m.isOpponentMistake ? 'danger' : 'normal',
+          });
+        }
+      }
+    } else if (mode === 'practice' && currentCard) {
+      for (const m of currentCard.lineMoves) {
+        if (m.uci.length >= 4) {
+          list.push({
+            san: m.san,
+            from: m.uci.slice(0, 2),
+            to: m.uci.slice(2, 4),
+            fen: m.fen,
+            ply: m.ply,
+            side: m.ply % 2 === 1 ? 'white' : 'black',
+          });
+        }
+      }
+    } else {
+      for (const s of currentLine) {
+        if (s.uci.length >= 4) {
+          list.push({
+            san: s.san,
+            from: s.uci.slice(0, 2),
+            to: s.uci.slice(2, 4),
+            fen: s.fen,
+            ply: s.ply,
+            side: s.ply % 2 === 1 ? 'white' : 'black',
+          });
+        }
+      }
+      // Include sibling line's replaced fork move (e.g. "вместо 9. O-O-O")
+      if (activeTrainingLine && activeTrainingLine.forkPly > 0) {
+        for (const sibling of trainingLines) {
+          const rep = sibling.steps[activeTrainingLine.forkPly];
+          if (rep && rep.san === activeTrainingLine.forkReplacedSan && rep.uci.length >= 4) {
+            list.push({
+              san: rep.san,
+              from: rep.uci.slice(0, 2),
+              to: rep.uci.slice(2, 4),
+              fen: rep.fen,
+              ply: rep.ply,
+              side: rep.ply % 2 === 1 ? 'white' : 'black',
+            });
+            break;
+          }
+        }
+      }
+    }
+
+    if (verdict) {
+      if (verdict.playedUci && verdict.playedUci.length >= 4) {
+        list.push({
+          san: verdict.playedSan,
+          from: verdict.playedUci.slice(0, 2),
+          to: verdict.playedUci.slice(2, 4),
+          fen: verdict.fenAfter,
+          side: playSide,
+          tone: verdict.kind === 'mistake_refuted' ? 'danger' : 'normal',
+        });
+      }
+      if (
+        verdict.kind === 'mistake_refuted' &&
+        verdict.refutationUci &&
+        verdict.refutationUci.length >= 4 &&
+        verdict.refutationSan
+      ) {
+        list.push({
+          san: verdict.refutationSan,
+          from: verdict.refutationUci.slice(0, 2),
+          to: verdict.refutationUci.slice(2, 4),
+          fen: verdict.fenAfterRefutation ?? undefined,
+          side: playSide === 'white' ? 'black' : 'white',
+          tone: 'danger',
+        });
+      }
+    }
+    return list;
+  }, [activeTrainingLine, currentCard, currentLine, mode, playSide, sparringHistory, trainingLines, verdict]);
+
+  const richMoveProps = useMemo(
+    () => ({
+      boardFen: stableBoardFen,
+      interactiveMoves: trainerInteractiveMoves,
+      onHoverMove: setHoverMoveRef,
+    }),
+    [stableBoardFen, trainerInteractiveMoves],
+  );
 
   const expectedUci = useMemo(() => {
     if (mode === 'sparring') return '';
@@ -653,6 +765,7 @@ export function TrainerPage() {
         setRatingBadge({ square: currentStep.uci.slice(2, 4), rating: 'book' });
         setHintLevel(0);
         setHoverArrow(null);
+        setHoverMoveRef(null);
         setPinnedArrow(null);
         setPreviewBaseBoard(false);
         if (stepIdx + 1 >= currentLine.length) {
@@ -696,8 +809,17 @@ export function TrainerPage() {
     return Math.min(100, Math.max(0, Math.round(((stepIdx - forkBase) / span) * 100)));
   }, [activeTrainingLine, cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
 
-  // Board arrows: hover preview > click-pinned arrow > refutation arrow > Level 2 hint arrow
+  // Board arrows: hovered move chip > hover pill arrow > click-pinned arrow > refutation arrow > Level 2 hint arrow
   const arrows: BoardArrow[] = useMemo(() => {
+    if (hoverMoveRef) {
+      return [
+        {
+          from: hoverMoveRef.from,
+          to: hoverMoveRef.to,
+          color: getMovePreviewArrowColor(hoverMoveRef),
+        },
+      ];
+    }
     if (hoverArrow) return [hoverArrow];
     if (pinnedArrow) return [pinnedArrow];
     if (refutationArrow) return [refutationArrow];
@@ -712,7 +834,7 @@ export function TrainerPage() {
       ];
     }
     return [];
-  }, [expectedUci, hintLevel, hoverArrow, mode, pinnedArrow, refutationArrow, status]);
+  }, [expectedUci, hintLevel, hoverArrow, hoverMoveRef, mode, pinnedArrow, refutationArrow, status]);
 
   const handlePillHover = useCallback(
     (
@@ -1615,8 +1737,8 @@ export function TrainerPage() {
             fen={displayedFen}
             orientation={playSide}
             interactive={status === 'turn' && !sparringOpponentThinking && !demoPlaying}
-            lastMove={lastMove}
-            moveRating={ratingBadge}
+            lastMove={displayedLastMove}
+            moveRating={hoverMoveRef ? null : ratingBadge}
             arrows={arrows}
             hintSquare={hintSquare}
             onMove={handleBoardMove}
@@ -2175,6 +2297,19 @@ export function TrainerPage() {
                         san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
                         side={activeTrainingLine.forkMoveSide}
                         theme="dark"
+                        interactiveRef={
+                          currentLine[activeTrainingLine.forkPly]
+                            ? {
+                                san: currentLine[activeTrainingLine.forkPly].san,
+                                from: currentLine[activeTrainingLine.forkPly].uci.slice(0, 2),
+                                to: currentLine[activeTrainingLine.forkPly].uci.slice(2, 4),
+                                fen: currentLine[activeTrainingLine.forkPly].fen,
+                                ply: currentLine[activeTrainingLine.forkPly].ply,
+                                side: activeTrainingLine.forkMoveSide,
+                              }
+                            : undefined
+                        }
+                        onHoverMove={setHoverMoveRef}
                       />
                     )}
                     {activeTrainingLine.forkReplacedSan && (
@@ -2187,12 +2322,18 @@ export function TrainerPage() {
                           )}
                           side={activeTrainingLine.forkMoveSide}
                           theme="dark"
+                          interactiveRef={trainerInteractiveMoves.find(
+                            (m) =>
+                              m.ply === activeTrainingLine.forkPly + 1 &&
+                              m.san === activeTrainingLine.forkReplacedSan,
+                          )}
+                          onHoverMove={setHoverMoveRef}
                         />
                       </span>
                     )}
                   </div>
                   <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
-                    <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" />
+                    <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
                   </p>
                 </div>
               )}
@@ -2219,7 +2360,7 @@ export function TrainerPage() {
                     !demoPlaying &&
                     activeMoveNote?.tag ? (
                     <span className="shrink-0 rounded-md bg-[#eef6e7] px-2 py-0.5 text-[11px] font-black text-[#3c7316]">
-                      <RichChessText text={activeMoveNote.tag[lang]} theme="light" />
+                      <RichChessText text={activeMoveNote.tag[lang]} theme="light" {...richMoveProps} />
                     </span>
                   ) : null}
                 </div>
@@ -2236,11 +2377,11 @@ export function TrainerPage() {
                     <div className="mb-1.5 flex items-center gap-2">
                       <MoveRatingBadge rating={verdict.rating} size="sm" />
                       <h3 className="text-[15.5px] font-black leading-snug text-[#1b1f27]">
-                        <RichChessText text={verdict.headline} theme="light" />
+                        <RichChessText text={verdict.headline} theme="light" {...richMoveProps} />
                       </h3>
                     </div>
                     <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
-                      <RichChessText text={verdict.message} theme="light" />
+                      <RichChessText text={verdict.message} theme="light" {...richMoveProps} />
                       {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
                         mode === 'learn' &&
                         !recallPass &&
@@ -2282,7 +2423,7 @@ export function TrainerPage() {
                           evalText: sparringEvalText,
                         })
                       ) : activeTrainingLine ? (
-                        <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="light" />
+                        <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="light" {...richMoveProps} />
                       ) : !lineUsedFullHintOrError && recallPass ? (
                         getCoachTrainerSpeech(coachId, 'complete_clean', lang)
                       ) : (
@@ -2318,6 +2459,7 @@ export function TrainerPage() {
                               : (sparringBanner?.title ?? t.trainer.yourTurn)
                         }
                         theme="light"
+                        {...richMoveProps}
                       />
                     </h3>
                     <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
@@ -2335,6 +2477,7 @@ export function TrainerPage() {
                                     : `Play your "${activeVariationTitle}" plan — I’m watching every move.`))
                         }
                         theme="light"
+                        {...richMoveProps}
                       />
                     </p>
                   </div>
@@ -2345,7 +2488,7 @@ export function TrainerPage() {
                         <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
                       </>
                     )}
-                    <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="light" />
+                    <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="light" {...richMoveProps} />
                   </p>
                 ) : isOpponentLearnTurn ? (
                   <p className="text-[14.5px] font-bold leading-relaxed text-[#5b667a]">
@@ -2355,7 +2498,7 @@ export function TrainerPage() {
                   <div className="flex flex-col gap-1.5">
                     {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
                       <p className="text-[12.5px] font-extrabold leading-snug text-[#5b667a]">
-                        <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" />
+                        <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" {...richMoveProps} />
                       </p>
                     )}
                     <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
@@ -2374,6 +2517,7 @@ export function TrainerPage() {
                               : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
                         }
                         theme="light"
+                        {...richMoveProps}
                       />
                       {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
                         expectedUci) && (
@@ -2512,7 +2656,7 @@ export function TrainerPage() {
               </div>
             )}
 
-            {/* Compact Move Trail Strip */}
+            {/* Compact Move Trail Strip (Hover any move chip to preview that position!) */}
             {mode === 'sparring' && sparringHistory.length > 0 && (
               <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
                 <div className="flex flex-wrap gap-1.5">
@@ -2522,6 +2666,16 @@ export function TrainerPage() {
                       san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
                       side={m.mover}
                       theme="dark"
+                      interactiveRef={{
+                        san: m.san,
+                        from: m.uci.slice(0, 2),
+                        to: m.uci.slice(2, 4),
+                        fen: m.fen,
+                        ply: m.ply,
+                        side: m.mover,
+                        tone: m.isOpponentMistake ? 'danger' : 'normal',
+                      }}
+                      onHoverMove={setHoverMoveRef}
                     />
                   ))}
                 </div>
@@ -2531,14 +2685,26 @@ export function TrainerPage() {
             {mode === 'learn' && playedStepsInLearn.length > 0 && (
               <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {playedStepsInLearn.slice(-12).map((s) => (
-                    <MoveTokenBadge
-                      key={`${s.ply}-${s.uci}`}
-                      san={formatPlySan(s.ply, s.san)}
-                      side={s.ply % 2 === 1 ? 'white' : 'black'}
-                      theme="dark"
-                    />
-                  ))}
+                  {playedStepsInLearn.slice(-12).map((s) => {
+                    const stSide: Side = s.ply % 2 === 1 ? 'white' : 'black';
+                    return (
+                      <MoveTokenBadge
+                        key={`${s.ply}-${s.uci}`}
+                        san={formatPlySan(s.ply, s.san)}
+                        side={stSide}
+                        theme="dark"
+                        interactiveRef={{
+                          san: s.san,
+                          from: s.uci.slice(0, 2),
+                          to: s.uci.slice(2, 4),
+                          fen: s.fen,
+                          ply: s.ply,
+                          side: stSide,
+                        }}
+                        onHoverMove={setHoverMoveRef}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -2558,7 +2724,7 @@ export function TrainerPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="truncate text-[16px] font-black text-white">
-                      <RichChessText text={verdict.headline} theme="dark" />
+                      <RichChessText text={verdict.headline} theme="dark" {...richMoveProps} />
                     </h3>
                     {'evalText' in verdict && (
                       <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
@@ -2567,7 +2733,7 @@ export function TrainerPage() {
                     )}
                   </div>
                   <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#cbd5e1]">
-                    <RichChessText text={verdict.message} theme="dark" />
+                    <RichChessText text={verdict.message} theme="dark" {...richMoveProps} />
                     {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
                       mode === 'learn' &&
                       !recallPass &&
@@ -2716,7 +2882,7 @@ export function TrainerPage() {
               </p>
               {mode === 'learn' && activeTrainingLine && (
                 <p className="max-w-md text-[13.5px] font-bold leading-relaxed text-[#cbd5e1]">
-                  <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="dark" />
+                  <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="dark" {...richMoveProps} />
                 </p>
               )}
               {mode === 'sparring' && (
@@ -2762,12 +2928,13 @@ export function TrainerPage() {
                       : (sparringBanner?.title ?? t.trainer.yourTurn)
                   }
                   theme="dark"
+                  {...richMoveProps}
                 />
               </p>
 
               {sparringBanner?.detail && !sparringOpponentThinking && (
                 <p className="max-w-sm text-[13.5px] font-bold leading-snug text-[#98a4b8]">
-                  <RichChessText text={sparringBanner.detail} theme="dark" />
+                  <RichChessText text={sparringBanner.detail} theme="dark" {...richMoveProps} />
                 </p>
               )}
 
@@ -2779,6 +2946,16 @@ export function TrainerPage() {
                       san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
                       side={m.mover}
                       theme="dark"
+                      interactiveRef={{
+                        san: m.san,
+                        from: m.uci.slice(0, 2),
+                        to: m.uci.slice(2, 4),
+                        fen: m.fen,
+                        ply: m.ply,
+                        side: m.mover,
+                        tone: m.isOpponentMistake ? 'danger' : 'normal',
+                      }}
+                      onHoverMove={setHoverMoveRef}
                     />
                   ))}
                 </div>
@@ -2799,7 +2976,7 @@ export function TrainerPage() {
                     <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
                   </>
                 )}
-                <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="dark" />
+                <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="dark" {...richMoveProps} />
               </p>
               {playedStepsInLearn.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -2809,6 +2986,15 @@ export function TrainerPage() {
                       san={formatPlySan(s.ply, s.san)}
                       side={s.ply % 2 === 1 ? 'white' : 'black'}
                       theme="dark"
+                      interactiveRef={{
+                        san: s.san,
+                        from: s.uci.slice(0, 2),
+                        to: s.uci.slice(2, 4),
+                        fen: s.fen,
+                        ply: s.ply,
+                        side: s.ply % 2 === 1 ? 'white' : 'black',
+                      }}
+                      onHoverMove={setHoverMoveRef}
                     />
                   ))}
                 </div>
@@ -2842,11 +3028,24 @@ export function TrainerPage() {
                           san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
                           side={activeTrainingLine.forkMoveSide}
                           theme="dark"
+                          interactiveRef={
+                            currentLine[activeTrainingLine.forkPly]
+                              ? {
+                                  san: currentLine[activeTrainingLine.forkPly].san,
+                                  from: currentLine[activeTrainingLine.forkPly].uci.slice(0, 2),
+                                  to: currentLine[activeTrainingLine.forkPly].uci.slice(2, 4),
+                                  fen: currentLine[activeTrainingLine.forkPly].fen,
+                                  ply: currentLine[activeTrainingLine.forkPly].ply,
+                                  side: activeTrainingLine.forkMoveSide,
+                                }
+                              : undefined
+                          }
+                          onHoverMove={setHoverMoveRef}
                         />
                       )}
                     </div>
                     <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
-                      <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" />
+                      <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
                     </p>
                   </div>
                 )}
@@ -2874,7 +3073,7 @@ export function TrainerPage() {
 
               {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
                 <p className="text-[13px] font-bold leading-snug text-[#98a4b8]">
-                  <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" />
+                  <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" {...richMoveProps} />
                 </p>
               )}
 
@@ -2890,6 +3089,7 @@ export function TrainerPage() {
                         : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
                   }
                   theme="dark"
+                  {...richMoveProps}
                 />
                 {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
                   expectedUci) && (
@@ -2921,6 +3121,15 @@ export function TrainerPage() {
                       san={formatPlySan(s.ply, s.san)}
                       side={s.ply % 2 === 1 ? 'white' : 'black'}
                       theme="dark"
+                      interactiveRef={{
+                        san: s.san,
+                        from: s.uci.slice(0, 2),
+                        to: s.uci.slice(2, 4),
+                        fen: s.fen,
+                        ply: s.ply,
+                        side: s.ply % 2 === 1 ? 'white' : 'black',
+                      }}
+                      onHoverMove={setHoverMoveRef}
                     />
                   ))}
                 </div>
@@ -2948,6 +3157,15 @@ export function TrainerPage() {
                       san={formatPlySan(m.ply, m.san)}
                       side={m.ply % 2 === 1 ? 'white' : 'black'}
                       theme="dark"
+                      interactiveRef={{
+                        san: m.san,
+                        from: m.uci.slice(0, 2),
+                        to: m.uci.slice(2, 4),
+                        fen: m.fen,
+                        ply: m.ply,
+                        side: m.ply % 2 === 1 ? 'white' : 'black',
+                      }}
+                      onHoverMove={setHoverMoveRef}
                     />
                   ))}
                 </div>

@@ -1,6 +1,7 @@
-import { Fragment } from 'react';
-import type { PieceSymbol } from 'chess.js';
+import { Fragment, useMemo } from 'react';
+import { Chess, type PieceSymbol } from 'chess.js';
 import { PieceGlyph } from './MoveChipCard';
+import { INITIAL_FEN } from '../../utils/chessHelpers';
 import type { Side } from '../../types/chess';
 
 export interface InteractiveMoveRef {
@@ -11,6 +12,14 @@ export interface InteractiveMoveRef {
   fen?: string;
   ply?: number;
   side?: Side;
+  /** Visual arrow tone inferred from annotation ('??'/'?' -> 'danger', '!!'/'!' -> 'good') */
+  tone?: 'normal' | 'danger' | 'good';
+}
+
+export function getMovePreviewArrowColor(ref: InteractiveMoveRef): string {
+  if (ref.tone === 'danger') return 'rgba(250, 65, 45, 0.94)';
+  if (ref.tone === 'good') return 'rgba(129, 182, 76, 0.94)';
+  return 'rgba(38, 194, 163, 0.94)';
 }
 
 interface ParsedMoveToken {
@@ -202,13 +211,255 @@ function matchToParsedToken(match: RegExpExecArray, fallbackSide?: Side): Parsed
   return null;
 }
 
+function parseExpectedPly(moveNum?: string): number | undefined {
+  if (!moveNum) return undefined;
+  const m = /^(\d+)(\.{1,3})/.exec(moveNum.trim());
+  if (!m) return undefined;
+  const fullMove = Number(m[1]);
+  if (!Number.isFinite(fullMove) || fullMove <= 0) return undefined;
+  const isBlack = m[2].length >= 2;
+  return isBlack ? fullMove * 2 : fullMove * 2 - 1;
+}
+
+function inferTone(annotation?: string): 'normal' | 'danger' | 'good' {
+  if (annotation === '??' || annotation === '?' || annotation === '?!') return 'danger';
+  if (annotation === '!!' || annotation === '!') return 'good';
+  return 'normal';
+}
+
+function flipFenTurn(fen: string): string | null {
+  const parts = fen.split(' ');
+  if (parts.length < 4) return null;
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-'; // clear en-passant square after synthetic turn flip
+  return parts.join(' ');
+}
+
+function tryPlaySanOnFen(
+  fen: string,
+  canonicalEnSan: string,
+  preferredSide?: Side,
+  allowFlip = false,
+): InteractiveMoveRef | null {
+  const attempt = (targetFen: string): InteractiveMoveRef | null => {
+    try {
+      const c = new Chess(targetFen);
+      const turnSide: Side = c.turn() === 'w' ? 'white' : 'black';
+      if (preferredSide && turnSide !== preferredSide) return null;
+      const mv = c.move(canonicalEnSan);
+      if (!mv) return null;
+      return {
+        san: mv.san,
+        from: mv.from,
+        to: mv.to,
+        fen: c.fen(),
+        side: mv.color === 'w' ? 'white' : 'black',
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const direct = attempt(fen);
+  if (direct) return direct;
+
+  if (allowFlip) {
+    const flipped = flipFenTurn(fen);
+    if (flipped) {
+      return attempt(flipped);
+    }
+  }
+  return null;
+}
+
+function tokenizeRichText(
+  text: string,
+): Array<{ key: string; kind: 'text'; value: string } | { key: string; kind: 'move'; token: ParsedMoveToken }> {
+  const nodes: Array<
+    { key: string; kind: 'text'; value: string } | { key: string; kind: 'move'; token: ParsedMoveToken }
+  > = [];
+  MOVE_TOKEN_RE.lastIndex = 0;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = MOVE_TOKEN_RE.exec(text)) !== null) {
+    const start = match.index;
+    const parsed = matchToParsedToken(match);
+    if (!parsed) continue;
+
+    if (start > lastIndex) {
+      nodes.push({ key: `t-${idx++}`, kind: 'text', value: text.slice(lastIndex, start) });
+    }
+    nodes.push({ key: `m-${idx++}`, kind: 'move', token: parsed });
+    lastIndex = start + match[0].length;
+
+    // Pair numbered White moves (e.g. "1. e4") with immediately following bare Black pawn replies (" c5")
+    if (parsed.moveNum && !parsed.moveNum.includes('...')) {
+      const rest = text.slice(lastIndex);
+      const replyMatch =
+        /^(\s+)([a-h][1-8](?:=[NBRQКСЛФТ])?[+#]?(?:!!|\?\?|!\?|\?!|!|\?)?)(?![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])/u.exec(
+          rest,
+        );
+      if (replyMatch) {
+        const replyParsed = parseSingleMoveSan(replyMatch[2], 'black');
+        if (replyParsed) {
+          nodes.push({ key: `t-${idx++}`, kind: 'text', value: replyMatch[1] });
+          nodes.push({ key: `m-${idx++}`, kind: 'move', token: replyParsed });
+          lastIndex += replyMatch[0].length;
+          MOVE_TOKEN_RE.lastIndex = lastIndex;
+        }
+      }
+    }
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push({ key: `t-${idx++}`, kind: 'text', value: text.slice(lastIndex) });
+  }
+  return nodes;
+}
+
+/**
+ * Resolves every parsed chess move token inside prose to an InteractiveMoveRef (from, to, fen, side, tone)
+ * using 4 cascading tiers so EVERY move chip previews cleanly on the chessboard on hover:
+ *  1. Exact ply+SAN match in `interactiveMoves` (for historical/proof moves like `3...cxd4`, `7. Bb5+`)
+ *  2. Rolling multi-move simulation chain via `chess.js` (e.g. `6...Ng4??` followed by `7. Bb5+`)
+ *  3. Exact SAN (+side) match in `interactiveMoves`
+ *  4. Live `chess.js` legal play on `boardFen` (direct or turn-flipped for opponent threats) or prior FENs
+ */
+export function resolveMovesInText(
+  text: string,
+  options: {
+    boardFen?: string;
+    interactiveMoves?: InteractiveMoveRef[];
+  } = {},
+): Map<string, InteractiveMoveRef> {
+  const { boardFen, interactiveMoves = [] } = options;
+  const resolved = new Map<string, InteractiveMoveRef>();
+  if (!text || (!boardFen && interactiveMoves.length === 0)) return resolved;
+
+  const nodes = tokenizeRichText(text);
+
+  // Build indexed lookup helpers from `interactiveMoves`
+  const byPlyAndSan = new Map<string, InteractiveMoveRef>();
+  const bySideAndSan = new Map<string, InteractiveMoveRef>();
+  const bySan = new Map<string, InteractiveMoveRef>();
+  const fenByPly = new Map<number, string>();
+  const candidateFens: string[] = [];
+  const seenFens = new Set<string>();
+
+  const pushCandidateFen = (f?: string) => {
+    if (!f || seenFens.has(f)) return;
+    seenFens.add(f);
+    candidateFens.push(f);
+  };
+
+  for (const ref of interactiveMoves) {
+    const key = normalizeSanForLookup(ref.san);
+    if (key) {
+      if (ref.ply !== undefined && !byPlyAndSan.has(`${ref.ply}::${key}`)) {
+        byPlyAndSan.set(`${ref.ply}::${key}`, ref);
+      }
+      if (ref.side && !bySideAndSan.has(`${ref.side}::${key}`)) {
+        bySideAndSan.set(`${ref.side}::${key}`, ref);
+      }
+      if (!bySan.has(key)) {
+        bySan.set(key, ref);
+      }
+    }
+    if (ref.fen) {
+      if (ref.ply !== undefined && !fenByPly.has(ref.ply)) {
+        fenByPly.set(ref.ply, ref.fen);
+      }
+      pushCandidateFen(ref.fen);
+    }
+  }
+
+  let simFen: string | null = boardFen ?? null;
+  let simActive = false;
+
+  for (const node of nodes) {
+    if (node.kind !== 'move') continue;
+    const tok = node.token;
+    const tone = inferTone(tok.annotation);
+    const expectedPly = parseExpectedPly(tok.moveNum);
+    let found: InteractiveMoveRef | null = null;
+
+    // Tier 1: Exact ply + SAN match in interactiveMoves (beats stale/ambiguous matches)
+    if (expectedPly !== undefined) {
+      found = byPlyAndSan.get(`${expectedPly}::${tok.canonicalEnSan}`) ?? null;
+    }
+
+    // Tier 2: Rolling sequence chain on simFen (chains "6...Ng4?? -> 7. Bb5+" seamlessly!)
+    if (!found && simActive && simFen) {
+      found = tryPlaySanOnFen(simFen, tok.canonicalEnSan, tok.inferredSide, false);
+    }
+
+    // Tier 3: Try exact previous-ply FEN when moveNum points to an alternative move at a specific ply
+    // (e.g. "вместо 9. O-O-O белые сыграли 9. Bc4" -> plays O-O-O on ply 16 FEN!)
+    if (!found && expectedPly !== undefined) {
+      const prevFen = expectedPly === 1 ? INITIAL_FEN : fenByPly.get(expectedPly - 1);
+      if (prevFen) {
+        const alt = tryPlaySanOnFen(prevFen, tok.canonicalEnSan, tok.inferredSide, false);
+        if (alt) {
+          found = { ...alt, ply: expectedPly };
+        }
+      }
+    }
+
+    // Tier 4: Side+SAN or SAN match in interactiveMoves
+    if (!found && tok.inferredSide) {
+      found = bySideAndSan.get(`${tok.inferredSide}::${tok.canonicalEnSan}`) ?? null;
+    }
+    if (!found) {
+      found = bySan.get(tok.canonicalEnSan) ?? null;
+    }
+
+    // Tier 5: Live chess.js move directly on boardFen (including flipped-turn threats like "грозит 10. h5")
+    if (!found && boardFen) {
+      found = tryPlaySanOnFen(boardFen, tok.canonicalEnSan, tok.inferredSide, true);
+    }
+
+    // Tier 6: Search recent context FENs in interactiveMoves (newest-first, then INITIAL_FEN)
+    if (!found && candidateFens.length > 0) {
+      for (let i = candidateFens.length - 1; i >= 0; i--) {
+        const hit = tryPlaySanOnFen(candidateFens[i], tok.canonicalEnSan, tok.inferredSide, false);
+        if (hit) {
+          found = hit;
+          break;
+        }
+      }
+    }
+    if (!found && !boardFen) {
+      found = tryPlaySanOnFen(INITIAL_FEN, tok.canonicalEnSan, tok.inferredSide, false);
+    }
+
+    if (found) {
+      const enriched: InteractiveMoveRef = {
+        ...found,
+        side: found.side ?? tok.inferredSide,
+        tone: found.tone ?? tone,
+      };
+      resolved.set(node.key, enriched);
+      if (enriched.fen) {
+        simFen = enriched.fen;
+        simActive = true;
+      }
+    } else {
+      simActive = false;
+    }
+  }
+
+  return resolved;
+}
+
 function getBadgeToneClasses(
   annotation: string | undefined,
   theme: 'light' | 'dark',
   isInteractive: boolean,
 ): string {
   const hoverRing = isInteractive
-    ? 'cursor-pointer hover:brightness-110 active:translate-y-[0.5px]'
+    ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#26c2a3]/80 active:translate-y-[0.5px]'
     : '';
   if (annotation === '!!') {
     return `bg-[#1baca6] text-white ${hoverRing}`;
@@ -217,15 +468,23 @@ function getBadgeToneClasses(
     return `bg-[#2f7fd9] text-white ${hoverRing}`;
   }
   if (annotation === '??') {
-    return `bg-[#d93626] text-white ${hoverRing}`;
+    return `bg-[#d93626] text-white ${
+      isInteractive
+        ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#ff9f94]/85 active:translate-y-[0.5px]'
+        : ''
+    }`;
   }
   if (annotation === '?' || annotation === '?!' || annotation === '!?') {
     return `bg-[#d4751c] text-white ${hoverRing}`;
   }
   if (theme === 'light') {
-    return `bg-[#242934] text-white ${isInteractive ? 'cursor-pointer hover:bg-[#313847]' : ''}`;
+    return `bg-[#242934] text-white ${
+      isInteractive ? 'cursor-pointer hover:bg-[#313847] hover:ring-2 hover:ring-[#26c2a3]/80' : ''
+    }`;
   }
-  return `bg-[#2e3442] text-[#f1f5f9] ${isInteractive ? 'cursor-pointer hover:bg-[#3a4254]' : ''}`;
+  return `bg-[#2e3442] text-[#f1f5f9] ${
+    isInteractive ? 'cursor-pointer hover:bg-[#3a4254] hover:ring-2 hover:ring-[#26c2a3]/80' : ''
+  }`;
 }
 
 interface MoveTokenBadgeProps {
@@ -316,17 +575,30 @@ function ParsedMoveBadge({
 
   const baseCls = `mx-[1px] inline-flex items-center gap-1 rounded-[7px] px-1.5 py-[2px] align-baseline transition ${toneCls} ${className}`;
 
-  if (isInteractive && interactiveRef) {
+  // Use <button> only when clickable; use hoverable <span> when hover-only so it stays valid HTML inside <button> accordions!
+  if (interactiveRef && onClickMove) {
     return (
       <button
         type="button"
         onMouseEnter={() => onHoverMove?.(interactiveRef)}
         onMouseLeave={() => onHoverMove?.(null)}
-        onClick={() => onClickMove?.(interactiveRef)}
+        onClick={() => onClickMove(interactiveRef)}
         className={baseCls}
       >
         {inner}
       </button>
+    );
+  }
+
+  if (interactiveRef && onHoverMove) {
+    return (
+      <span
+        onMouseEnter={() => onHoverMove(interactiveRef)}
+        onMouseLeave={() => onHoverMove(null)}
+        className={baseCls}
+      >
+        {inner}
+      </span>
     );
   }
 
@@ -336,7 +608,9 @@ function ParsedMoveBadge({
 interface RichChessTextProps {
   text: string;
   theme?: 'light' | 'dark';
-  /** Optional move timeline from the active board/lesson so badges link directly to arrows/positions */
+  /** Stable FEN currently displayed on the adjacent board (enables automatic hover preview for ANY legal/hypothetical move!) */
+  boardFen?: string;
+  /** Optional move timeline / proof moves from the active lesson/line for exact historical & side-line matching */
   interactiveMoves?: InteractiveMoveRef[];
   onHoverMove?: (move: InteractiveMoveRef | null) => void;
   onClickMove?: (move: InteractiveMoveRef) => void;
@@ -344,72 +618,26 @@ interface RichChessTextProps {
 
 /**
  * Automatically replaces any chess move notation inside coach copy (RU/UK/EN) with crisp
- * visual figurine Move Badges (and links them interactively to the chessboard when interactiveMoves is provided).
+ * visual figurine Move Badges linked interactively to the live chessboard on hover/click.
  */
 export function RichChessText({
   text,
   theme = 'light',
+  boardFen,
   interactiveMoves,
   onHoverMove,
   onClickMove,
 }: RichChessTextProps) {
+  const nodes = useMemo(() => (text ? tokenizeRichText(text) : []), [text]);
+  const resolvedMap = useMemo(
+    () =>
+      onHoverMove || onClickMove
+        ? resolveMovesInText(text, { boardFen, interactiveMoves })
+        : new Map<string, InteractiveMoveRef>(),
+    [boardFen, interactiveMoves, onClickMove, onHoverMove, text],
+  );
+
   if (!text) return null;
-
-  // Build quick lookup from canonical English SAN -> InteractiveMoveRef
-  const moveLookup = new Map<string, InteractiveMoveRef>();
-  if (interactiveMoves) {
-    for (const ref of interactiveMoves) {
-      const key = normalizeSanForLookup(ref.san);
-      if (key && !moveLookup.has(key)) {
-        moveLookup.set(key, ref);
-      }
-    }
-  }
-
-  const nodes: Array<{ key: string; kind: 'text'; value: string } | { key: string; kind: 'move'; token: ParsedMoveToken }> = [];
-  MOVE_TOKEN_RE.lastIndex = 0;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let idx = 0;
-
-  while ((match = MOVE_TOKEN_RE.exec(text)) !== null) {
-    const start = match.index;
-    const parsed = matchToParsedToken(match);
-    if (!parsed) continue;
-
-    if (start > lastIndex) {
-      nodes.push({ key: `t-${idx++}`, kind: 'text', value: text.slice(lastIndex, start) });
-    }
-    nodes.push({ key: `m-${idx++}`, kind: 'move', token: parsed });
-    lastIndex = start + match[0].length;
-
-    // If this was a numbered White move (e.g. "1. e4") followed immediately by a bare Black pawn reply (" c5"),
-    // render the Black reply as a visual move badge too so move pairs like "1. e4 c5" never split half-styled!
-    if (parsed.moveNum && !parsed.moveNum.includes('...')) {
-      const rest = text.slice(lastIndex);
-      const replyMatch =
-        /^(\s+)([a-h][1-8](?:=[NBRQКСЛФТ])?[+#]?(?:!!|\?\?|!\?|\?!|!|\?)?)(?![A-Za-zА-Яа-яЁёІіЇїЄєҐґ0-9])/u.exec(
-          rest,
-        );
-      if (replyMatch) {
-        const replyParsed = parseSingleMoveSan(replyMatch[2], 'black');
-        if (replyParsed) {
-          nodes.push({ key: `t-${idx++}`, kind: 'text', value: replyMatch[1] });
-          nodes.push({ key: `m-${idx++}`, kind: 'move', token: replyParsed });
-          lastIndex += replyMatch[0].length;
-          MOVE_TOKEN_RE.lastIndex = lastIndex;
-        }
-      }
-    }
-  }
-
-  if (lastIndex < text.length) {
-    nodes.push({ key: `t-${idx++}`, kind: 'text', value: text.slice(lastIndex) });
-  }
-
-  if (nodes.length === 1 && nodes[0].kind === 'text') {
-    return <>{text}</>;
-  }
 
   return (
     <>
@@ -417,13 +645,13 @@ export function RichChessText({
         if (n.kind === 'text') {
           return <Fragment key={n.key}>{n.value}</Fragment>;
         }
-        const linked = moveLookup.get(n.token.canonicalEnSan);
+        const ref = resolvedMap.get(n.key);
         return (
           <ParsedMoveBadge
             key={n.key}
             token={n.token}
             theme={theme}
-            interactiveRef={linked}
+            interactiveRef={ref}
             onHoverMove={onHoverMove}
             onClickMove={onClickMove}
           />

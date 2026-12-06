@@ -31,7 +31,7 @@ import {
   HANDCRAFTED_TRAP_LESSONS,
 } from '../data/openingTrapLessons';
 import { getCoachTrainerSpeech } from '../data/coaches';
-import { normalizeSanForLookup, parseSingleMoveSan } from '../components/chess/RichChessText';
+import { normalizeSanForLookup, parseSingleMoveSan, resolveMovesInText } from '../components/chess/RichChessText';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
@@ -1331,5 +1331,59 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
         }
       }
     }
+  });
+
+  it('resolves hover previews for chained blunders/refutations, historical fork alternatives, and off-turn threats in RichChessText', () => {
+    // 1. Exact user screenshot case: Trap 1 at 6. Be3 ("6...Ng4??" followed by "7. Bb5+")
+    const c1 = new Chess();
+    for (const m of ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3']) {
+      c1.move(m);
+    }
+    const trapFen = c1.fen();
+    const res1 = resolveMovesInText(
+      'Любители здесь шлёпают 6...Ng4?? и проигрывают на 7-м ходе под 7. Bb5+. Не позорься — сыграй правильно.',
+      { boardFen: trapFen, interactiveMoves: [] },
+    );
+    const vals1 = Array.from(res1.values());
+    expect(vals1).toHaveLength(2);
+    expect(vals1[0]).toMatchObject({ san: 'Ng4', from: 'f6', to: 'g4', side: 'black', tone: 'danger' });
+    expect(vals1[0].fen).toBeTruthy();
+    expect(vals1[1]).toMatchObject({ san: 'Bb5+', from: 'f1', to: 'b5', side: 'white' });
+    expect(vals1[1].fen).toBeTruthy();
+
+    // 2. Historical fork alternative ("вместо 9. O-O-O белые выводят слона 9. Bc4") when board is at 9. Bc4
+    const c2 = new Chess();
+    const lineMoves = ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4'];
+    const refs2 = lineMoves.map((san, idx) => {
+      const mv = c2.move(san)!;
+      return {
+        san: mv.san,
+        from: mv.from,
+        to: mv.to,
+        fen: c2.fen(),
+        ply: idx + 1,
+        side: (mv.color === 'w' ? 'white' : 'black') as 'white' | 'black',
+      };
+    });
+    const res2 = resolveMovesInText('Развилка на 9-м ходе: вместо 9. O-O-O белые выводят слона 9. Bc4.', {
+      boardFen: c2.fen(),
+      interactiveMoves: refs2,
+    });
+    const vals2 = Array.from(res2.values());
+    expect(vals2).toHaveLength(2);
+    expect(vals2[0]).toMatchObject({ san: 'O-O-O', from: 'e1', to: 'c1', side: 'white' });
+    expect(vals2[1]).toMatchObject({ san: 'Bc4', from: 'f1', to: 'c4', side: 'white' });
+
+    // 3. Off-turn opponent threat ("грозят 7. e5!") on Black's turn after 6. f4
+    const c3 = new Chess();
+    for (const m of ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'f4']) {
+      c3.move(m);
+    }
+    const res3 = resolveMovesInText('Белые сыграли 6. f4 и прямо сейчас грозят 7. e5!', {
+      boardFen: c3.fen(),
+      interactiveMoves: [],
+    });
+    const vals3 = Array.from(res3.values());
+    expect(vals3.some((v) => v.san === 'e5' && v.from === 'e4' && v.to === 'e5' && v.side === 'white')).toBe(true);
   });
 });

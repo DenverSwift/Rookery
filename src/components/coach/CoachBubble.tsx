@@ -1,6 +1,10 @@
 import { BookmarkPlus, Check, Play } from 'lucide-react';
 import { MoveRatingBadge, RATING_META } from '../chess/MoveRatingBadge';
-import { MoveTokenBadge, RichChessText } from '../chess/RichChessText';
+import {
+  MoveTokenBadge,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../chess/RichChessText';
 import { CoachAvatar, type CoachMood } from './CoachAvatar';
 import { useT } from '../../i18n/useT';
 import type { CoachFeedback } from '../../types/chess';
@@ -10,6 +14,9 @@ interface CoachBubbleProps {
   evalLabel?: string;
   thinking?: boolean;
   emptyPrompt?: string;
+  boardFen?: string;
+  interactiveMoves?: InteractiveMoveRef[];
+  onHoverMove?: (move: InteractiveMoveRef | null) => void;
   onShowBest?: () => void;
   onSavePuzzle?: () => void;
   puzzleSaved?: boolean;
@@ -20,6 +27,9 @@ export function CoachBubble({
   evalLabel,
   thinking = false,
   emptyPrompt,
+  boardFen,
+  interactiveMoves,
+  onHoverMove,
   onShowBest,
   onSavePuzzle,
   puzzleSaved = false,
@@ -103,7 +113,13 @@ export function CoachBubble({
                 )}
               </div>
               <p className="text-[14px] font-bold leading-snug text-[#394253]">
-                <RichChessText text={feedback.message} theme="light" />
+                <RichChessText
+                  text={feedback.message}
+                  theme="light"
+                  boardFen={boardFen}
+                  interactiveMoves={interactiveMoves}
+                  onHoverMove={onHoverMove}
+                />
               </p>
             </>
           ) : (

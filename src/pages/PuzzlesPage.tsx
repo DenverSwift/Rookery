@@ -46,7 +46,11 @@ import { detectTruePieceSacrifice } from '../engine/moveClassifier';
 import { stockfish } from '../engine/stockfishClient';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
-import { RichChessText } from '../components/chess/RichChessText';
+import {
+  getMovePreviewArrowColor,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../components/chess/RichChessText';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -178,7 +182,12 @@ export function PuzzlesPage() {
   const [refutationShown, setRefutationShown] = useState(false);
   const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
   const [hoverArrow, setHoverArrow] = useState<BoardArrow | null>(null);
+  const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const suppressHoverRef = useRef(false);
+
+  useEffect(() => {
+    setHoverMoveRef(null);
+  }, [boardFen, status, current?.id]);
 
   // Puzzle Rush state
   const [rushPhase, setRushPhase] = useState<RushPhase>('idle');
@@ -897,6 +906,15 @@ export function PuzzlesPage() {
 
   // Board arrows & hint square (hidden while scrubbing historical moves so old hints don't misalign)
   const arrows: BoardArrow[] = useMemo(() => {
+    if (hoverMoveRef) {
+      return [
+        {
+          from: hoverMoveRef.from,
+          to: hoverMoveRef.to,
+          color: getMovePreviewArrowColor(hoverMoveRef),
+        },
+      ];
+    }
     if (isReviewingPast) return [];
     if (hoverArrow) return [hoverArrow];
     if (refutationArrow) return [refutationArrow];
@@ -910,19 +928,58 @@ export function PuzzlesPage() {
       ];
     }
     return [];
-  }, [expectedUci, hintLevel, hoverArrow, isReviewingPast, refutationArrow, status]);
+  }, [expectedUci, hintLevel, hoverArrow, hoverMoveRef, isReviewingPast, refutationArrow, status]);
 
   const hintSquare =
     !isReviewingPast && status === 'solving' && hintLevel === 1 && expectedUci.length >= 2
       ? expectedUci.slice(0, 2)
       : null;
-  const displayedFen = viewedEntry ? viewedEntry.fen : (overrideFen ?? boardFen);
-  const displayedLastMove = viewedEntry ? viewedEntry.lastMove : lastMove;
-  const displayedRatingBadge = viewedEntry
-    ? viewedEntry.rating && viewedEntry.lastMove
-      ? { square: viewedEntry.lastMove.to, rating: viewedEntry.rating }
-      : null
-    : ratingBadge;
+  const stableBoardFen = viewedEntry ? viewedEntry.fen : (overrideFen ?? boardFen);
+  const displayedFen = hoverMoveRef?.fen ?? stableBoardFen;
+  const displayedLastMove = hoverMoveRef
+    ? { from: hoverMoveRef.from, to: hoverMoveRef.to }
+    : viewedEntry
+      ? viewedEntry.lastMove
+      : lastMove;
+  const displayedRatingBadge = hoverMoveRef
+    ? null
+    : viewedEntry
+      ? viewedEntry.rating && viewedEntry.lastMove
+        ? { square: viewedEntry.lastMove.to, rating: viewedEntry.rating }
+        : null
+      : ratingBadge;
+
+  const puzzleInteractiveMoves = useMemo<InteractiveMoveRef[]>(() => {
+    const list: InteractiveMoveRef[] = [];
+    if (verdict) {
+      if (verdict.playedUci && verdict.playedUci.length >= 4) {
+        list.push({
+          san: verdict.playedSan,
+          from: verdict.playedUci.slice(0, 2),
+          to: verdict.playedUci.slice(2, 4),
+          fen: verdict.fenAfter,
+          side: current?.side,
+          tone: verdict.kind === 'wrong_refuted' ? 'danger' : 'good',
+        });
+      }
+      if (
+        verdict.kind === 'wrong_refuted' &&
+        verdict.refutationUci &&
+        verdict.refutationUci.length >= 4 &&
+        verdict.refutationSan
+      ) {
+        list.push({
+          san: verdict.refutationSan,
+          from: verdict.refutationUci.slice(0, 2),
+          to: verdict.refutationUci.slice(2, 4),
+          fen: verdict.fenAfterRefutation ?? undefined,
+          side: current?.side === 'white' ? 'black' : 'white',
+          tone: 'danger',
+        });
+      }
+    }
+    return list;
+  }, [current?.side, verdict]);
   const missedInRush = useMemo(() => rushHistory.filter((h) => !h.ok), [rushHistory]);
 
   return (
@@ -1407,14 +1464,26 @@ export function PuzzlesPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="truncate text-[16px] font-black text-white">
-                              <RichChessText text={verdict.headline} theme="dark" />
+                              <RichChessText
+                                text={verdict.headline}
+                                theme="dark"
+                                boardFen={boardFen}
+                                interactiveMoves={puzzleInteractiveMoves}
+                                onHoverMove={setHoverMoveRef}
+                              />
                             </h3>
                             <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
                               {verdict.evalText}
                             </span>
                           </div>
                           <p className="mt-1 text-[14px] font-bold leading-snug text-[#cbd5e1]">
-                            <RichChessText text={verdict.message} theme="dark" />
+                            <RichChessText
+                              text={verdict.message}
+                              theme="dark"
+                              boardFen={boardFen}
+                              interactiveMoves={puzzleInteractiveMoves}
+                              onHoverMove={setHoverMoveRef}
+                            />
                           </p>
                         </div>
                       </div>
@@ -1488,14 +1557,26 @@ export function PuzzlesPage() {
                       </span>
                       <p className="text-2xl font-black text-[#58ebd0]">
                         {verdict?.kind === 'alternative_winning' ? (
-                          <RichChessText text={verdict.headline} theme="dark" />
+                          <RichChessText
+                            text={verdict.headline}
+                            theme="dark"
+                            boardFen={boardFen}
+                            interactiveMoves={puzzleInteractiveMoves}
+                            onHoverMove={setHoverMoveRef}
+                          />
                         ) : (
                           t.puzzles.solved
                         )}
                       </p>
                       {verdict?.kind === 'alternative_winning' && (
                         <p className="max-w-xs text-sm font-bold text-[#c8d2e3]">
-                          <RichChessText text={verdict.message} theme="dark" />
+                          <RichChessText
+                            text={verdict.message}
+                            theme="dark"
+                            boardFen={boardFen}
+                            interactiveMoves={puzzleInteractiveMoves}
+                            onHoverMove={setHoverMoveRef}
+                          />
                         </p>
                       )}
                       {/* Reveal theme tags ONLY after solving (no spoilers before!) */}
