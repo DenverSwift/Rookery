@@ -155,7 +155,7 @@ export function CustomSelect({
       {open && (
         <div
           role="listbox"
-          className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-white/12 bg-[#202530] shadow-[0_18px_44px_rgba(0,0,0,0.62)]"
+          className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl bg-[#202530] shadow-[0_18px_44px_rgba(0,0,0,0.68)]"
         >
           {showSearch && (
             <div className="border-b border-white/8 p-2">

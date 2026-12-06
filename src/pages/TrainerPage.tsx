@@ -1482,10 +1482,10 @@ export function TrainerPage() {
 
               {verdict.kind === 'mistake_refuted' && verdict.refutationSan && (
                 <div
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-black transition ${
+                  className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-black transition ${
                     refutationShown
-                      ? 'border-[#fa412d]/50 bg-[#fa412d]/15 text-[#ff9f94]'
-                      : 'border-white/10 bg-[#242934] text-[#98a4b8]'
+                      ? 'bg-[#362226] text-[#ffb3aa]'
+                      : 'bg-[#242934] text-[#98a4b8]'
                   }`}
                 >
                   <span className="flex items-center gap-2">

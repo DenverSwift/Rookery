@@ -89,7 +89,7 @@ export function AiCoachModal() {
       onClick={() => setCoachModalOpen(false)}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#242934] p-5 shadow-2xl"
+        className="w-full max-w-lg rounded-2xl bg-[#242934] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -163,7 +163,7 @@ export function AiCoachModal() {
               placeholder={
                 byokProvider === 'ollama' ? 'http://localhost:11434' : t.coachModal.apiKeyPlaceholder
               }
-              className="w-full rounded-xl border border-white/10 bg-[#242934] px-3.5 py-2.5 text-sm font-semibold text-white placeholder:text-[#7c879b] focus:border-[#26c2a3] focus:outline-none"
+              className="w-full rounded-xl border-2 border-transparent bg-[#242934] px-3.5 py-2.5 text-sm font-semibold text-white placeholder:text-[#7c879b] focus:border-[#26c2a3] focus:outline-none"
             />
           </div>
         )}

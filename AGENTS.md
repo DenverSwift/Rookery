@@ -1,0 +1,26 @@
+# AGENTS.md — Rookery Repository Guide
+
+Read this file at the start of any coding session in `D:\Projects\rookery`.
+
+## 1. Product & Architecture Constraints
+- **Product:** **Rookery** — Chess openings library (108 families / 1,026 variations / 3,865 ECO lines), top-down visual opening graph tree, ChessReps × Chess.com opening trainer (Learn / SRS Review / Live Sparring), 500 verified Lichess CC0 puzzles with adaptive Elo + Puzzle Rush, and upcoming client-side game analysis.
+- **Budget:** Strictly **$0/mo static client-side architecture** (React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + IndexedDB via Dexie + Stockfish 19 WASM Web Worker). No paid backend servers.
+- **Localization:** 100% **EN / UK / RU** parity across all UI labels, opening names, variations, grandmaster surnames (`src/i18n/openingNames.ts`), and puzzle themes (`src/i18n/translations.ts`).
+
+## 2. Mandatory Documentation
+- **Design System & Banned Anti-Patterns:** ALWAYS read [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) before touching any component or page.
+  - Hard rule: **NEVER** use thin 1px translucent borders (`border border-[#color]/40`, `border-white/10`) on callouts, buttons, popovers, or modals. Use solid opaque tonal surfaces (`#1b1f27`, `#242934`, `#2e3442`, `#362226`, `#332d1e`) and `btn-tactile` 3D buttons.
+  - Hard rule: **NEVER** use native `<select>` (use `CustomSelect.tsx`) or tiny downscaled board SVGs inside buttons (use `SideIcon.tsx`).
+- **Blind UX Verification:** See [docs/UX_CRITIC.md](docs/UX_CRITIC.md) for running cold-start usability critiques via isolated `delegate_task`.
+
+## 3. Technical Invariants
+- **Stockfish UCI barrier (`src/engine/stockfishClient.ts`):** Always enforce `stop -> isready -> readyok` before sending a new `position` / `go` command so stale `bestmove` responses never corrupt live move classification.
+- **ChessBoard animations (`src/components/chess/ChessBoard.tsx`):** Whenever a player makes a valid move in any mode (Explorer / Learn / Practice / Sparring / Puzzles), update the displayed FEN immediately so the piece moves right away, *before* scheduling any delayed opponent reply.
+- **Trainer side preservation (`src/pages/TrainerPage.tsx`):** Switching variations inside an opening must NEVER reset the user's chosen color (`playSide`).
+- **Windows commands:** Use `npm.cmd` (not `npm`) in PowerShell.
+
+## 4. Verification Gate (Before Every Commit)
+```powershell
+npm.cmd run test   # Vitest unit + dataset + 500-puzzle legality suite
+npm.cmd run build  # tsc -b && vite build (zero TypeScript errors)
+```

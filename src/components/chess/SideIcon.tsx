@@ -17,10 +17,10 @@ export function SideIcon({ side, size = 'md', className = '' }: SideIconProps) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center border select-none ${boxCls} ${
+      className={`inline-flex shrink-0 items-center justify-center select-none ${boxCls} ${
         isWhite
-          ? 'border-[#d6dce6] bg-[#f7f9fc] text-[#1e2430] shadow-[0_2px_0_#b7c0cf]'
-          : 'border-white/25 bg-[#161922] text-[#e2e8f0] shadow-[0_2px_0_#0b0d12]'
+          ? 'bg-[#f7f9fc] text-[#1e2430] shadow-[0_2px_0_#b7c0cf]'
+          : 'bg-[#161922] text-[#e2e8f0] shadow-[0_2px_0_#0b0d12]'
       } ${className}`}
       aria-hidden="true"
     >

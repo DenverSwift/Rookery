@@ -1061,10 +1061,10 @@ export function PuzzlesPage() {
 
                       {verdict.refutationSan && (
                         <div
-                          className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-black ${
+                          className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-black transition ${
                             refutationShown
-                              ? 'border-[#fa412d]/50 bg-[#fa412d]/15 text-[#ff9f94]'
-                              : 'border-white/10 bg-[#242934] text-[#98a4b8]'
+                              ? 'bg-[#362226] text-[#ffb3aa]'
+                              : 'bg-[#242934] text-[#98a4b8]'
                           }`}
                         >
                           <span className="flex items-center gap-2">
@@ -1136,7 +1136,7 @@ export function PuzzlesPage() {
                         </p>
                       )}
                       {hintLevel >= 1 && ideaHint && (
-                        <div className="mt-1 rounded-xl border border-[#f7c631]/35 bg-[#f7c631]/10 px-4 py-2.5 text-sm font-bold text-[#fde68a]">
+                        <div className="mt-1 rounded-xl bg-[#332d1e] px-4 py-2.5 text-sm font-bold text-[#f7d875]">
                           {hintLevel === 1 ? ideaHint.idea : ideaHint.pieceNudge}
                         </div>
                       )}

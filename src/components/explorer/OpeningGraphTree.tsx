@@ -457,7 +457,7 @@ export function OpeningGraphTree({
       }}
     >
       {/* Floating Zoom & Focus Controls */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded-xl border border-white/10 bg-[#202530]/92 p-1 shadow-lg backdrop-blur-xs">
+      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded-xl bg-[#202530] p-1 shadow-[0_8px_22px_rgba(0,0,0,0.48)]">
         <button
           type="button"
           data-toolbar="true"
@@ -579,7 +579,7 @@ export function OpeningGraphTree({
                   width: ln.w,
                   height: ln.h,
                 }}
-                className="absolute flex cursor-pointer items-center justify-center rounded-full border border-dashed border-[#5c6880] bg-[#242934] font-mono text-xs font-black text-[#b0ec74] shadow-md transition hover:scale-105 hover:border-[#81b64c] hover:bg-[#2e3442]"
+                className="absolute flex cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-[#5c6880] bg-[#242934] font-mono text-xs font-black text-[#b0ec74] shadow-md transition hover:scale-105 hover:border-[#81b64c] hover:bg-[#2e3442]"
               >
                 +{ln.hiddenCount}
               </button>
@@ -602,7 +602,7 @@ export function OpeningGraphTree({
                 className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-2 px-3 text-xs font-black transition ${
                   ln.isActive
                     ? 'border-[#81b64c] bg-[#33412d] text-white shadow-[0_0_0_3px_rgba(129,182,76,0.28)]'
-                    : 'border-white/15 bg-[#262c38] text-[#dce4f0] hover:border-[#81b64c]/70 hover:text-white'
+                    : 'border-transparent bg-[#282e3b] text-[#dce4f0] hover:border-[#81b64c]/70 hover:bg-[#323949] hover:text-white'
                 }`}
               >
                 <span className="h-2 w-2 rounded-full bg-[#81b64c]" />
@@ -636,7 +636,7 @@ export function OpeningGraphTree({
                       ? 'border-[#81b64c]/60 bg-[#2a332b] text-white shadow-md'
                       : ln.isMainLine
                         ? 'border-[#c9a24b]/45 bg-[#272c38] text-white shadow-sm hover:border-[#f7c631]'
-                        : 'border-white/8 bg-[#242934] text-[#dce4f0] hover:border-white/25 hover:bg-[#2d3342]'
+                        : 'border-transparent bg-[#262c38] text-[#dce4f0] hover:bg-[#313847]'
               }`}
             >
               {/* Role Color Accent Strip */}
@@ -691,7 +691,7 @@ export function OpeningGraphTree({
       </div>
 
       {/* Bottom Compact Semantic Legend */}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2 z-20 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-white/8 bg-[#181c24]/88 px-2.5 py-1 text-[10.5px] font-extrabold text-[#a8b3c7] backdrop-blur-xs">
+      <div className="pointer-events-none absolute inset-x-2.5 bottom-2 z-20 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl bg-[#181c24] px-2.5 py-1 text-[10.5px] font-extrabold text-[#a8b3c7] shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
         <span className="inline-flex items-center gap-1">
           <Star className="h-3 w-3 fill-[#f7c631] text-[#f7c631]" />
           <span>{t.explorer.mainLine}</span>
