@@ -26,6 +26,7 @@ import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { useAppStore } from '../store/useAppStore';
 import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
+import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
 import {
   appendTempNode,
@@ -243,15 +244,17 @@ export function ExplorerPage() {
     }
     void runPositionEvaluation(currentFen).then((ev) => {
       const bestSan = ev?.bestMoveUci ? uciToSan(currentFen, ev.bestMoveUci) ?? undefined : undefined;
+      const familyDisplay = localizeOpeningName(family.id, family.name, lang);
+      const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
       setPromptContext({
-        openingName: activeVariation ? `${family.name}: ${activeVariation.name}` : family.name,
+        openingName: varDisplay ? `${familyDisplay}: ${varDisplay}` : familyDisplay,
         fen: currentFen,
         pgn: stepsToPgn(fullLineSteps),
         bestSan,
         evalText: ev ? formatEvalLabel(ev.cp, ev.mate) : undefined,
       });
     });
-  }, [activeVariation, currentFen, family, fullLineSteps, previewFen, runPositionEvaluation, setPromptContext]);
+  }, [activeVariation, currentFen, family, fullLineSteps, lang, previewFen, runPositionEvaluation, setPromptContext]);
 
   const handleSelectTreeNode = useCallback(
     (variationId: string, node: MoveTreeNode) => {
@@ -278,7 +281,7 @@ export function ExplorerPage() {
           playedUci: node.uci,
           beforeEval: evalCacheMem.current.get(prevFen) ?? null,
           afterEval: evalCacheMem.current.get(node.fen) ?? null,
-          variationLabel: node.label,
+          variationLabel: node.label ? localizeVariationName(node.label, lang) : undefined,
         }),
       );
     },
@@ -514,10 +517,12 @@ export function ExplorerPage() {
     const solutionSan = solutionUci ? uciToSan(puzzleFen, solutionUci) ?? solutionUci : '';
     if (!solutionUci || !solutionSan) return;
 
+    const familyDisplay = localizeOpeningName(family.id, family.name, lang);
+    const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
     const side: Side = puzzleFen.split(' ')[1] === 'b' ? 'black' : 'white';
     await db.puzzles.put({
       id: `user-${Date.now()}`,
-      title: activeVariation ? `${family.name}: ${activeVariation.name}` : family.name,
+      title: varDisplay ? `${familyDisplay}: ${varDisplay}` : familyDisplay,
       familyId: family.id,
       familyName: family.name,
       side,
@@ -585,7 +590,7 @@ export function ExplorerPage() {
           >
             {allFamilies.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name}
+                {localizeOpeningName(f.id, f.name, lang)}
               </option>
             ))}
           </select>
@@ -776,7 +781,9 @@ export function ExplorerPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[15px] font-black text-white">{v.name}</span>
+                        <span className="truncate text-[15px] font-black text-white">
+                          {localizeVariationName(v.name, lang)}
+                        </span>
                         <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
                           {v.trigger}
                         </span>
@@ -823,7 +830,9 @@ export function ExplorerPage() {
                     <ArrowLeft className="h-4 w-4" strokeWidth={2.8} />
                     <span>{t.explorer.backToVariations}</span>
                   </button>
-                  <h2 className="text-base font-black text-white">{activeVariation.name}</h2>
+                  <h2 className="text-base font-black text-white">
+                    {localizeVariationName(activeVariation.name, lang)}
+                  </h2>
                   <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
                     {activeVariation.trigger}
                   </span>
@@ -864,7 +873,9 @@ export function ExplorerPage() {
                           className={`h-5 w-5 text-[#81b64c] transition-transform ${isOpen ? 'rotate-90' : ''}`}
                           strokeWidth={2.8}
                         />
-                        <span className="text-[15px] font-black text-white">{v.name}</span>
+                        <span className="text-[15px] font-black text-white">
+                          {localizeVariationName(v.name, lang)}
+                        </span>
                         <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
                           {v.trigger}
                         </span>

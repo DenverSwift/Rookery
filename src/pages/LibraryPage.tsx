@@ -6,6 +6,7 @@ import { db } from '../db/database';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
+import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { useAppStore } from '../store/useAppStore';
 import type { FirstMoveBucket, OpeningFamilySummary, Side } from '../types/chess';
 
@@ -69,14 +70,15 @@ export function LibraryPage() {
         if (scope === 'featured' && !f.featured) return false;
         if (scope === 'favourites' && !favIds.has(f.id)) return false;
       } else {
-        const hay = `${f.name} ${f.ecoRange} ${f.rootPgn} ${f.variationNames.join(' ')}`.toLowerCase();
+        const localizedVars = f.variationNames.map((vn) => localizeVariationName(vn, lang)).join(' ');
+        const hay = `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange} ${f.rootPgn} ${f.variationNames.join(' ')} ${localizedVars}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (sideFilter !== 'all' && f.side !== sideFilter) return false;
       if (firstMoveFilter !== 'all' && f.firstMove !== firstMoveFilter) return false;
       return true;
     });
-  }, [families, favIds, firstMoveFilter, scope, search, sideFilter]);
+  }, [families, favIds, firstMoveFilter, lang, scope, search, sideFilter]);
 
   function openExplorer(id: string) {
     setLastFamilyId(id);
@@ -223,7 +225,7 @@ export function LibraryPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <h2 className="line-clamp-2 text-[16px] font-black leading-tight text-white">
-                          {fam.name}
+                          {localizeOpeningName(fam.id, fam.name, lang)}
                         </h2>
                         <button
                           type="button"

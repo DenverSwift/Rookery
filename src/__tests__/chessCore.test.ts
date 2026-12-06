@@ -14,6 +14,12 @@ import {
 } from '../utils/treeHelpers';
 import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
 import { formatCountWord } from '../i18n/translations';
+import {
+  CURATED_PUZZLE_TITLES,
+  localizeOpeningName,
+  localizeVariationName,
+  OPENING_FAMILY_NAMES,
+} from '../i18n/openingNames';
 import type { EngineEval, MoveTreeNode, OpeningFamilyTree, OpeningsIndexPayload, SrsCard } from '../types/chess';
 
 describe('Curated Opening Puzzles integrity', () => {
@@ -201,5 +207,29 @@ describe('Generated ECO Opening Dataset', () => {
       expect(tree.variations.length).toBeGreaterThanOrEqual(3);
       expect(() => new Chess(tree.rootFen)).not.toThrow();
     }
+  });
+
+  it('has 100% RU and UK localization for all 108 opening families, curated puzzles, and key variations', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+
+    for (const fam of index.families) {
+      const dict = OPENING_FAMILY_NAMES[fam.id];
+      expect(dict, `Missing RU/UK opening translation for family "${fam.id}" (${fam.name})`).toBeDefined();
+      expect(dict.ru.length).toBeGreaterThan(2);
+      expect(dict.uk.length).toBeGreaterThan(2);
+      expect(localizeOpeningName(fam.id, fam.name, 'en')).toBe(fam.name);
+      expect(localizeOpeningName(fam.id, fam.name, 'ru')).toBe(dict.ru);
+      expect(localizeOpeningName(fam.id, fam.name, 'uk')).toBe(dict.uk);
+    }
+
+    for (const p of CURATED_OPENING_PUZZLES) {
+      expect(CURATED_PUZZLE_TITLES[p.id], `Missing RU/UK puzzle title for ${p.id}`).toBeDefined();
+    }
+
+    expect(localizeVariationName('Accepted', 'ru')).toBe('Принятый');
+    expect(localizeVariationName('Accepted', 'uk')).toBe('Прийнятий');
+    expect(localizeVariationName('Dragon Variation', 'ru')).toBe('Вариант дракона');
+    expect(localizeVariationName("Bishop's Gambit, Bledow Variation", 'ru')).toBe('Гамбит слона, Вариант Bledow');
   });
 });

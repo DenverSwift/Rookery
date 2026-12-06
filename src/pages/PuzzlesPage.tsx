@@ -6,6 +6,8 @@ import { db, recordActivity } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { useT } from '../i18n/useT';
+import { localizeOpeningName, localizePuzzleTitle } from '../i18n/openingNames';
+import { useAppStore } from '../store/useAppStore';
 import { playErrorSound, playSuccessSound } from '../utils/sound';
 import type { CustomPuzzle, MoveRating } from '../types/chess';
 
@@ -13,6 +15,7 @@ type PuzzleTab = 'curated' | 'saved';
 
 export function PuzzlesPage() {
   const t = useT();
+  const lang = useAppStore((s) => s.lang);
   const [tab, setTab] = useState<PuzzleTab>('curated');
   const [savedPuzzles, setSavedPuzzles] = useState<CustomPuzzle[]>([]);
   const [familyFilter, setFamilyFilter] = useState<string>('all');
@@ -165,7 +168,7 @@ export function PuzzlesPage() {
               <option value="all">{t.puzzles.filterAll}</option>
               {uniqueFamilies.map(([id, name]) => (
                 <option key={id} value={id}>
-                  {name}
+                  {localizeOpeningName(id, name, lang)}
                 </option>
               ))}
             </select>
@@ -201,9 +204,11 @@ export function PuzzlesPage() {
                     alt=""
                     className="h-4 w-4"
                   />
-                  <span>{current.familyName}</span>
+                  <span>{localizeOpeningName(current.familyId, current.familyName, lang)}</span>
                 </span>
-                <h2 className="mt-2 text-xl font-black text-white">{current.title}</h2>
+                <h2 className="mt-2 text-xl font-black text-white">
+                  {localizePuzzleTitle(current.id, current.title, lang)}
+                </h2>
               </div>
 
               {current.source === 'explorer' && (

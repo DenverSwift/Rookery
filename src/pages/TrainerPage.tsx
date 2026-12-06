@@ -8,6 +8,7 @@ import { ensureSrsCardsForVariation, extractVariationLines, gradeSrsCard } from 
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { useT } from '../i18n/useT';
+import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { useAppStore } from '../store/useAppStore';
 import { INITIAL_FEN } from '../utils/chessHelpers';
 import { formatPlySan } from '../utils/treeHelpers';
@@ -26,7 +27,7 @@ type TrainMode = 'learn' | 'practice';
 export function TrainerPage() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { lastFamilyId, setLastFamilyId } = useAppStore();
+  const { lang, lastFamilyId, setLastFamilyId } = useAppStore();
 
   const initialOpening = searchParams.get('opening') || lastFamilyId || 'kings-gambit';
   const initialVariation = searchParams.get('variation') || '';
@@ -357,7 +358,7 @@ export function TrainerPage() {
             >
               {families.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.name}
+                  {localizeOpeningName(f.id, f.name, lang)}
                 </option>
               ))}
             </select>
@@ -372,7 +373,7 @@ export function TrainerPage() {
             >
               {(family?.variations ?? []).map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.name} ({v.trigger})
+                  {localizeVariationName(v.name, lang)} ({v.trigger})
                 </option>
               ))}
             </select>

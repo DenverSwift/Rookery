@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { MoveRatingBadge } from '../chess/MoveRatingBadge';
 import { collectLinearChain, formatPlySan } from '../../utils/treeHelpers';
+import { localizeVariationName } from '../../i18n/openingNames';
+import { useAppStore } from '../../store/useAppStore';
 import type { MoveTreeNode } from '../../types/chess';
 
 interface MoveTreeRendererProps {
@@ -93,6 +95,7 @@ function BranchRow({
   onSelectNode,
   depth,
 }: BranchRowProps) {
+  const lang = useAppStore((s) => s.lang);
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   const tailHasActive = tailChildren.some((c) => activePathIds.has(c.id));
   const isOpen = manualOpen ?? (defaultExpanded || tailHasActive);
@@ -129,8 +132,8 @@ function BranchRow({
                   {formatPlySan(node.ply, node.san)}
                 </span>
                 {node.label && (
-                  <span className="max-w-[160px] truncate rounded-md bg-black/25 px-1.5 py-0.5 text-[11px] font-extrabold text-[#c8d2e3]">
-                    {node.label}
+                  <span className="max-w-[180px] truncate rounded-md bg-black/25 px-1.5 py-0.5 text-[11px] font-extrabold text-[#c8d2e3]">
+                    {localizeVariationName(node.label, lang)}
                   </span>
                 )}
               </button>
