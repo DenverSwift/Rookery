@@ -83,6 +83,8 @@ export function TrainerPage() {
   const [selectedVarId, setSelectedVarId] = useState(initialVariation);
   const [playSide, setPlaySide] = useState<Side>('white');
   const [mode, setMode] = useState<TrainMode>('learn');
+  const initialVarRef = useRef(initialVariation);
+  const userPickedSideRef = useRef(false);
 
   // Learn mode state (ChessReps 3-tier scaffolding + recall confirmation)
   const [lines, setLines] = useState<OpeningStep[][]>([]);
@@ -163,21 +165,28 @@ export function TrainerPage() {
     };
   }, [clearPendingTimers]);
 
-  // Load selected opening family tree
+  // Load selected opening family tree (ONLY when selectedFamilyId changes — never reset side on variation change!)
   useEffect(() => {
     let alive = true;
     setLastFamilyId(selectedFamilyId);
     loadFamilyTree(selectedFamilyId).then((data) => {
       if (!alive) return;
       setFamily(data);
-      setPlaySide(data.side);
-      const validVar = data.variations.find((v) => v.id === selectedVarId)?.id ?? data.variations[0]?.id ?? '';
+      if (!userPickedSideRef.current) {
+        setPlaySide(data.side);
+      }
+      const preferredVar = initialVarRef.current;
+      initialVarRef.current = '';
+      const validVar =
+        (preferredVar && data.variations.find((v) => v.id === preferredVar)?.id) ||
+        data.variations[0]?.id ||
+        '';
       setSelectedVarId(validVar);
     });
     return () => {
       alive = false;
     };
-  }, [selectedFamilyId, selectedVarId, setLastFamilyId]);
+  }, [selectedFamilyId, setLastFamilyId]);
 
   const activeVariation = useMemo(() => {
     if (!family) return null;
@@ -1147,7 +1156,10 @@ export function TrainerPage() {
             <button
               key={s}
               type="button"
-              onClick={() => setPlaySide(s)}
+              onClick={() => {
+                userPickedSideRef.current = true;
+                setPlaySide(s);
+              }}
               className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
                 playSide === s
                   ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
