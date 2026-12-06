@@ -1194,10 +1194,33 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
       expect(fb.message.length).toBeGreaterThan(12);
     }
 
-    // Opponent deviations for Black Dragon must be sibling White Sicilian lines (e.g. Alapin/Closed/etc.)
+    // Opponent deviations for Black Dragon must ONLY be genuine White Anti-Sicilians (NEVER Black deviations like Richter-Rauzer!)
     const devs = getOpponentDeviationsForTrack(sic, dragon, 'black');
-    expect(devs.length).toBeGreaterThanOrEqual(1);
+    expect(devs.length).toBe(3);
     expect(devs.every((d) => d.id !== dragon.id)).toBe(true);
+    const devIds = devs.map((d) => d.id);
+    expect(devIds).not.toContain('richter-rauzer-variation');
+    expect(devIds).not.toContain('sozin-attack');
+    expect(devIds).not.toContain('nyezhmetdinov-rossolimo-attack');
+    expect(devIds).toContain('closed');
+    expect(devIds).toContain('alapin-variation');
+    // Every selected Black Dragon Anti-Sicilian must have handcrafted curated move-by-move coaching from Move 1!
+    for (const dev of devs) {
+      const lines = getCuratedRepertoireLines('sicilian-defense', dev.id, 'black');
+      expect(lines && lines.length >= 2, `Expected curated lines for ${dev.id}`).toBe(true);
+      for (const ln of lines!) {
+        expect(ln.moveNotes[1], `Missing Move 1 coach note in ${ln.id}`).toBeDefined();
+        expect(ln.moveNotes[3], `Missing Move 2 coach note in ${ln.id}`).toBeDefined();
+      }
+    }
+
+    // Symmetrically, opponent deviations for White Dragon must ONLY be genuine Black deviations (NEVER White Closed/Alapin!)
+    const whiteDevs = getOpponentDeviationsForTrack(sic, dragon, 'white');
+    expect(whiteDevs.length).toBeGreaterThanOrEqual(2);
+    const whiteDevIds = whiteDevs.map((d) => d.id);
+    expect(whiteDevIds).not.toContain('closed');
+    expect(whiteDevIds).not.toContain('alapin-variation');
+    expect(whiteDevIds).not.toContain('smith-morra-gambit-accepted');
 
     // 2. Completing ONLY Dragon's 6 stages (NOT the other 23 Sicilian variations!) reaches 100%!
     const dragonCards: SrsCard[] = [0, 1, 2].map((i) => ({
@@ -1289,14 +1312,14 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
 describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () => {
   it('validates every curated repertoire line for chess.js legality, depth, and zero player-turn conflicts', () => {
     const keys = getAllCuratedRepertoireKeys();
-    expect(keys.length).toBeGreaterThanOrEqual(2);
+    expect(keys.length).toBeGreaterThanOrEqual(6);
 
     for (const key of keys) {
       const [familyId, variationId, sideRaw] = key.split('::');
       const side = sideRaw as 'white' | 'black';
       const lines = getCuratedRepertoireLines(familyId, variationId, side);
       expect(lines, `Missing curated lines for ${key}`).not.toBeNull();
-      expect(lines!.length).toBeGreaterThanOrEqual(4);
+      expect(lines!.length).toBeGreaterThanOrEqual(variationId === 'dragon-variation' ? 4 : 2);
 
       const canonicalPlayerMove = new Map<string, { uci: string; lineId: string }>();
 

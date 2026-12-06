@@ -1170,6 +1170,1148 @@ const CURATED_SPECS: Record<string, CuratedLineSpec[]> = {
       },
     },
   ],
+
+  // ===========================================================================
+  // ANTI-SICILIAN 1: CLOSED SICILIAN (2. Nc3) & GRAND PRIX (3. f4) — BLACK
+  // Unified Dragon-style shell (2...Nc6 + ...g6 + ...Bg7 + ...d6 + ...e6 + ...Nge7)
+  // ===========================================================================
+  'sicilian-defense::closed::black': [
+    {
+      id: 'closed-b-main-fianchetto',
+      title: {
+        ru: 'Закрытая Сицилианка — Драконовский панцирь',
+        uk: 'Закрита Сицилійська — панцир Дракона',
+        en: 'Closed Sicilian — Dragon Shell Setup',
+      },
+      summary: {
+        ru: 'Белые уходят от открытого Дракона ходом 2. Nc3. Не паникуем — строим знакомый фианкетто-панцирь g6 + Bg7 + d6 + Nge7 и бьём по центру ходом Nd4!',
+        uk: 'Білі уникають відкритого Дракона ходом 2. Nc3. Будуємо знайомий фіанкетто-панцир g6 + Bg7 + d6 + Nge7 і вриваємося конем на d4!',
+        en: 'White dodges the Open Sicilian with 2.Nc3. Meet it with a rock-solid Dragon shell (g6, Bg7, d6, e6, Nge7) and seize the d4-outpost!',
+      },
+      forkPly: 0,
+      completionSummary: {
+        ru: 'Отличный панцирь против Закрытой: конь на d4 давит на c2 и e2, слон g7 стреляет по диагонали, а дальше чёрные наваливаются на ферзевом фланге (Rb8 + b5).',
+        uk: 'Чудова схема проти Закритої: кінь d4 тисне на c2 і e2, слон g7 працює по діагоналі, далі штурмуємо ферзевий фланг (Rb8 + b5).',
+        en: 'Textbook setup against the Closed Sicilian: your d4-knight dominates, g7 controls the long diagonal, and ...Rb8 + ...b5 launches your queenside attack.',
+      },
+      sans: [
+        'e4', 'c5', 'Nc3', 'Nc6', 'g3', 'g6', 'Bg2', 'Bg7', 'd3', 'd6',
+        'f4', 'e6', 'Nf3', 'Nge7', 'O-O', 'O-O', 'Be3', 'Nd4',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'На 1. e4 отвечаем нашим главным оружием — асимметрично боремся за поле d4 пешкой c.',
+            uk: 'На 1. e4 відповідаємо головною зброєю — боремося за поле d4 пішаком c.',
+            en: 'Meet 1.e4 with the Sicilian — fighting asymmetrically for the d4 square.',
+          },
+        },
+        3: {
+          tag: { ru: 'Ответ на 2. Nc3', uk: 'Відповідь на 2. Nc3', en: 'Meeting 2.Nc3' },
+          opponentContext: {
+            ru: 'Белые отклонились от 2. Nf3 и сыграли 2. Nc3 — это Закрытая Сицилианка (или подготовка Атаки Гран-При).',
+            uk: 'Білі відхилилися від 2. Nf3 і зіграли 2. Nc3 — це Закрита Сицилійська.',
+            en: 'White skipped 2.Nf3 and chose 2.Nc3 (Closed Sicilian / Grand Prix setup).',
+          },
+          explanation: {
+            ru: 'Белые не идут на d4 — значит, твой конь b8 спокойно встаёт на c6, сразу забирая под контроль поле d4 и не раскрывая раньше времени судьбу пешки d.',
+            uk: 'Білі не вскривають центр — виводь коня на c6, беручи поле d4 під жорсткий контроль.',
+            en: 'Since White didn’t challenge the center with 2.Nf3, develop your queenside knight to c6 and clamp down on d4.',
+          },
+        },
+        5: {
+          tag: { ru: 'Знакомый Дракон', uk: 'Знайомий Дракон', en: 'Familiar Dragon' },
+          explanation: {
+            ru: 'Белые готовят Bg2. Играем знакомое фианкетто Дракона — наш слон с g7 будет намертво контролировать всю диагональ и поле d4!',
+            uk: 'Білі готують Bg2. Граємо знайоме фіанкетто Дракона — наш слон g7 контролюватиме поле d4!',
+            en: 'White prepares Bg2. Launch your familiar Dragon fianchetto so your bishop dominates the long diagonal and d4.',
+          },
+        },
+        7: {
+          tag: { ru: 'Батарея по чёрным полям', uk: 'Батарея по чорних полях', en: 'Dark-Square Power' },
+          explanation: {
+            ru: 'Завершаем фианкетто слоном на большую диагональ — связка Nc6 + Bg7 уже крепко держит d4.',
+            uk: 'Завершуємо фіанкетто — зв’язка Nc6 + Bg7 уже міцно тримає d4.',
+            en: 'Complete the fianchetto — Nc6 + Bg7 already lock down the d4 square.',
+          },
+        },
+        9: {
+          tag: { ru: 'Прочный центр', uk: 'Міцний центр', en: 'Solid Center' },
+          explanation: {
+            ru: 'Ставим пешку на d6 — укрепляем c5, открываем белопольного слона и закрываем белым любые наскоки по линии e.',
+            uk: 'Ставимо пішака на d6 — зміцнюємо c5 і відкриваємо білопольного слона.',
+            en: 'Play d6 to solidify c5, free your light-squared bishop, and prevent any e5 ideas.',
+          },
+        },
+        11: {
+          tag: { ru: 'Защита от f4–f5', uk: 'Захист від f4–f5', en: 'Blunt f4–f5' },
+          opponentContext: {
+            ru: 'Белые пошли 6. f4 — хотят накатить f5 и атаковать твоего короля.',
+            uk: 'Білі зіграли 6. f4 — готують штурм f5 на королівському фланзі.',
+            en: 'White played 6.f4, preparing a kingside f5 push.',
+          },
+          explanation: {
+            ru: 'Важный нюанс против Закрытой: ставим пешку на e6! Она открывает дорогу коню на e7 (не перекрывая слона g7!) и готовит подрыв d5 или защиту поля f5.',
+            uk: 'Важливий нюанс проти Закритої: грай e6! Відкриваєш поле e7 для коня (не перекриваючи слона g7) і тримаєш f5.',
+            en: 'Key Closed Sicilian finesse: play e6! It clears e7 for your knight (keeping g7 wide open!) and blunts White’s f5 push.',
+          },
+        },
+        13: {
+          tag: { ru: 'Гибкий конь на e7', uk: 'Гнучкий кінь на e7', en: 'Flexible Knight' },
+          explanation: {
+            ru: 'Выводим коня именно на e7, а НЕ на f6: так наш слон Дракона на g7 остаётся открытым на всю диагональ, а король готов к рокировке!',
+            uk: 'Виводь коня саме на e7, а не на f6 — так слон Дракона залишається повністю відкритим!',
+            en: 'Develop the knight to e7 (NOT f6!) so your g7-bishop stays unobstructed down the entire diagonal.',
+          },
+        },
+        15: {
+          tag: { ru: 'Безопасный король', uk: 'Безпечний король', en: 'King Safety' },
+          explanation: {
+            ru: 'Уводим короля в короткую рокировку — наш щит g6 + Bg7 + e6 + Nge7 абсолютно непробиваем.',
+            uk: 'Рокіруємо — наш щит g6 + Bg7 + e6 + Nge7 абсолютно надійний.',
+            en: 'Castle kingside — your g6/Bg7/e6/Nge7 fortress is completely rock-solid.',
+          },
+        },
+        17: {
+          tag: { ru: 'Захват форпоста d4!', uk: 'Захоплення форпосту d4!', en: 'Claim the d4 Outpost!' },
+          explanation: {
+            ru: 'Вторгаемся конём прямо в центр на ключевой форпост d4! Если белые разменяют его — пешка c5 станет мощным клином на d4, открывая линию c.',
+            uk: 'Вривайся конем прямо в центр на форпост d4! Після розміну пішак c5 стане потужним клином.',
+            en: 'Plant your knight right onto the d4 outpost! Trading it gives you a crushing central wedge and an open c-file.',
+          },
+        },
+      },
+    },
+    {
+      id: 'closed-b-early-bh6-counter',
+      title: {
+        ru: 'Закрытая · выпад 6. Be3 и 8. Bh6',
+        uk: 'Закрита · випад 6. Be3 і 8. Bh6',
+        en: 'Closed · Early 6.Be3 & 8.Bh6 Plan',
+      },
+      summary: {
+        ru: 'Когда белые вместо 6. f4 пытаются быстро выменять твоего слона Дракона связкой Be3 + Qd2 + Bh6, меняемся спокойно и перехватываем центр ударом Nd4!',
+        uk: 'Коли білі замість 6. f4 намагаються розміняти слона Дракона через Be3 + Qd2 + Bh6, спокійно міняємося й перехоплюємо центр ходом Nd4!',
+        en: 'When White skips 6.f4 to trade off your Dragon bishop via Be3 + Qd2 + Bh6, accept calmly and seize the initiative with ...Nd4!.',
+      },
+      forkPly: 10,
+      forkReplacedSan: 'f4',
+      forkReason: {
+        ru: 'На 6-м ходе белые вместо 6. f4 сразу играют 6. Be3 с идеей Qd2 + Bh6 выменять слона Дракона. Наш порядок ходов остаётся прежним — e6, Nge7, размен на h6 и мощный прыжок Nd4! с нападением на c2.',
+        uk: 'На 6-му ході білі грають 6. Be3 з ідеєю Qd2 + Bh6. Наш порядок ходів не змінюється — e6, Nge7, розмін і сильний удар Nd4! на c2.',
+        en: 'On move 6 White chooses 6.Be3 aiming for Qd2 + Bh6. Keep the exact same e6 + Nge7 shell, trade on h6, and punish White with ...Nd4! hitting c2.',
+      },
+      completionSummary: {
+        ru: 'Белые потратили 3 темпа на размен слона, а их ферзь застрял на h6! Твой конь на d4 атакует c2, король белых ещё в центре, и инициатива полностью у чёрных.',
+        uk: 'Білі витратили 3 темпи на розмін слона, а ферзь застряг на h6! Твій кінь на d4 атакує c2, ініціатива повністю в чорних.',
+        en: 'White burned three tempos trading bishops and stranded their queen on h6 while your knight crashes into d4 threatening c2!',
+      },
+      sans: [
+        'e4', 'c5', 'Nc3', 'Nc6', 'g3', 'g6', 'Bg2', 'Bg7', 'd3', 'd6',
+        'Be3', 'e6', 'Qd2', 'Nge7', 'Bh6', 'Bxh6', 'Qxh6', 'Nd4',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Отвечаем асимметрично пешкой c — берём под контроль центр.',
+            uk: 'Відповідаємо асиметрично пішаком c — беремо центр під контроль.',
+            en: 'Reply with the Sicilian pawn to fight for d4.',
+          },
+        },
+        3: {
+          tag: { ru: 'Ответ на 2. Nc3', uk: 'Відповідь на 2. Nc3', en: 'Meeting 2.Nc3' },
+          explanation: {
+            ru: 'Белые ушли в Закрытую — выводим ферзевого коня на c6, фиксируя контроль над d4.',
+            uk: 'Білі пішли в Закриту — виводимо коня на c6 під контроль d4.',
+            en: 'Against 2.Nc3 develop your knight to c6 and control d4.',
+          },
+        },
+        5: {
+          tag: { ru: 'Знакомый Дракон', uk: 'Знайомий Дракон', en: 'Dragon Setup' },
+          explanation: {
+            ru: 'Готовим фианкетто Дракона — эта схема работает против всех расстановок Закрытой.',
+            uk: 'Готуємо фіанкетто Дракона — ця схема працює проти всіх ліній Закритої.',
+            en: 'Prepare the Dragon fianchetto — the same reliable shell against every Closed setup.',
+          },
+        },
+        7: {
+          tag: { ru: 'Слон на диагонали', uk: 'Слон на діагоналі', en: 'Dragon Bishop' },
+          explanation: {
+            ru: 'Завершаем фианкетто слоном на большую диагональ.',
+            uk: 'Завершуємо фіанкетто слоном на велику діагональ.',
+            en: 'Place your bishop on the long diagonal.',
+          },
+        },
+        9: {
+          tag: { ru: 'Прочный центр', uk: 'Міцний центр', en: 'Solid Center' },
+          explanation: {
+            ru: 'Укрепляем центр и пешку c5 ходом d6.',
+            uk: 'Зміцнюємо центр і c5 ходом d6.',
+            en: 'Play d6 to reinforce c5 and prepare flexible development.',
+          },
+        },
+        11: {
+          tag: { ru: 'Та же надёжная схема', uk: 'Та сама надійна схема', en: 'Same Solid Shell' },
+          opponentContext: {
+            ru: 'Белые сыграли 6. Be3 вместо 6. f4 — явно готовят Qd2 + Bh6.',
+            uk: 'Білі зіграли 6. Be3 замість 6. f4 — готують Qd2 + Bh6.',
+            en: 'White played 6.Be3 instead of 6.f4, preparing Qd2 + Bh6.',
+          },
+          explanation: {
+            ru: 'Не мечись — играй тот же надёжный e6! Готовим коня на e7 и держим центр под контролем.',
+            uk: 'Граємо той самий надійний e6 — готуємо коня на e7 і тримаємо центр.',
+            en: 'Stay consistent with e6, clearing e7 for your knight while holding the center.',
+          },
+        },
+        13: {
+          tag: { ru: 'Конь на e7', uk: 'Кінь на e7', en: 'Knight to e7' },
+          explanation: {
+            ru: 'Развиваем коня на e7 — не боимся Bh6, потому что у белых ещё не рокирован король!',
+            uk: 'Виводимо коня на e7 — не боїмося Bh6, бо білий король ще в центрі!',
+            en: 'Develop the knight to e7 — don’t fear Bh6 while White’s king is still uncastled!',
+          },
+        },
+        15: {
+          tag: { ru: 'Спокойный размен', uk: 'Спокійний розмін', en: 'Calm Trade' },
+          explanation: {
+            ru: 'Не трать темп на отступление — просто забери слона на h6, заманивая белого ферзя на край доски!',
+            uk: 'Не витрачай темп — просто забери слона на h6, заманюючи білого ферзя на край!',
+            en: 'Don’t waste a tempo retreating — trade on h6 and lure White’s queen to the edge of the board!',
+          },
+        },
+        17: {
+          tag: { ru: 'Контрудар на c2!', uk: 'Контрудар на c2!', en: 'Counterstrike on c2!' },
+          explanation: {
+            ru: 'Пока белый ферзь ушёл на h6, бросаем коня в центр на d4 — белым приходится срочно защищать вилку на c2 вместо атаки!',
+            uk: 'Поки білий ферзь на h6, стрибай конем на d4 із загрозою вилки на c2!',
+            en: 'While White’s queen is offside on h6, jump your knight into d4 threatening a fork on c2!',
+          },
+        },
+      },
+    },
+    {
+      id: 'closed-b-grand-prix-3-f4',
+      title: {
+        ru: 'Атака Гран-При (3. f4) — удар 5...Nd4!',
+        uk: 'Атака Гран-Прі (3. f4) — удар 5...Nd4!',
+        en: 'Grand Prix Attack (3.f4) — 5...Nd4! Counter',
+      },
+      summary: {
+        ru: 'Любимое агрессивное оружие клубных игроков — 2. Nc3 Nc6 3. f4. Гасим всю атаку на корню знакомым g6 + Bg7 и резким ударом 5...Nd4! с подрывом центра 7...d5!',
+        uk: 'Улюблена агресивна зброя в бліці — 2. Nc3 Nc6 3. f4. Гасимо атаку через g6 + Bg7, 5...Nd4! і прорив центру 7...d5!',
+        en: 'The #1 club blitz weapon against the Sicilian: 2.Nc3 Nc6 3.f4. Neutralize it immediately with g6 + Bg7, 5...Nd4!, and the central counter 7...d5!.',
+      },
+      forkPly: 4,
+      forkReplacedSan: 'g3',
+      forkReason: {
+        ru: 'Уже на 3-м ходе вместо спокойного 3. g3 белые рвут вперёд 3. f4 — Атака Гран-При! Они хотят вывести слона на b5 или c4 и задавить короля. Мы отвечаем тем же панцирем g6 + Bg7, а на 5. Bb5 мгновенно меняем опасного слона ходом 5...Nd4!.',
+        uk: 'Вже на 3-му ході замість 3. g3 білі кидають 3. f4 (Атака Гран-Прі). Ми ставимо g6 + Bg7, а на 5. Bb5 миттєво знімаємо слона ходом 5...Nd4!.',
+        en: 'Already on move 3 White skips 3.g3 for the aggressive 3.f4 Grand Prix Attack. Keep the exact same g6 + Bg7 setup and immediately neutralize 5.Bb5 with 5...Nd4!.',
+      },
+      completionSummary: {
+        ru: 'Атака Гран-При полностью обезврежена: опасного белопольного слона белых уже нет на доске, у тебя пара слонов, и после ...Nxd5 ты перехватываешь инициативу!',
+        uk: 'Атаку Гран-Прі повністю знешкоджено: у тебе пара слонів, а після ...Nxd5 чорні перехоплюють ініціативу!',
+        en: 'The Grand Prix attack is completely defanged: White lost their key light-squared bishop, you have the bishop pair, and ...Nxd5 leaves Black better.',
+      },
+      sans: [
+        'e4', 'c5', 'Nc3', 'Nc6', 'f4', 'g6', 'Nf3', 'Bg7', 'Bb5', 'Nd4',
+        'O-O', 'Nxb5', 'Nxb5', 'd5', 'exd5', 'a6', 'Nc3', 'Nf6',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем нашу Сицилианскую — сразу берём поле d4 под прицел.',
+            uk: 'Починаємо Сицилійську — беремо поле d4 під приціл.',
+            en: 'Start the Sicilian and fight for d4.',
+          },
+        },
+        3: {
+          tag: { ru: 'Ответ на 2. Nc3', uk: 'Відповідь на 2. Nc3', en: 'Meeting 2.Nc3' },
+          explanation: {
+            ru: 'Против 2. Nc3 всегда одинаково выводим ферзевого коня на c6 — порядок ходов единый!',
+            uk: 'Проти 2. Nc3 завжди стабільно виводимо коня на c6 — єдиний порядок ходів!',
+            en: 'Against 2.Nc3 always play the same consistent Nc6.',
+          },
+        },
+        5: {
+          tag: { ru: 'Против 3. f4 Гран-При', uk: 'Проти 3. f4 Гран-Прі', en: 'Countering 3.f4' },
+          opponentContext: {
+            ru: 'Белые резко бросили 3. f4 — это Атака Гран-При!',
+            uk: 'Білі різко кинули 3. f4 — Атака Гран-Прі!',
+            en: 'White lashed out with 3.f4 — the Grand Prix Attack!',
+          },
+          explanation: {
+            ru: 'Не пугайся раннего f4! Ставим тот же Драконовский панцирь g6 — он тупит белую атаку и берёт под контроль длинную диагональ.',
+            uk: 'Не лякайся 3. f4! Став той самий панцир Дракона g6 — він гасить атаку на короля.',
+            en: 'Don’t flinch at 3.f4! Meet it with the exact same g6 Dragon fianchetto to blunt White’s attack.',
+          },
+        },
+        7: {
+          tag: { ru: 'Слон Дракона', uk: 'Слон Дракона', en: 'Dragon Bishop' },
+          explanation: {
+            ru: 'Выводим слона на g7 — центр уже под нашим рентгеном.',
+            uk: 'Виводимо слона на g7 — центр уже під нашим рентгеном.',
+            en: 'Put your bishop on g7 to X-ray the center.',
+          },
+        },
+        9: {
+          tag: { ru: 'Удар по слону b5!', uk: 'Удар по слону b5!', en: 'Hit the b5-Bishop!' },
+          opponentContext: {
+            ru: 'Белые сыграли 5. Bb5 — хотят сдвоить нам пешки на c6.',
+            uk: 'Білі зіграли 5. Bb5 — хочуть здвоїти нам пішаки на c6.',
+            en: 'White played 5.Bb5 hoping to double your c-pawns.',
+          },
+          explanation: {
+            ru: 'Идеальный приём против 5. Bb5: прыгай конём в центр на d4! Уходишь из-под связки и тут же атакуешь белого слона b5!',
+            uk: 'Ідеальний прийом проти 5. Bb5: стрибай конем на d4 — виходиш зі зв’язки й одразу атакуєш слона b5!',
+            en: 'The textbook refutation of 5.Bb5: leap into d4, sidestepping doubled pawns while attacking the b5-bishop!',
+          },
+        },
+        11: {
+          tag: { ru: 'Забираем пару слонов', uk: 'Забираємо пару слонів', en: 'Win the Bishop Pair' },
+          explanation: {
+            ru: 'Снимай белого слона b5! В Гран-При этот слон — главная атакующая фигура белых, а мы получаем преимущество двух слонов.',
+            uk: 'Знімай білого слона на b5 — ти отримуєш пару слонів, а атака білих втрачає зуби!',
+            en: 'Chop off the b5-bishop! You secure the bishop pair and strip White’s attack of its best piece.',
+          },
+        },
+        13: {
+          tag: { ru: 'Контрудар по центру!', uk: 'Контрудар по центру!', en: 'Central Counterstrike!' },
+          explanation: {
+            ru: 'Классика: на фланговую агрессию отвечаем ударом по центру! Бей пешкой d на два поля, разрушая пешечный центр белых.',
+            uk: 'Класика: на флангову атаку відповідай ударом по центру пешкою d на два поля!',
+            en: 'Counter a flank attack in the center! Strike with ...d5 to shatter White’s pawn chain.',
+          },
+        },
+        15: {
+          tag: { ru: 'Точность против вилки!', uk: 'Точність проти вилки!', en: 'Dodge the c7 Fork!' },
+          explanation: {
+            ru: 'ВНИМАНИЕ: НЕ бей 8...Qxd5?? — получишь вилку 9. Nc7+! Сначала прогони белого коня пешкой a6, чтобы защитить поле c7.',
+            uk: 'УВАГА: НЕ бий 8...Qxd5?? через вилку 9. Nc7+! Спочатку віджени коня ходом a6.',
+            en: 'Watch out: do NOT take 8...Qxd5?? because of 9.Nc7+! Kick the b5-knight away with a6 first.',
+          },
+        },
+        17: {
+          tag: { ru: 'Отыгрыш пешки', uk: 'Відіграш пішака', en: 'Reclaim the Pawn' },
+          explanation: {
+            ru: 'Конь ушёл — выводим второго коня на f6 и спокойно отыгрываем пешку d5 с перевесом двух слонов!',
+            uk: 'Кінь відійшов — виводь коня на f6 і спокійно відігравай пішака d5 із парою слонів!',
+            en: 'Now develop your knight to f6 — you’ll smoothly recapture on d5 with the bishop pair and total control.',
+          },
+        },
+      },
+    },
+  ],
+
+  // ===========================================================================
+  // ANTI-SICILIAN 2: SMITH-MORRA GAMBIT (2. d4 cxd4 3. c3) — BLACK
+  // Accept cleanly & build the impenetrable Scheveningen/Siberian fortress!
+  // ===========================================================================
+  'sicilian-defense::smith-morra-gambit-accepted::black': [
+    {
+      id: 'morra-b-main-rd1-qc7',
+      title: {
+        ru: 'Смит–Морра · крепость против 9. Rd1',
+        uk: 'Сміт–Морра · фортеця проти 9. Rd1',
+        en: 'Smith-Morra · Fortress vs 9.Rd1',
+      },
+      summary: {
+        ru: 'Принимаем лишнюю пешку 3...dxc3 и строим железобетонную крепость d6 + e6 + Nf6 + a6 + Qc7. Вся атака белых разбивается о стену, а пешка остаётся у тебя!',
+        uk: 'Приймаємо зайвого пішака 3...dxc3 і будуємо залізобетонну фортецю d6 + e6 + Nf6 + a6 + Qc7. Атака білих розбивається, а пішак залишається!',
+        en: 'Take the free pawn (3...dxc3) and build an airtight Scheveningen fortress (d6, e6, Nf6, a6, Qc7) that shuts down every gambit trick.',
+      },
+      forkPly: 0,
+      completionSummary: {
+        ru: 'Гамбит полностью обезврежен: ты погасил диагональ c4, убрал ферзя с линии d, перекрыл центр ходом 10...Ne5! и остался с чистой лишней пешкой.',
+        uk: 'Гамбіт повністю знешкоджено: ти загасив діагональ c4, прибрав ферзя з лінії d і зберіг чистого зайвого пішака.',
+        en: 'Gambit neutralized: you blunted Bc4, dodged the d-file X-ray, blockaded with 10...Ne5!, and kept a clean extra pawn.',
+      },
+      sans: [
+        'e4', 'c5', 'd4', 'cxd4', 'c3', 'dxc3', 'Nxc3', 'Nc6', 'Nf3', 'd6',
+        'Bc4', 'e6', 'O-O', 'Nf6', 'Qe2', 'a6', 'Rd1', 'Qc7', 'Bf4', 'Ne5',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Отвечаем Сицилианкой — навязываем борьбу за центр с первого хода.',
+            uk: 'Відповідаємо Сицилійською — боремося за центр із першого ходу.',
+            en: 'Open with the Sicilian pawn to fight for the center.',
+          },
+        },
+        3: {
+          tag: { ru: 'Забираем центр', uk: 'Забираємо центр', en: 'Take in the Center' },
+          opponentContext: {
+            ru: 'Белые сразу двинули 2. d4 без подготовки 2. Nf3 — это заявка на Гамбит Смита–Морры!',
+            uk: 'Білі одразу штовхнули 2. d4 — готують Гамбіт Сміта–Морри!',
+            en: 'White pushed 2.d4 immediately, signaling the Smith-Morra Gambit.',
+          },
+          explanation: {
+            ru: 'Всегда забирай на d4! Мы меняем фланговую пешку c на центральную пешку d белых.',
+            uk: 'Завжди забирай на d4 — міняємо флангового пішака на центрального!',
+            en: 'Always capture on d4 — trading your flank pawn for White’s center pawn.',
+          },
+        },
+        5: {
+          tag: { ru: 'Принимаем гамбит!', uk: 'Приймаємо гамбіт!', en: 'Accept the Gambit!' },
+          opponentContext: {
+            ru: 'Белые жертвуют пешку ходом 3. c3 ради быстрого развития.',
+            uk: 'Білі жертвують пішака 3. c3 заради швидкого розвитку.',
+            en: 'White sacrifices a pawn with 3.c3 for rapid development.',
+          },
+          explanation: {
+            ru: 'Забираем бесплатную пешку на c3! Главное против Морры — не бояться брать материал, а потом аккуратно прикрыть поля f7 и d5.',
+            uk: 'Забирай безкоштовного пішака на c3 — далі ми легко загасимо ініціативу білих!',
+            en: 'Accept the free pawn! The secret against the Morra is to take the pawn and then shut down White’s diagonals cleanly.',
+          },
+        },
+        7: {
+          tag: { ru: 'Контроль центра', uk: 'Контроль центру', en: 'Control Center' },
+          explanation: {
+            ru: 'Выводим ферзевого коня на c6 — контролируем e5 и d4, не отставая в развитии.',
+            uk: 'Виводимо ферзевого коня на c6 — тримаємо поля e5 і d4.',
+            en: 'Develop your knight to c6 to keep up in development and control e5 and d4.',
+          },
+        },
+        9: {
+          tag: { ru: 'Основа крепости', uk: 'Основа фортеці', en: 'Fortress Base' },
+          explanation: {
+            ru: 'Ставим d6 — берём поле e5 под железный контроль (никаких ранних 6. e5!) и открываем белопольного слона.',
+            uk: 'Ставимо d6 — беремо поле e5 під контроль і відкриваємо білопольного слона.',
+            en: 'Play d6 to stop any e5 push and free your light-squared bishop.',
+          },
+        },
+        11: {
+          tag: { ru: 'Тупим слона c4!', uk: 'Тупимо слона c4!', en: 'Blunt the c4-Bishop!' },
+          opponentContext: {
+            ru: 'Белые нацелили слона 6. Bc4 прямо на твою слабую точку f7.',
+            uk: 'Білі націлили слона 6. Bc4 прямо на пункт f7.',
+            en: 'White aimed 6.Bc4 straight at your f7 square.',
+          },
+          explanation: {
+            ru: 'Ключевой ход против Морры: e6! Он одним движением наглухо перекрывает опаснейшего слона c4 и отнимает у белых поле d5.',
+            uk: 'Ключовий хід проти Морри: e6! Ти наглухо перекриваєш слона c4 і поле d5.',
+            en: 'The #1 anti-Morra move: e6! It slams the door shut on White’s c4-bishop and covers d5.',
+          },
+        },
+        13: {
+          tag: { ru: 'Развитие королевского фланга', uk: 'Розвиток королівського флангу', en: 'Develop Kingside' },
+          explanation: {
+            ru: 'Выводим второго коня на f6 — атакуем центр e4 и готовим Be7 + рокировку.',
+            uk: 'Виводимо коня на f6 — готуємо Be7 і рокіровку.',
+            en: 'Develop your kingside knight to f6, pressuring e4 and preparing to castle.',
+          },
+        },
+        15: {
+          tag: { ru: 'Профилактика a6!', uk: 'Профілактика a6!', en: 'Prophylaxis a6!' },
+          explanation: {
+            ru: 'Обязательная профилактика в Морре: a6! Навсегда отбираешь у белых поле b5 (никаких Nb5 или Bb5+) и готовишь место для ферзя на c7.',
+            uk: 'Обов’язкова профілактика: a6! Забираєш поле b5 у фігур білих і готуєш Qc7.',
+            en: 'Essential anti-Morra prophylaxis: a6 stops Nb5/Bb5+ forever and prepares a safe home for your queen on c7.',
+          },
+        },
+        17: {
+          tag: { ru: 'Уходим из-под рентгена!', uk: 'Йдемо з-під рентгену!', en: 'Dodge the d-File X-Ray!' },
+          opponentContext: {
+            ru: 'Белые поставили ладью 9. Rd1 — рентген прямо на твоего ферзя d8!',
+            uk: 'Білі поставили туру 9. Rd1 — рентген на твого ферзя d8!',
+            en: 'White played 9.Rd1, X-raying your queen down the d-file!',
+          },
+          explanation: {
+            ru: 'Сразу убирай ферзя с опасной линии d на идеальную стоянку c7 — прикрываешь e5 и снимаешь все тактические удары на d6!',
+            uk: 'Одразу прибирай ферзя з лінії d на c7 — знімаєш рентген і прикриваєш e5!',
+            en: 'Step your queen off the dangerous d-file to c7 — eliminating all d6 tactics while supporting e5!',
+          },
+        },
+        19: {
+          tag: { ru: 'Блокада 10...Ne5!', uk: 'Блокада 10...Ne5!', en: 'Blockade 10...Ne5!' },
+          explanation: {
+            ru: 'Финальный замок на атаку белых: прыгаем конём на e5! Заодно нападаем на слона c4, меняем атакующие фигуры и остаёмся с чистой лишней пешкой.',
+            uk: 'Фінальний замок: стрибай конем на e5! Нападаєш на слона c4, гасиш атаку і залишаєшся із зайвим пішаком.',
+            en: 'Slam the door shut with 10...Ne5! You attack the c4-bishop, force trades, and keep your clean extra pawn.',
+          },
+        },
+      },
+    },
+    {
+      id: 'morra-b-bf4-be7',
+      title: {
+        ru: 'Смит–Морра · против раннего 9. Bf4',
+        uk: 'Сміт–Морра · проти раннього 9. Bf4',
+        en: 'Smith-Morra · vs Early 9.Bf4',
+      },
+      summary: {
+        ru: 'Если белые вместо 9. Rd1 сразу играют 9. Bf4, сохраняем тот же порядок ходов 1–8, спокойно развиваем Be7, уходим ферзём Qc7 от линии d и рокируем с лишней пешкой!',
+        uk: 'Якщо білі замість 9. Rd1 грають 9. Bf4, тримаємо той самий порядок ходів 1–8, граємо Be7, Qc7 і рокіруємо із зайвим пішаком!',
+        en: 'If White plays 9.Bf4 instead of 9.Rd1, keep the exact same moves 1–8, play Be7 + Qc7 to dodge the d-file, and castle cleanly a pawn up.',
+      },
+      forkPly: 16,
+      forkReplacedSan: 'Rd1',
+      forkReason: {
+        ru: 'На 9-м ходе белые вместо 9. Rd1 сначала выводят слона 9. Bf4 (целясь в d6). Здесь не торопимся с Qc7 — сначала развиваем 9...Be7, а как только белая ладья встаёт на d1, убираем ферзя на c7 и спокойно рокируем!',
+        uk: 'На 9-му ході білі грають 9. Bf4 замість 9. Rd1. Спочатку розвиваємо 9...Be7, а після 10. Rfd1 прибираємо ферзя на c7 і рокіруємо!',
+        en: 'On move 9 White plays 9.Bf4 before Rd1. Develop 9...Be7 first, step off the d-file with 10...Qc7 once Rfd1 arrives, and castle into safety.',
+      },
+      completionSummary: {
+        ru: 'Король в полной безопасности, все фигуры выведены, рентгена по линии d нет, а лишняя пешка уже даёт чёрным комфортный перевес в миттельшпиле.',
+        uk: 'Король у безпеці, фігури виведені, а зайвий пішак дає чорним комфортну перевагу.',
+        en: 'King safe, pieces coordinated, zero d-file tactics, and a clean extra pawn heading into the middlegame.',
+      },
+      sans: [
+        'e4', 'c5', 'd4', 'cxd4', 'c3', 'dxc3', 'Nxc3', 'Nc6', 'Nf3', 'd6',
+        'Bc4', 'e6', 'O-O', 'Nf6', 'Qe2', 'a6', 'Bf4', 'Be7', 'Rfd1', 'Qc7',
+        'Rac1', 'O-O',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем Сицилианскую, беря центр под контроль.',
+            uk: 'Починаємо Сицилійську, контролюючи центр.',
+            en: 'Start the Sicilian fighting for d4.',
+          },
+        },
+        3: {
+          tag: { ru: 'Забираем центр', uk: 'Забираємо центр', en: 'Capture d4' },
+          explanation: {
+            ru: 'Сразу забираем пешку d4 — классический размен фланговой на центральную.',
+            uk: 'Забираємо пішака d4 — стандартний розмін.',
+            en: 'Capture White’s central pawn right away.',
+          },
+        },
+        5: {
+          tag: { ru: 'Принимаем гамбит', uk: 'Приймаємо гамбіт', en: 'Accept Gambit' },
+          explanation: {
+            ru: 'Смело берём вторую пешку на c3 — наш порядок ходов надёжно держит все угрозы.',
+            uk: 'Беремо другого пішака на c3 — наша схема легко гасить атаку.',
+            en: 'Take the gambit pawn on c3 — your fortress handles all threats cleanly.',
+          },
+        },
+        7: {
+          tag: { ru: 'Конь на c6', uk: 'Кінь на c6', en: 'Develop Nc6' },
+          explanation: {
+            ru: 'Выводим коня c6 для борьбы за центр.',
+            uk: 'Виводимо коня c6 для контролю центру.',
+            en: 'Develop your knight to c6.',
+          },
+        },
+        9: {
+          tag: { ru: 'Стена d6', uk: 'Стіна d6', en: 'Solid d6' },
+          explanation: {
+            ru: 'Ходом d6 закрываем белым прорыв e5 и готовим развитие.',
+            uk: 'Ходом d6 зупиняємо e5 і відкриваємо слона.',
+            en: 'Play d6 to prevent e5 and open lines.',
+          },
+        },
+        11: {
+          tag: { ru: 'Тупим слона c4', uk: 'Тупимо слона c4', en: 'Blunt Bc4' },
+          explanation: {
+            ru: 'Снова e6 — запираем слона c4 и контролируем поле d5.',
+            uk: 'Знову e6 — перекриваємо слона c4 і тримаємо d5.',
+            en: 'Play e6 to shut down White’s c4-bishop and cover d5.',
+          },
+        },
+        13: {
+          tag: { ru: 'Конь на f6', uk: 'Кінь на f6', en: 'Knight to f6' },
+          explanation: {
+            ru: 'Подключаем королевского коня к борьбе за центр.',
+            uk: 'Виводимо королівського коня в центр.',
+            en: 'Develop your kingside knight to f6.',
+          },
+        },
+        15: {
+          tag: { ru: 'Профилактика a6', uk: 'Профілактика a6', en: 'Prophylaxis a6' },
+          explanation: {
+            ru: 'Забираем поле b5 профилактическим a6 — тот же безошибочный порядок ходов!',
+            uk: 'Забираємо поле b5 ходом a6 — той самий надійний порядок ходів!',
+            en: 'Keep the exact same move order: a6 shuts down Nb5 forever.',
+          },
+        },
+        17: {
+          tag: { ru: 'Развиваем слона к рокировке', uk: 'Розвиваємо слона до рокіровки', en: 'Prepare Castling' },
+          opponentContext: {
+            ru: 'Белые вывели 9. Bf4 вместо 9. Rd1 — пока рентгена по линии d нет.',
+            uk: 'Білі зіграли 9. Bf4 замість 9. Rd1 — поки рентгену на d8 немає.',
+            en: 'White chose 9.Bf4 before Rd1.',
+          },
+          explanation: {
+            ru: 'Развиваем чернопольного слона на e7 — прикрываем d6 и уже через ход готовы спрятать короля в рокировку!',
+            uk: 'Виводь слона на e7 — захищаєш d6 і готуєш рокіровку!',
+            en: 'Develop your bishop to e7, reinforcing d6 and preparing to castle.',
+          },
+        },
+        19: {
+          tag: { ru: 'Уходим из-под рентгена!', uk: 'Йдемо з-під рентгену!', en: 'Dodge Rfd1!' },
+          explanation: {
+            ru: 'Белые поставили ладью на d1 — ВНИМАНИЕ: НЕ играй здесь 10...e5? (пешка d6 связана!). Спокойно уводи ферзя на c7 из-под рентгена.',
+            uk: 'Білі поставили туру на d1 — прибирай ферзя на c7 з-під рентгену (не грай e5 під зв’язку)!',
+            en: 'Now Rfd1 hits the d-file — do NOT push 10...e5? into the pin! Step your queen cleanly to c7.',
+          },
+        },
+        21: {
+          tag: { ru: 'Завершаем развитие', uk: 'Завершуємо розвиток', en: 'Castle Safely' },
+          explanation: {
+            ru: 'Короткая рокировка! Крепость достроена, лишняя пешка осталась у нас — позиция чёрных просто лучше.',
+            uk: 'Коротка рокіровка! Фортеця готова, зайвий пішак у тебе.',
+            en: 'Castle kingside! Your fortress is complete and you stand comfortably better with an extra pawn.',
+          },
+        },
+      },
+    },
+  ],
+
+  // ===========================================================================
+  // ANTI-SICILIAN 3: ALAPIN VARIATION (2. c3) — BLACK
+  // Sharpest & clearest Dragon-player weapon: 2...Nf6! (immediate counterattack!)
+  // ===========================================================================
+  'sicilian-defense::alapin-variation::black': [
+    {
+      id: 'alapin-b-main-5-nf3',
+      title: {
+        ru: 'Алапин · главная линия (2...Nf6! 5. Nf3)',
+        uk: 'Алапін · головна лінія (2...Nf6! 5. Nf3)',
+        en: 'Alapin · Main Line (2...Nf6! 5.Nf3)',
+      },
+      summary: {
+        ru: 'Против 2. c3 не отдаём центр даром — сразу бьём по пешке e4 ходом 2...Nf6!, ставим коня в центр на d5, а затем подрываем опору e5 ходом 6...d6!',
+        uk: 'Проти 2. c3 одразу атакуємо e4 ходом 2...Nf6!, закріплюємо коня на d5 і підриваємо центр ходом 6...d6!',
+        en: 'Never let 2.c3 build a free center: strike immediately with 2...Nf6!, centralize on d5, and undermine e5 with 6...d6!.',
+      },
+      forkPly: 0,
+      completionSummary: {
+        ru: 'Белый центр полностью разрушен, все фигуры чёрных развиты идеально, а против слона b5 у нас крепкая позиция с отличными шансами на перехват.',
+        uk: 'Центр білих зруйновано, фігури чорних розвинені гармонійно — рівна й дуже активна гра!',
+        en: 'White’s pawn center is dismantled and your pieces flow naturally into active squares.',
+      },
+      sans: [
+        'e4', 'c5', 'c3', 'Nf6', 'e5', 'Nd5', 'd4', 'cxd4', 'Nf3', 'Nc6',
+        'cxd4', 'd6', 'Bc4', 'Nb6', 'Bb5', 'dxe5', 'Nxe5', 'Bd7',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем нашу Сицилианку — берём поле d4 под контроль.',
+            uk: 'Починаємо Сицилійську — тримаємо поле d4.',
+            en: 'Open with 1...c5 fighting for d4.',
+          },
+        },
+        3: {
+          tag: { ru: 'Контратака 2...Nf6!', uk: 'Контратака 2...Nf6!', en: 'Counterattack 2...Nf6!' },
+          opponentContext: {
+            ru: 'Белые сыграли 2. c3 (Вариант Алапина) — хотят поставить мощный центр 3. d4.',
+            uk: 'Білі зіграли 2. c3 (Варіант Алапіна) — готують 3. d4.',
+            en: 'White played 2.c3 (Alapin), preparing a big d4 center.',
+          },
+          explanation: {
+            ru: 'Самый принципиальный ответ против Алапина: сразу атакуй пешку e4 конём! Так как белые заняли поле c3 пешкой, они НЕ могут защитить e4 ходом Nc3.',
+            uk: 'Найпринциповіша відповідь проти Алапіна: одразу атакуй пішака e4 конем! Поле c3 зайняте пішаком, тож Nc3 неможливе.',
+            en: 'The sharpest answer to 2.c3: attack e4 immediately! Because White’s pawn occupies c3, they cannot defend e4 with Nc3.',
+          },
+        },
+        5: {
+          tag: { ru: 'Централизация коня', uk: 'Централізація коня', en: 'Centralize the Knight' },
+          explanation: {
+            ru: 'Белые толкнули 3. e5 — прыгаем конём прямо в центр на d5! Прогнать его ходом c4 белые пока не могут без потери темпа.',
+            uk: 'Білі штовхнули 3. e5 — стрибай конем у центр на d5!',
+            en: 'White pushed 3.e5 — hop your knight right into the central outpost on d5!',
+          },
+        },
+        7: {
+          tag: { ru: 'Вскрываем центр', uk: 'Вскриваємо центр', en: 'Trade in the Center' },
+          explanation: {
+            ru: 'Обязательно бей на d4 — не давай белым удержать монолитный пешечный центр.',
+            uk: 'Обов’язково бий на d4 — руйнуй пішаковий центр білих.',
+            en: 'Capture on d4 right away to break up White’s central pawn mass.',
+          },
+        },
+        9: {
+          tag: { ru: 'Давление на центр', uk: 'Тиск на центр', en: 'Pressure the Center' },
+          explanation: {
+            ru: 'Белые сначала развились 5. Nf3 — не трать время на защиту пешки d4 (она всё равно отыгрывается), выводи коня на c6 с давлением на d4 и e5!',
+            uk: 'Виводь коня на c6 із тиском на d4 та e5 — розвиток важливіший за пішака d4!',
+            en: 'Develop your knight to c6 immediately, piling pressure onto d4 and e5.',
+          },
+        },
+        11: {
+          tag: { ru: 'Подрыв e5!', uk: 'Підрив e5!', en: 'Undermine e5!' },
+          explanation: {
+            ru: 'Классический подрыв в Алапине: 6...d6! Заставляем белых решать проблему передовой пешки e5 и открываем своего слона c8.',
+            uk: 'Класичний підрив: 6...d6! Атакуємо передового пішака e5 й відкриваємо слона c8.',
+            en: 'Strike at the head of White’s chain with 6...d6!, forcing tension on e5 and freeing your c8-bishop.',
+          },
+        },
+        13: {
+          tag: { ru: 'Отскок с темпом!', uk: 'Відскок із темпом!', en: 'Retreat with Tempo!' },
+          explanation: {
+            ru: 'Белые напали 7. Bc4 — уводи коня на b6 с контратакой на их слона! Заставляешь слона тратить ещё один ход.',
+            uk: 'На 7. Bc4 відводь коня на b6 з темпом, атакуючи їхнього слона!',
+            en: 'Jump the knight to b6 with tempo, immediately attacking White’s c4-bishop!',
+          },
+        },
+        15: {
+          tag: { ru: 'Разрушаем центр', uk: 'Руйнуємо центр', en: 'Dismantle the Center' },
+          explanation: {
+            ru: 'Забирай на e5! Белым придётся тратить время на отыгрыш, а их изолированная пешка d4 станет твоей главной мишенью.',
+            uk: 'Бий на e5 — переводиш гру на атаку ізольованого пішака d4!',
+            en: 'Capture on e5! White’s d4-pawn turns into an isolated target for the rest of the game.',
+          },
+        },
+        17: {
+          tag: { ru: 'Снимаем связку', uk: 'Знімаємо зв’язку', en: 'Break the Pin' },
+          explanation: {
+            ru: 'Спокойно закрывайся слоном на d7 — снимаешь связку на c6, разгружаешь позицию и готовишь спокойное e6 + Be7 + O-O.',
+            uk: 'Спокійно закривайся слоном на d7 — знімаєш зв’язку й готуєш e6 + Be7 + O-O.',
+            en: 'Calmly block with Bd7 to break the pin and prepare e6 + Be7 + O-O with a great position.',
+          },
+        },
+      },
+    },
+    {
+      id: 'alapin-b-5-qxd4',
+      title: {
+        ru: 'Алапин · взятие ферзём (5. Qxd4)',
+        uk: 'Алапін · взяття ферзем (5. Qxd4)',
+        en: 'Alapin · Queen Recapture (5.Qxd4)',
+      },
+      summary: {
+        ru: 'Когда белые бьют 5. Qxd4 вместо 5. Nf3, укрепляем коня d5 ходом 5...e6, выигрываем темп на ферзя ходом 6...Nc6! и разрушаем центр через 7...d6.',
+        uk: 'Коли білі б’ють 5. Qxd4, зміцнюємо коня d5 ходом 5...e6, виграємо темп на ферзя ходом 6...Nc6! і б’ємо центр 7...d6.',
+        en: 'Against 5.Qxd4, anchor your d5-knight with 5...e6, kick White’s queen with tempo via 6...Nc6!, and challenge e5 with 7...d6.',
+      },
+      forkPly: 8,
+      forkReplacedSan: 'Nf3',
+      forkReason: {
+        ru: 'На 5-м ходе белые вместо 5. Nf3 сразу отбивают ферзём 5. Qxd4, атакуя твоего коня d5. Здесь нельзя сразу 5...Nc6?? (ферзь заберёт коня d5!) — сначала укрепляем центр ходом 5...e6, а уже на 6-м ходе гоняем ферзя ходом 6...Nc6!.',
+        uk: 'На 5-му ході білі відбивають ферзем 5. Qxd4, атакуючи коня d5. Спочатку захищаємо коня ходом 5...e6, а потім б’ємо по ферзю ходом 6...Nc6!.',
+        en: 'On move 5 White takes 5.Qxd4 hitting your d5-knight. Don’t play 5...Nc6?? immediately (d5 hangs!) — reinforce d5 with 5...e6 first, then gain tempo with 6...Nc6!.',
+      },
+      completionSummary: {
+        ru: 'Слон вышел на d6 с темпом, пешка e5 исчезла с доски, у тебя отличное развитие и безопасный король — чёрные полностью уравняли и перехватили игру!',
+        uk: 'Слон вийшов на d6, пешка e5 зникла, фігури чорних активні — повне зрівняння!',
+        en: 'Your bishop activates to d6, White’s e5 wedge is gone, and Black has effortless, active development.',
+      },
+      sans: [
+        'e4', 'c5', 'c3', 'Nf6', 'e5', 'Nd5', 'd4', 'cxd4', 'Qxd4', 'e6',
+        'Nf3', 'Nc6', 'Qe4', 'd6', 'Bb5', 'Bd7', 'exd6', 'Bxd6',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем Сицилианскую, беря центр под контроль.',
+            uk: 'Починаємо Сицилійську.',
+            en: 'Open with the Sicilian pawn.',
+          },
+        },
+        3: {
+          tag: { ru: 'Контратака 2...Nf6!', uk: 'Контратака 2...Nf6!', en: 'Counterattack 2...Nf6!' },
+          explanation: {
+            ru: 'Против 2. c3 всегда мгновенно атакуем пешку e4 конём — единый репертуар против всего Алапина!',
+            uk: 'Проти 2. c3 завжди атакуємо e4 конем — єдина відповідь на весь Алапін!',
+            en: 'Always meet 2.c3 with 2...Nf6! attacking e4 immediately.',
+          },
+        },
+        5: {
+          tag: { ru: 'Конь в центр', uk: 'Кінь у центр', en: 'Central Knight' },
+          explanation: {
+            ru: 'Занимаем центральное поле d5 конём.',
+            uk: 'Ставимо коня в центр на d5.',
+            en: 'Centralize the knight on d5.',
+          },
+        },
+        7: {
+          tag: { ru: 'Вскрываем центр', uk: 'Вскриваємо центр', en: 'Capture d4' },
+          explanation: {
+            ru: 'Забираем на d4, не давая белым удержать пешечную пару в центре.',
+            uk: 'Забираємо на d4, розбиваючи центр білих.',
+            en: 'Trade on d4 to dismantle White’s center.',
+          },
+        },
+        9: {
+          tag: { ru: 'Защита d5!', uk: 'Захист d5!', en: 'Anchor d5!' },
+          opponentContext: {
+            ru: 'Белые побили ферзём 5. Qxd4 — твой конь d5 под боем!',
+            uk: 'Білі побили ферзем 5. Qxd4 — твій кінь d5 під боєм!',
+            en: 'White recaptured 5.Qxd4, attacking your d5-knight!',
+          },
+          explanation: {
+            ru: 'Сначала обязательно укрепи коня d5 ходом e6! (Нельзя сразу 5...Nc6?? — зевнёшь коня d5.) Заодно открываешь дорогу слону f8.',
+            uk: 'Спочатку укріпи коня d5 ходом e6 — заодно відкриєш слона f8!',
+            en: 'Anchor your d5-knight with e6 first (5...Nc6?? drops d5!) while opening your f8-bishop’s diagonal.',
+          },
+        },
+        11: {
+          tag: { ru: 'Развитие с темпом!', uk: 'Розвиток із темпом!', en: 'Develop with Tempo!' },
+          explanation: {
+            ru: 'Вот ТЕПЕРЬ выводим коня на c6 с нападением на белого ферзя — выигрываем бесплатный темп на развитие!',
+            uk: 'Ось ТЕПЕР виводь коня на c6 із нападом на ферзя — безкоштовний темп!',
+            en: 'NOW develop your knight to c6, hitting White’s queen and gaining a free developing tempo!',
+          },
+        },
+        13: {
+          tag: { ru: 'Подрыв e5!', uk: 'Підрив e5!', en: 'Challenge e5!' },
+          explanation: {
+            ru: 'Ферзь отступил на e4 — бьём по передовой пешке e5 ходом d6, вскрывая позицию для наших слонов.',
+            uk: 'Ферзь відійшов — підривай передового пішака e5 ходом d6!',
+            en: 'Challenge White’s e5-pawn with d6 to open lines for your bishops.',
+          },
+        },
+        15: {
+          tag: { ru: 'Снимаем связку', uk: 'Знімаємо зв’язку', en: 'Unpin Cleanly' },
+          explanation: {
+            ru: 'Спокойно закрываем связку слоном на d7 — защита коня c6 и гармоничное развитие.',
+            uk: 'Закриваємо зв’язку слоном на d7 — повна гармонія.',
+            en: 'Break the pin cleanly with Bd7.',
+          },
+        },
+        17: {
+          tag: { ru: 'Активный слон', uk: 'Активний слон', en: 'Active Bishop' },
+          explanation: {
+            ru: 'Отбиваем слоном на d6 — выходим на атакующую диагональ, и следующим ходом король уходит в безопасную рокировку!',
+            uk: 'Відбиваємо слоном на d6 — виходимо на активну діагональ і готуємо рокіровку!',
+            en: 'Recapture with your bishop onto d6 — activating a piece and readying kingside castling.',
+          },
+        },
+      },
+    },
+    {
+      id: 'alapin-b-4-bc4-c4',
+      title: {
+        ru: 'Алапин · ранний выпад 4. Bc4 и зажим 5...c4!',
+        uk: 'Алапін · ранній випад 4. Bc4 і затиск 5...c4!',
+        en: 'Alapin · Early 4.Bc4 & 5...c4! Clamp',
+      },
+      summary: {
+        ru: 'Клубные игроки часто спешат 4. Bc4 вместо 4. d4. Отскакиваем 4...Nb6! с темпом, а затем ходом 5...c4! наглухо запираем белого слона и перехватываем инициативу!',
+        uk: 'У бліці часто поспішають 4. Bc4 замість 4. d4. Відскакуємо 4...Nb6! із темпом і ходом 5...c4! замикаємо білого слона!',
+        en: 'Online players love rushing 4.Bc4. Bounce back with 4...Nb6! and slam the door with 5...c4!, burying White’s bishop and seizing the initiative.',
+      },
+      forkPly: 6,
+      forkReplacedSan: 'd4',
+      forkReason: {
+        ru: 'На 4-м ходе белые вместо 4. d4 сразу выскочили слоном 4. Bc4, нападая на d5. Не боимся: отходим 4...Nb6 с темпом, а после 5. Bb3 запираем слона наглухо ходом 5...c4!.',
+        uk: 'На 4-му ході білі вискочили 4. Bc4 замість 4. d4. Відходимо 4...Nb6 із темпом і після 5. Bb3 замикаємо слона ходом 5...c4!.',
+        en: 'On move 4 White rushed 4.Bc4 instead of 4.d4. Punish it immediately with 4...Nb6! and 5...c4!, shutting the bishop out of the game.',
+      },
+      completionSummary: {
+        ru: 'Слон белых замурован на c2, пешка e5 уничтожена, ферзь и слон g4 давят на королевский фланг — чёрные уже стоят лучше с дебюта!',
+        uk: 'Слон білих замурований на c2, пішака e5 немає, фігури чорних домінують!',
+        en: 'White’s bishop is entombed on c2, e5 is gone, and your pieces dominate with a clear opening advantage.',
+      },
+      sans: [
+        'e4', 'c5', 'c3', 'Nf6', 'e5', 'Nd5', 'Bc4', 'Nb6', 'Bb3', 'c4',
+        'Bc2', 'Nc6', 'Nf3', 'd6', 'exd6', 'Qxd6', 'O-O', 'Bg4',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем Сицилианскую, беря d4 под контроль.',
+            uk: 'Починаємо Сицилійську.',
+            en: 'Open with the Sicilian pawn.',
+          },
+        },
+        3: {
+          tag: { ru: 'Контратака 2...Nf6!', uk: 'Контратака 2...Nf6!', en: 'Counterattack 2...Nf6!' },
+          explanation: {
+            ru: 'Сразу бьём по пешке e4 конём — не даём белым бесплатно поставить центр.',
+            uk: 'Одразу атакуємо пішака e4 конем.',
+            en: 'Strike at e4 right away against 2.c3.',
+          },
+        },
+        5: {
+          tag: { ru: 'Конь в центр', uk: 'Кінь у центр', en: 'Central Knight' },
+          explanation: {
+            ru: 'Занимаем центральную стоянку d5 конём.',
+            uk: 'Ставимо коня на d5.',
+            en: 'Centralize the knight on d5.',
+          },
+        },
+        7: {
+          tag: { ru: 'Отскок с темпом!', uk: 'Відскок із темпом!', en: 'Hit the Bishop!' },
+          opponentContext: {
+            ru: 'Белые выскочили 4. Bc4 вместо 4. d4, атакуя коня d5.',
+            uk: 'Білі вискочили 4. Bc4 замість 4. d4, атакують коня d5.',
+            en: 'White rushed 4.Bc4 instead of 4.d4, hitting your d5-knight.',
+          },
+          explanation: {
+            ru: 'Уводим коня на b6 с мгновенным контрнападением на слона c4!',
+            uk: 'Відводимо коня на b6 із контрнападом на слона c4!',
+            en: 'Retreat to b6, immediately attacking White’s c4-bishop!',
+          },
+        },
+        9: {
+          tag: { ru: 'Зажим 5...c4!!', uk: 'Затиск 5...c4!!', en: 'The 5...c4! Clamp' },
+          explanation: {
+            ru: 'Идеальный захват пространства: толкай пешку на c4! Ты отрезаешь белым ход d4, гонишь слона в угол c2 и забираешь весь ферзевый фланг.',
+            uk: 'Ідеальне захоплення простору: штовхай c4! Відрізаєш білим d4 і замикаєш їхнього слона на c2.',
+            en: 'Clamp down with 5...c4! You kill White’s d4 break, banish the bishop to c2, and grab huge queenside space.',
+          },
+        },
+        11: {
+          tag: { ru: 'Давление на e5', uk: 'Тиск на e5', en: 'Hit e5' },
+          explanation: {
+            ru: 'Выводим коня c6 с нападением на передовую пешку e5 — белым приходится её защищать.',
+            uk: 'Виводимо коня c6 із нападом на пешку e5.',
+            en: 'Develop your knight to c6, putting immediate pressure on e5.',
+          },
+        },
+        13: {
+          tag: { ru: 'Подрыв центра', uk: 'Підрив центру', en: 'Undermine e5' },
+          explanation: {
+            ru: 'Подрываем e5 ходом d6 — разрушаем последнюю опору белых в центре и открываем своего слона c8.',
+            uk: 'Підриваємо e5 ходом d6 — руйнуємо опору білих у центрі.',
+            en: 'Undermine e5 with d6, dismantling White’s central wedge and freeing your c8-bishop.',
+          },
+        },
+        15: {
+          tag: { ru: 'Активный ферзь', uk: 'Активний ферзь', en: 'Active Queen' },
+          explanation: {
+            ru: 'Отбиваем ферзём на d6 — держим все центральные поля и готовим быстрый вывод слона на g4.',
+            uk: 'Відбиваємо ферзем на d6 — контролюємо центр і готуємо Bg4.',
+            en: 'Recapture with the queen, seizing central control and preparing Bg4.',
+          },
+        },
+        17: {
+          tag: { ru: 'Неприятная связка!', uk: 'Неприємна зв’язка!', en: 'Pin the Knight!' },
+          explanation: {
+            ru: 'Выводим слона на g4 со связкой коня f3! У чёрных больше пространства, активнее фигуры и свободная игра.',
+            uk: 'Виводимо слона на g4 зі зв’язкою коня f3 — перевага вже в чорних!',
+            en: 'Pin the f3-knight with Bg4! Black enjoys more space, freer pieces, and the better position.',
+          },
+        },
+      },
+    },
+  ],
+
+  // ===========================================================================
+  // ANTI-SICILIAN 4: MOSCOW VARIATION (2. Nf3 d6 3. Bb5+) — BLACK
+  // Cleanest Dragon-friendly answer: 3...Bd7! trading off White's active bishop
+  // ===========================================================================
+  'sicilian-defense::moscow-variation::black': [
+    {
+      id: 'moscow-b-main-bd7-d5',
+      title: {
+        ru: 'Московский вариант · размен 3...Bd7! и прорыв d5',
+        uk: 'Московський варіант · розмін 3...Bd7! і прорив d5',
+        en: 'Moscow Variation · 3...Bd7! & ...d5 Break',
+      },
+      summary: {
+        ru: 'Когда белые уклоняются от Дракона шахом 3. Bb5+, не мучаемся под связкой — спокойно предлагаем размен 3...Bd7!, развиваем фигуры и уравниваем прорывом 9...d5!.',
+        uk: 'На 3. Bb5+ спокійно міняємо білопольного слона ходом 3...Bd7!, розвиваємося й повністю зрівнюємо проривом 9...d5!.',
+        en: 'When White dodges the Dragon with 3.Bb5+, trade off their active bishop cleanly with 3...Bd7!, develop smoothly, and equalize with 9...d5!.',
+      },
+      forkPly: 0,
+      completionSummary: {
+        ru: 'Отличная игра против Московского: после 9...d5! и 10...Ne4 чёрные полностью решили проблемы с пространством и получили активного коня в центре.',
+        uk: 'Чудова гра проти Московського: після 9...d5! і 10...Ne4 у чорних активний кінь у центрі й повне зрівняння.',
+        en: 'Clean neutralization of the Moscow: 9...d5! and 10...Ne4 give Black a rock-solid central outpost and effortless equality.',
+      },
+      sans: [
+        'e4', 'c5', 'Nf3', 'd6', 'Bb5+', 'Bd7', 'Bxd7+', 'Qxd7', 'O-O', 'Nc6',
+        'c3', 'Nf6', 'Re1', 'e6', 'd4', 'cxd4', 'cxd4', 'd5', 'e5', 'Ne4',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем Сицилианскую, беря поле d4 под контроль.',
+            uk: 'Починаємо Сицилійську.',
+            en: 'Open with the Sicilian pawn.',
+          },
+        },
+        3: {
+          tag: { ru: 'Наш ход Дракона', uk: 'Наш хід Дракона', en: 'Your Dragon Move' },
+          explanation: {
+            ru: 'Играем наш стандартный 2...d6 — держим e5 и готовим Вариант Дракона.',
+            uk: 'Граємо стандартний 2...d6 — готуємо Варіант Дракона.',
+            en: 'Play your standard 2...d6 aiming for the Dragon.',
+          },
+        },
+        5: {
+          tag: { ru: 'Чистый размен 3...Bd7!', uk: 'Чистий розмін 3...Bd7!', en: 'Clean Trade 3...Bd7!' },
+          opponentContext: {
+            ru: 'Белые ушли от 3. d4 и дали шах 3. Bb5+ — это Московский вариант.',
+            uk: 'Білі відхилилися від 3. d4 шахом 3. Bb5+ — Московський варіант.',
+            en: 'White skipped 3.d4 with the 3.Bb5+ Moscow check.',
+          },
+          explanation: {
+            ru: 'Самый практичный и надёжный ответ: закрываемся слоном на d7! Снимаешь связку и вымениваешь активного слона белых.',
+            uk: 'Найпрактичніша відповідь: закривайся слоном на d7 і міняй активного слона білих!',
+            en: 'The cleanest answer: block with Bd7, neutralizing the pin and trading off White’s active bishop.',
+          },
+        },
+        7: {
+          tag: { ru: 'Отбиваем ферзём', uk: 'Відбиваємо ферзем', en: 'Recapture with Queen' },
+          explanation: {
+            ru: 'Забираем именно ферзём — оставляем коню поле c6 для борьбы за центр d4.',
+            uk: 'Забирай ферзем — залишаєш коню поле c6 для контролю центру.',
+            en: 'Recapture with the queen so c6 stays free for your knight.',
+          },
+        },
+        9: {
+          tag: { ru: 'Контроль d4', uk: 'Контроль d4', en: 'Control d4' },
+          explanation: {
+            ru: 'Выводим коня на c6 — давим на центр и мешаем белым спокойно построить d4.',
+            uk: 'Виводимо коня на c6, контролюючи d4.',
+            en: 'Develop your knight to c6 to contest the d4 square.',
+          },
+        },
+        11: {
+          tag: { ru: 'Атака на e4', uk: 'Атака на e4', en: 'Attack e4' },
+          explanation: {
+            ru: 'Развиваем второго коня на f6 — сразу нападаем на центральную пешку e4.',
+            uk: 'Виводимо коня на f6 із нападом на e4.',
+            en: 'Develop your kingside knight to f6, attacking White’s e4-pawn.',
+          },
+        },
+        13: {
+          tag: { ru: 'Готовим прорыв d5', uk: 'Готуємо прорив d5', en: 'Prepare ...d5' },
+          explanation: {
+            ru: 'Ставим e6 — открываем слона f8 и подготавливаем освобождающий удар d5 в центре!',
+            uk: 'Ставимо e6 — відкриваємо слона f8 і готуємо удар d5!',
+            en: 'Play e6 to free your f8-bishop and prepare the liberating ...d5 break.',
+          },
+        },
+        15: {
+          tag: { ru: 'Вскрываем центр', uk: 'Вскриваємо центр', en: 'Trade on d4' },
+          explanation: {
+            ru: 'Меняем пешку c на центральную пешку d белых.',
+            uk: 'Міняємо пішака c на центрального пішака d.',
+            en: 'Capture on d4 to eliminate White’s central tension.',
+          },
+        },
+        17: {
+          tag: { ru: 'Удар по центру 9...d5!', uk: 'Удар по центру 9...d5!', en: 'Central Break 9...d5!' },
+          explanation: {
+            ru: 'Точный удар: толкаем d5! Белым придётся либо закрыть центр ходом e5 (отдавая нам шикарное поле e4!), либо разменяться с полным равенством.',
+            uk: 'Точний удар 9...d5! Білі або віддадуть нам форпост e4 після e5, або повністю зрівняють гру.',
+            en: 'Strike in the center with ...d5! If White pushes e5, your knight leaps into a dream outpost on e4.',
+          },
+        },
+        19: {
+          tag: { ru: 'Форпост e4!', uk: 'Форпост e4!', en: 'Outpost e4!' },
+          explanation: {
+            ru: 'Прыгаем конём на идеальное поле e4! Конь стоит как влитой, дальше выводим Be7 и спокойно рокируем.',
+            uk: 'Стрибаємо конем на ідеальне поле e4 — далі Be7 і спокійна рокіровка!',
+            en: 'Leap into the dream e4-outpost! Next come Be7 and O-O with a rock-solid position.',
+          },
+        },
+      },
+    },
+    {
+      id: 'moscow-b-maroczy-dragon',
+      title: {
+        ru: 'Московский · зажим 5. c4 (возврат в Дракон)',
+        uk: 'Московський · затиск 5. c4 (повернення в Дракон)',
+        en: 'Moscow · 5.c4 Maroczy (Back to Dragon)',
+      },
+      summary: {
+        ru: 'Если белые после размена слонов играют 5. c4 (структура Мароци), спокойно переходим обратно в любимую расстановку Дракона с g6 и Bg7!',
+        uk: 'Якщо білі грають 5. c4 (затиск Мароці), спокійно повертаємося до улюбленої схеми Дракона з g6 і Bg7!',
+        en: 'When White chooses 5.c4 (Maroczy Bind), smoothly transition right back into your favorite Dragon structure with ...g6 and ...Bg7!',
+      },
+      forkPly: 8,
+      forkReplacedSan: 'O-O',
+      forkReason: {
+        ru: 'На 5-м ходе белые вместо 5. O-O играют 5. c4, беря под контроль поле d5. Размениваем пешку d4 и возвращаемся в родной Дракон с фианкетто g6 + Bg7 — без белопольного слона белым очень трудно атаковать нашего короля!',
+        uk: 'На 5-му ході білі грають 5. c4 замість 5. O-O. Спокійно переходимо в рідний Дракон через g6 + Bg7!',
+        en: 'On move 5 White chooses 5.c4 instead of 5.O-O. Trade on d4 and steer right back into a comfortable Dragon with g6 + Bg7.',
+      },
+      completionSummary: {
+        ru: 'Слон Дракона снова правит большой диагональю, а без своего белопольного слона белые не могут создать никакой атаки на твоего короля!',
+        uk: 'Слон Дракона знову на великій діагоналі, а без білопольного слона атака білих беззуба!',
+        en: 'Your Dragon bishop rules the long diagonal again, and with light-squared bishops traded, your king is completely safe.',
+      },
+      sans: [
+        'e4', 'c5', 'Nf3', 'd6', 'Bb5+', 'Bd7', 'Bxd7+', 'Qxd7', 'c4', 'Nc6',
+        'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'O-O', 'Bg7',
+      ],
+      moveNotes: {
+        1: {
+          tag: { ru: 'Старт Сицилианки', uk: 'Старт Сицилійської', en: 'Sicilian Start' },
+          explanation: {
+            ru: 'Начинаем Сицилианскую.',
+            uk: 'Починаємо Сицилійську.',
+            en: 'Open with the Sicilian pawn.',
+          },
+        },
+        3: {
+          tag: { ru: 'Наш ход Дракона', uk: 'Наш хід Дракона', en: 'Dragon Setup' },
+          explanation: {
+            ru: 'Играем наш стандартный 2...d6.',
+            uk: 'Граємо стандартний 2...d6.',
+            en: 'Play your standard 2...d6.',
+          },
+        },
+        5: {
+          tag: { ru: 'Размен 3...Bd7!', uk: 'Розмін 3...Bd7!', en: 'Trade 3...Bd7!' },
+          explanation: {
+            ru: 'Закрываем шах слоном на d7, снимая связку и предлагая выгодный размен.',
+            uk: 'Закриваємо шах слоном на d7.',
+            en: 'Block the check with Bd7.',
+          },
+        },
+        7: {
+          tag: { ru: 'Отбиваем ферзём', uk: 'Відбиваємо ферзем', en: 'Recapture with Queen' },
+          explanation: {
+            ru: 'Бьём ферзём — поле c6 свободно для нашего коня.',
+            uk: 'Б’ємо ферзем — поле c6 вільне для коня.',
+            en: 'Recapture with the queen to leave c6 open for your knight.',
+          },
+        },
+        9: {
+          tag: { ru: 'Контроль d4', uk: 'Контроль d4', en: 'Control d4' },
+          opponentContext: {
+            ru: 'Белые сыграли 5. c4 вместо 5. O-O — строят зажим Мароци.',
+            uk: 'Білі зіграли 5. c4 замість 5. O-O — будують затиск Мароці.',
+            en: 'White chose 5.c4 instead of 5.O-O, aiming for a Maroczy Bind.',
+          },
+          explanation: {
+            ru: 'Спокойно выводим коня на c6 — берём под контроль d4 и готовим родной Дракон.',
+            uk: 'Виводимо коня на c6, готуючи повернення в Дракон.',
+            en: 'Develop your knight to c6, controlling d4 and preparing your Dragon shell.',
+          },
+        },
+        11: {
+          tag: { ru: 'Размен в центре', uk: 'Розмін у центрі', en: 'Trade on d4' },
+          explanation: {
+            ru: 'Забираем на d4 — открываем линию c и убираем напряжение.',
+            uk: 'Забираємо на d4 — відкриваємо лінію c.',
+            en: 'Capture on d4 to open the c-file.',
+          },
+        },
+        13: {
+          tag: { ru: 'Развитие коня', uk: 'Розвиток коня', en: 'Develop Knight' },
+          explanation: {
+            ru: 'Выводим королевского коня на f6, атакуя центр e4.',
+            uk: 'Виводимо коня на f6 з тиском на e4.',
+            en: 'Develop your kingside knight to f6, pressuring e4.',
+          },
+        },
+        15: {
+          tag: { ru: 'Возврат в Дракон!', uk: 'Повернення в Дракон!', en: 'Back to Dragon!' },
+          explanation: {
+            ru: 'Готовим любимое фианкетто Дракона! Пешка c4 белых делает нашу диагональ g7–a1 ещё сильнее.',
+            uk: 'Готуємо улюблене фіанкетто Дракона — наш слон на g7 буде монстром!',
+            en: 'Prepare your favorite Dragon fianchetto — your g7-bishop will slice straight into d4 and b2.',
+          },
+        },
+        17: {
+          tag: { ru: 'Слон Дракона на месте', uk: 'Слон Дракона на місці', en: 'Dragon Bishop Active' },
+          explanation: {
+            ru: 'Завершаем фианкетто! Дальше рокировка и спокойное давление по большой диагонали и линии c.',
+            uk: 'Завершуємо фіанкетто — далі рокіровка і сильний тиск по діагоналі!',
+            en: 'Complete the fianchetto! Castle next and enjoy smooth pressure along the long diagonal and c-file.',
+          },
+        },
+      },
+    },
+  ],
 };
 
 const COMPILED_CACHE = new Map<string, TrainingLine[]>();
@@ -1186,7 +2328,21 @@ export function getCuratedRepertoireLines(
   const cached = COMPILED_CACHE.get(key);
   if (cached) return cached;
 
-  const compiled = specs.map(compileCuratedLine);
+  const mainSpec = specs[0];
+  const compiled = specs.map((spec, idx) => {
+    const line = compileCuratedLine(spec);
+    if (idx > 0 && mainSpec) {
+      const mergedNotes: Record<number, TrainingMoveNote> = { ...line.moveNotes };
+      for (let i = 0; i < Math.min(spec.sans.length, mainSpec.sans.length); i++) {
+        if (spec.sans[i] !== mainSpec.sans[i]) break;
+        if (!mergedNotes[i] && mainSpec.moveNotes[i]) {
+          mergedNotes[i] = mainSpec.moveNotes[i];
+        }
+      }
+      return { ...line, moveNotes: mergedNotes };
+    }
+    return line;
+  });
   COMPILED_CACHE.set(key, compiled);
   return compiled;
 }

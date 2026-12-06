@@ -110,6 +110,7 @@ export function TrainerPage() {
   const initialVariation = searchParams.get('variation') || '';
   const initialSideParam = searchParams.get('side');
   const stageParam = searchParams.get('stage') || '';
+  const isDeviationsStage = stageParam === 'deviations';
   const trackVarParam = searchParams.get('trackVar') || initialVariation;
   const fromCourse = searchParams.get('fromCourse') === '1';
   const rawMode = searchParams.get('mode');
@@ -802,12 +803,15 @@ export function TrainerPage() {
     }
     if (!currentLine.length) return 0;
     const forkBase =
-      activeTrainingLine && activeTrainingLine.forkPly > 0 && stepIdx >= activeTrainingLine.forkPly
+      !isDeviationsStage &&
+      activeTrainingLine &&
+      activeTrainingLine.forkPly > 0 &&
+      stepIdx >= activeTrainingLine.forkPly
         ? activeTrainingLine.forkPly
         : 0;
     const span = Math.max(1, currentLine.length - forkBase);
     return Math.min(100, Math.max(0, Math.round(((stepIdx - forkBase) / span) * 100)));
-  }, [activeTrainingLine, cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
+  }, [activeTrainingLine, cardIdx, currentLine.length, isDeviationsStage, mode, sparringScores.length, srsCards.length, status, stepIdx]);
 
   // Board arrows: hovered move chip > hover pill arrow > click-pinned arrow > refutation arrow > Level 2 hint arrow
   const arrows: BoardArrow[] = useMemo(() => {
@@ -1320,7 +1324,7 @@ export function TrainerPage() {
   const learnedCount = useMemo(() => srsCards.filter((c) => c.reps >= 1).length, [srsCards]);
 
   const selectLearnLine = useCallback(
-    (targetIdx: number, startAtFork = true) => {
+    (targetIdx: number, startAtFork = !isDeviationsStage) => {
       if (!trainingLines.length) return;
       const safeIdx = ((targetIdx % trainingLines.length) + trainingLines.length) % trainingLines.length;
       const target = trainingLines[safeIdx];
@@ -1328,8 +1332,9 @@ export function TrainerPage() {
       clearFeedbackOverlays();
       setBranchMenuOpen(false);
       setLineIdx(safeIdx);
+      const allowForkJump = startAtFork && !isDeviationsStage;
       const startStep =
-        startAtFork && target && target.forkPly > 0 && target.forkPly < target.steps.length
+        allowForkJump && target && target.forkPly > 0 && target.forkPly < target.steps.length
           ? target.forkPly
           : 0;
       setStepIdx(startStep);
@@ -1341,7 +1346,7 @@ export function TrainerPage() {
       setLastMove(prev ? { from: prev.uci.slice(0, 2), to: prev.uci.slice(2, 4) } : null);
       setRatingBadge(prev ? { square: prev.uci.slice(2, 4), rating: 'book' } : null);
     },
-    [clearFeedbackOverlays, trainingLines],
+    [clearFeedbackOverlays, isDeviationsStage, trainingLines],
   );
 
   const restartSession = (asRecall = false, fromMoveOne = false) => {
@@ -1362,6 +1367,7 @@ export function TrainerPage() {
     } else {
       const startStep =
         !fromMoveOne &&
+        !isDeviationsStage &&
         activeTrainingLine &&
         activeTrainingLine.forkPly > 0 &&
         activeTrainingLine.forkPly < activeTrainingLine.steps.length
@@ -1378,7 +1384,7 @@ export function TrainerPage() {
 
   const switchLearnLine = (delta: number) => {
     if (!trainingLines.length) return;
-    selectLearnLine(lineIdx + delta, true);
+    selectLearnLine(lineIdx + delta, !isDeviationsStage);
   };
 
   const handleProgressiveHint = () => {
@@ -1478,7 +1484,10 @@ export function TrainerPage() {
     setDemoPlaying(true);
 
     const demoStartIdx =
-      activeTrainingLine && activeTrainingLine.forkPly > 0 && activeTrainingLine.forkPly < currentLine.length
+      !isDeviationsStage &&
+      activeTrainingLine &&
+      activeTrainingLine.forkPly > 0 &&
+      activeTrainingLine.forkPly < currentLine.length
         ? activeTrainingLine.forkPly
         : 0;
 
@@ -1516,9 +1525,10 @@ export function TrainerPage() {
             setDemoPlaying(false);
             setDemoCaption('');
             setDemoStep(null);
-            // Reset cleanly to the branch fork (or variation entry fork) so user can practice immediately!
-            const targetStep =
-              activeTrainingLine && activeTrainingLine.forkPly > 0
+            // Reset cleanly to Move 1 in Deviations, or to the branch fork in Main Lines
+            const targetStep = isDeviationsStage
+              ? 0
+              : activeTrainingLine && activeTrainingLine.forkPly > 0
                 ? activeTrainingLine.forkPly
                 : Math.min(Math.max(0, entryPlyCount), Math.max(0, currentLine.length - 1));
             setStepIdx(targetStep);
@@ -1640,13 +1650,13 @@ export function TrainerPage() {
 
   const courseCoachMood: CoachMood = useMemo(() => {
     if (status === 'correct' || status === 'complete') return 'happy';
-    if (status === 'checking' || status === 'reviewing_mistake' || hintLevel > 0) return 'thinking';
+    if (status === 'checking' || status === 'reviewing_mistake') return 'thinking';
     if (mode === 'sparring') {
       if (sparringOpponentSlipped || sparringOpponentThinking) return 'thinking';
       if (sparringBanner?.tone === 'good') return 'happy';
     }
     return 'neutral';
-  }, [hintLevel, mode, sparringBanner?.tone, sparringOpponentSlipped, sparringOpponentThinking, status]);
+  }, [mode, sparringBanner?.tone, sparringOpponentSlipped, sparringOpponentThinking, status]);
 
   const courseBackUrl = `/opening/${encodeURIComponent(selectedFamilyId)}?side=${playSide}${
     trackVarParam || activeVariation?.id
@@ -2153,6 +2163,7 @@ export function TrainerPage() {
 
               <div className="flex shrink-0 items-center gap-1">
                 {!demoPlaying &&
+                  !isDeviationsStage &&
                   (activeTrainingLine.forkPly > 0 && stepIdx >= activeTrainingLine.forkPly ? (
                     <button
                       type="button"
@@ -2210,7 +2221,7 @@ export function TrainerPage() {
                       <button
                         key={ln.id}
                         type="button"
-                        onClick={() => selectLearnLine(idx, true)}
+                        onClick={() => selectLearnLine(idx, !isDeviationsStage)}
                         className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
                           isActive
                             ? 'bg-[#2a3328] text-white'
@@ -2496,7 +2507,7 @@ export function TrainerPage() {
                   </p>
                 ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
                   <div className="flex flex-col gap-1.5">
-                    {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
+                    {!recallPass && activeMoveNote?.opponentContext && (
                       <p className="text-[12.5px] font-extrabold leading-snug text-[#5b667a]">
                         <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" {...richMoveProps} />
                       </p>
@@ -2506,23 +2517,19 @@ export function TrainerPage() {
                         text={
                           recallPass && hintLevel === 0
                             ? getCoachTrainerSpeech(coachId, 'recall_turn', lang)
-                            : hintLevel === 0
-                              ? activeMoveNote
-                                ? activeMoveNote.explanation[lang]
-                                : ideaHint?.isEntryMove
-                                  ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
-                                      variationTitle: activeVariationTitle,
-                                    })
-                                  : (ideaHint?.idea ?? t.trainer.yourTurn)
-                              : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
+                            : activeMoveNote
+                              ? activeMoveNote.explanation[lang]
+                              : (ideaHint?.idea ?? t.trainer.yourTurn)
                         }
                         theme="light"
                         {...richMoveProps}
                       />
-                      {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
-                        expectedUci) && (
-                        <>
-                          {' '}
+                    </p>
+                    {hintLevel >= 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#f1f5f9] px-3 py-1.5 text-[13px] font-extrabold text-[#2b3445]">
+                        <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#d97706]" />
+                        <span>{ideaHint?.pieceNudge ?? t.trainer.yourTurn}</span>
+                        {hintLevel === 2 && expectedUci && (
                           <InlineMovePill
                             fen={baseFen}
                             uci={expectedUci}
@@ -2537,9 +2544,9 @@ export function TrainerPage() {
                               handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', false)
                             }
                           />
-                        </>
-                      )}
-                    </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
@@ -3071,7 +3078,7 @@ export function TrainerPage() {
                 </span>
               </div>
 
-              {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
+              {!recallPass && activeMoveNote?.opponentContext && (
                 <p className="text-[13px] font-bold leading-snug text-[#98a4b8]">
                   <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" {...richMoveProps} />
                 </p>
@@ -3082,19 +3089,19 @@ export function TrainerPage() {
                   text={
                     recallPass && hintLevel === 0
                       ? t.trainer.yourTurn
-                      : hintLevel === 0
-                        ? activeMoveNote
-                          ? activeMoveNote.explanation[lang]
-                          : (ideaHint?.idea ?? t.trainer.yourTurn)
-                        : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
+                      : activeMoveNote
+                        ? activeMoveNote.explanation[lang]
+                        : (ideaHint?.idea ?? t.trainer.yourTurn)
                   }
                   theme="dark"
                   {...richMoveProps}
                 />
-                {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
-                  expectedUci) && (
-                  <>
-                    {' '}
+              </p>
+              {hintLevel >= 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#242934] px-3 py-2 text-[13px] font-bold text-[#dce4f0]">
+                  <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#f7c631]" />
+                  <span>{ideaHint?.pieceNudge ?? t.trainer.yourTurn}</span>
+                  {hintLevel === 2 && expectedUci && (
                     <InlineMovePill
                       fen={baseFen}
                       uci={expectedUci}
@@ -3109,9 +3116,9 @@ export function TrainerPage() {
                         handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', false)
                       }
                     />
-                  </>
-                )}
-              </p>
+                  )}
+                </div>
+              )}
 
               {playedStepsInLearn.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">

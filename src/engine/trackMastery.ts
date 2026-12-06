@@ -29,11 +29,19 @@ function pct(points: number, maxPoints: number): number {
 
 /**
  * Picks up to 3 top opponent-deviation variations within the opening family
- * that the player must be ready to meet when aiming for `variation` as `side`.
+ * that the opponent can genuinely FORCE against a player aiming for `variation` as `side`.
  *
- * Example: Playing Black -> Sicilian Dragon (5...g6), White's early deviations are
- * Alapin (2. c3), Closed (2. Nc3), Smith-Morra (2. d4), Moscow (3. Bb5+) — i.e.,
- * sibling variations whose defining trigger move is played by the OPPONENT!
+ * Mathematical compatibility rule:
+ * Compare sibling `v.baseMoves` against `variation.baseMoves` from ply 1 and find the FIRST
+ * divergence ply `k`:
+ *  - If `v.baseMoves` has no divergence (it is just a shorter prefix of `variation`), skip it.
+ *  - If the move at `v.baseMoves[k]` belongs to `oppSide` (the opponent deviated FIRST while
+ *    every prior move by our side stayed true to our repertoire!), keep `v`.
+ *  - If the move at `v.baseMoves[k]` belongs to `side` (our side would have had to abandon its
+ *    own move order — e.g. 5...Nc6 Richter-Rauzer when studying 5...g6 Dragon!), reject `v`.
+ *  - Deduplicate by the opponent's divergence move `(ply, uci)` so two siblings for the exact
+ *    same opponent move (e.g. Smith-Morra Accepted & Declined both after 2. d4) don't crowd out
+ *    distinct deviations like Alapin (2. c3) or Closed (2. Nc3).
  */
 export function getOpponentDeviationsForTrack(
   family: OpeningFamilyTree,
@@ -44,7 +52,43 @@ export function getOpponentDeviationsForTrack(
   const siblings = family.variations.filter((v) => v.id !== variation.id);
   if (!siblings.length) return [];
 
-  // Prefer sibling variations where the opponent makes the defining deviation move (early or mid)
+  const targetBase = variation.baseMoves;
+  const compatible: Array<{ v: OpeningVariation; divKey: string }> = [];
+
+  for (const v of siblings) {
+    if (!v.baseMoves.length) continue;
+    let firstDiffIdx = -1;
+    for (let i = 0; i < v.baseMoves.length; i++) {
+      const targetStep = targetBase[i];
+      if (!targetStep || targetStep.uci !== v.baseMoves[i].uci) {
+        firstDiffIdx = i;
+        break;
+      }
+    }
+    // Skip shorter strict prefixes of our own variation (e.g. generic "Modern Variations" 2. Nf3 d6)
+    if (firstDiffIdx < 0) continue;
+
+    const divStep = v.baseMoves[firstDiffIdx];
+    const divMover: Side = divStep.ply % 2 === 1 ? 'white' : 'black';
+    if (divMover !== oppSide) continue;
+
+    compatible.push({ v, divKey: `${divStep.ply}:${divStep.uci}` });
+  }
+
+  if (compatible.length > 0) {
+    const sorted = compatible.sort((a, b) => b.v.lineCount - a.v.lineCount);
+    const deduped: OpeningVariation[] = [];
+    const seenKeys = new Set<string>();
+    for (const item of sorted) {
+      if (seenKeys.has(item.divKey)) continue;
+      seenKeys.add(item.divKey);
+      deduped.push(item.v);
+      if (deduped.length >= 3) break;
+    }
+    return deduped;
+  }
+
+  // Fallback for tiny families where every sibling branches on the player's own side
   const opponentTriggered = siblings.filter((v) => {
     const lastBase = v.baseMoves[v.baseMoves.length - 1];
     if (!lastBase) return false;

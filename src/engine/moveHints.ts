@@ -112,72 +112,45 @@ export function buildMoveIdeaHint(
     const fromRank = Number(from[1]);
     const isBackRank = (move.color === 'w' && fromRank === 1) || (move.color === 'b' && fromRank === 8);
 
-    // 0. Variation entry setup move: clean human wording (paired with clickable visual MoveChipCard!)
-    if (isEntryStep && variationLabel) {
-      let entryAction: string;
-      if (isCastling) {
-        entryAction =
-          lang === 'ru'
-            ? `Вход в «${variationLabel}»: сделай рокировку по стартовой схеме.`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: зроби рокірування за стартовою схемою.`
-              : `Entering ${variationLabel}: castle to complete the opening setup.`;
-      } else if (isCapture) {
-        entryAction =
-          lang === 'ru'
-            ? `Вход в «${variationLabel}»: забери фигуру, переходя в схему этого варианта.`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: забери фігуру, переходячи до схеми цього варіанта.`
-              : `Entering ${variationLabel}: make the capture to enter this variation.`;
-      } else if (move.piece === 'p') {
-        entryAction =
-          lang === 'ru'
-            ? `Вход в «${variationLabel}»: продвинь пешку по стартовой схеме варианта.`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: просунь пішака за стартовою схемою варіанта.`
-              : `Entering ${variationLabel}: advance the pawn along the starting setup.`;
-      } else {
-        entryAction =
-          lang === 'ru'
-            ? `Вход в «${variationLabel}»: выведи фигуру по стартовой схеме варианта.`
-            : lang === 'uk'
-              ? `Вхід у «${variationLabel}»: виведи фігуру за стартовою схемою варіанта.`
-              : `Entering ${variationLabel}: develop the piece along the starting setup.`;
+    const wrapHint = (coreIdea: string): MoveIdeaHint => {
+      if (isEntryStep && variationLabel) {
+        const lowerFirst = coreIdea.charAt(0).toLowerCase() + coreIdea.slice(1);
+        return {
+          idea:
+            lang === 'ru'
+              ? `«${variationLabel}»: ${lowerFirst}`
+              : lang === 'uk'
+                ? `«${variationLabel}»: ${lowerFirst}`
+                : `${variationLabel}: ${lowerFirst}`,
+          pieceNudge,
+          isEntryMove: true,
+          entryUci: expectedUci,
+          entrySan: move.san,
+        };
       }
-
-      return {
-        idea: entryAction,
-        pieceNudge,
-        isEntryMove: true,
-        entryUci: expectedUci,
-        entrySan: move.san,
-      };
-    }
+      return { idea: coreIdea, pieceNudge };
+    };
 
     // 1. Castling
     if (isCastling) {
-      return {
-        idea:
-          lang === 'ru'
-            ? 'Убери короля в безопасность (рокировка) и подключи ладью к игре.'
-            : lang === 'uk'
-              ? 'Сховай короля в безпеку (рокірування) та підключи туру до гри.'
-              : 'Castle to tuck your king to safety and activate the rook.',
-        pieceNudge,
-      };
+      return wrapHint(
+        lang === 'ru'
+          ? 'Убери короля в безопасность (рокировка) и подключи ладью к игре.'
+          : lang === 'uk'
+            ? 'Сховай короля в безпеку (рокірування) та підключи туру до гри.'
+            : 'Castle to tuck your king to safety and activate the rook.',
+      );
     }
 
     // 2. Check / forcing attack
     if (givesCheck) {
-      return {
-        idea:
-          lang === 'ru'
-            ? 'Сделай форсирующий ход с шахом — перехвати инициативу с темпом.'
-            : lang === 'uk'
-              ? 'Зроби форсуючий хід із шахом — перехопи ініціативу з темпом.'
-              : 'Deliver a forcing check to seize the initiative with tempo.',
-        pieceNudge,
-      };
+      return wrapHint(
+        lang === 'ru'
+          ? 'Сделай форсирующий ход с шахом — перехвати инициативу с темпом.'
+          : lang === 'uk'
+            ? 'Зроби форсуючий хід із шахом — перехопи ініціативу з темпом.'
+            : 'Deliver a forcing check to seize the initiative with tempo.',
+      );
     }
 
     // 3. Defending an attacked central pawn/piece specifically (e.g., 4. c3 defending d4 against 3...c5!)
@@ -185,15 +158,13 @@ export function buildMoveIdeaHint(
       // Was the attacked piece itself moved to safety?
       if (attackedFriendlies.some((f) => f.sq === from)) {
         const movedName = PIECE_ACC[lang][move.piece] ?? '';
-        return {
-          idea:
-            lang === 'ru'
-              ? `Уведи атакованную фигуру (${movedName}) из-под боя на активное поле.`
-              : lang === 'uk'
-                ? `Відведи атаковану фігуру (${movedName}) з-під бою на активне поле.`
-                : `Move your attacked ${movedName} to safety on an active square.`,
-          pieceNudge,
-        };
+        return wrapHint(
+          lang === 'ru'
+            ? `Уведи атакованную фигуру (${movedName}) из-под боя на активное поле.`
+            : lang === 'uk'
+              ? `Відведи атаковану фігуру (${movedName}) з-під бою на активне поле.`
+              : `Move your attacked ${movedName} to safety on an active square.`,
+        );
       }
 
       // Check if the destination square `to` now defends any attacked friendly (preferring central squares)
@@ -215,8 +186,8 @@ export function buildMoveIdeaHint(
         const pronounUk = defendedTarget.type === 'r' ? 'її' : 'його';
         const isCentralPawn = CENTER_SQUARES.has(defendedTarget.sq) && defendedTarget.type === 'p';
 
-        return {
-          idea: isCentralPawn
+        return wrapHint(
+          isCentralPawn
             ? lang === 'ru'
               ? `Соперник атакует ${targetLabel}${oppRef} — укрепи ${pronounRu} ${pieceWord}, сохранив крепкий центр.`
               : lang === 'uk'
@@ -227,33 +198,28 @@ export function buildMoveIdeaHint(
               : lang === 'uk'
                 ? `Суперник атакує ${targetLabel}${oppRef} — захисти ${pronounUk} ${pieceWord}.`
                 : `Opponent attacks your ${targetLabel}${oppRef} — defend it with a ${pieceWord}.`,
-          pieceNudge,
-        };
+        );
       }
     }
 
     // 4. Captures
     if (isCapture) {
       if (move.piece === 'p' && EXTENDED_CENTER.has(to)) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Вскрой центр разменом пешки и открой линии своим фигурам.'
-              : lang === 'uk'
-                ? 'Розкрий центр розміном пішака й відкрий лінії своїм фігурам.'
-                : 'Capture in the center to open lines for your pieces.',
-          pieceNudge,
-        };
-      }
-      return {
-        idea:
+        return wrapHint(
           lang === 'ru'
-            ? `Отыграй материал или разменяй активную фигуру соперника ${pieceWord}.`
+            ? 'Забери в центре пешкой, вскрывая линии для своих фигур.'
             : lang === 'uk'
-              ? `Відіграй матеріал або розміняй активну фігуру суперника ${pieceWord}.`
-              : `Recapture material or trade off an active opponent piece with your ${pieceWord}.`,
-        pieceNudge,
-      };
+              ? 'Забери в центрі пішаком, розкриваючи лінії для своїх фігур.'
+              : 'Capture in the center to open lines for your pieces.',
+        );
+      }
+      return wrapHint(
+        lang === 'ru'
+          ? `Забери фигуру или разменяй активную фигуру соперника ${pieceWord}.`
+          : lang === 'uk'
+            ? `Забери фігуру або розміняй активну фігуру суперника ${pieceWord}.`
+            : `Recapture material or trade off an active opponent piece with your ${pieceWord}.`,
+      );
     }
 
     // 5. Pawn moves
@@ -262,123 +228,103 @@ export function buildMoveIdeaHint(
       const pawnOffered = oppReplies.some((m) => m.to === to && m.captured === 'p');
 
       if (pawnOffered && (to === 'f4' || to === 'b4' || to === 'c4' || to === 'd4' || to === 'd5' || to === 'c5')) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Подорви центр соперника пешкой или предложи острую гамбитную борьбу ради темпа.'
-              : lang === 'uk'
-                ? 'Підірви центр суперника пішаком або запропонуй гостру гамбітну гру заради темпу.'
-                : 'Challenge the enemy center with a pawn strike or sharp gambit for tempo.',
-          pieceNudge,
-        };
+        return wrapHint(
+          lang === 'ru'
+            ? 'Подорви центр соперника пешкой или предложи острую борьбу ради инициативы.'
+            : lang === 'uk'
+              ? 'Підірви центр суперника пішаком або запропонуй гостру боротьбу заради ініціативи.'
+              : 'Challenge the enemy center with a pawn strike for initiative.',
+        );
       }
 
       if (CENTER_SQUARES.has(to)) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Захвати центр пешкой и открой дороги для своих фигур.'
-              : lang === 'uk'
-                ? 'Захопи центр пішаком і відкрий дороги для своїх фігур.'
-                : 'Claim central space with a pawn and open diagonals for your pieces.',
-          pieceNudge,
-        };
+        return wrapHint(
+          lang === 'ru'
+            ? 'Захвати центр пешкой и открой дороги для своих фигур.'
+            : lang === 'uk'
+              ? 'Захопи центр пішаком і відкрий дороги для своїх фігур.'
+              : 'Claim central space with a pawn and open diagonals for your pieces.',
+        );
       }
 
       if (to === 'g3' || to === 'b3' || to === 'g6' || to === 'b6') {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Подготовь фланговое фианкетто для слона на большую диагональ.'
-              : lang === 'uk'
-                ? 'Підготуй флангове фіанкетто для слона на велику діагональ.'
-                : 'Prepare to fianchetto your bishop onto the long diagonal.',
-          pieceNudge,
-        };
+        return wrapHint(
+          lang === 'ru'
+            ? 'Подготовь фланговое фианкетто для слона на большую диагональ.'
+            : lang === 'uk'
+              ? 'Підготуй флангове фіанкетто для слона на велику діагональ.'
+              : 'Prepare to fianchetto your bishop onto the long diagonal.',
+        );
       }
 
       if (FLANK_PROPHYLAXIS.has(to)) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Сделай профилактический ход крайней пешкой (отгони или не пусти фигуру соперника).'
-              : lang === 'uk'
-                ? 'Зроби профілактичний хід крайнім пішаком (віджени або не пусти фігуру суперника).'
-                : 'Play a prophylactic flank pawn move to keep enemy pieces out or push one back.',
-          pieceNudge,
-        };
+        return wrapHint(
+          lang === 'ru'
+            ? 'Сделай профилактический ход крайней пешкой (отгони или не пусти фигуру соперника).'
+            : lang === 'uk'
+              ? 'Зроби профілактичний хід крайнім пішаком (віджени або не пусти фігуру суперника).'
+              : 'Play a prophylactic flank pawn move to keep enemy pieces out or push one back.',
+        );
       }
 
-      return {
-        idea:
-          lang === 'ru'
-            ? 'Укрепи пешечную цепь пешкой и подготовь плавное развитие фигур.'
-            : lang === 'uk'
-              ? 'Зміцни пішаковий ланцюг пішаком і підготуй плавний розвиток фігур.'
-              : 'Support your pawn chain with a pawn move and prepare smooth development.',
-        pieceNudge,
-      };
+      return wrapHint(
+        lang === 'ru'
+          ? 'Укрепи пешечную цепь и освободи линии для плавного развития фигур.'
+          : lang === 'uk'
+            ? 'Зміцни пішаковий ланцюг і звільни лінії для плавного розвитку фігур.'
+            : 'Support your pawn chain and clear lines for smooth development.',
+      );
     }
 
     // 6. Knight development / jumps
     if (move.piece === 'n') {
       if (isBackRank) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Выведи коня ближе к центру — борись за ключевые центральные поля.'
-              : lang === 'uk'
-                ? 'Виведи коня ближче до центру — борись за ключові центральні поля.'
-                : 'Develop a knight toward the center to fight for key central squares.',
-          pieceNudge,
-        };
-      }
-      return {
-        idea:
+        return wrapHint(
           lang === 'ru'
-            ? 'Переведи коня на более активную стоянку с давлением на позицию соперника.'
+            ? 'Выведи коня ближе к центру — борись за ключевые центральные поля.'
             : lang === 'uk'
-              ? 'Переведи коня на активнішу стоянку з тиском на позицію суперника.'
-              : 'Reposition your knight to increase pressure on the opponent.',
-        pieceNudge,
-      };
+              ? 'Виведи коня ближче до центру — борись за ключові центральні поля.'
+              : 'Develop a knight toward the center to fight for key central squares.',
+        );
+      }
+      return wrapHint(
+        lang === 'ru'
+          ? 'Переведи коня на более активную стоянку с давлением на позицию соперника.'
+          : lang === 'uk'
+            ? 'Переведи коня на активнішу стоянку з тиском на позицію суперника.'
+            : 'Reposition your knight to increase pressure on the opponent.',
+      );
     }
 
     // 7. Bishop development
     if (move.piece === 'b') {
       if (FIANCHETTO_SQUARES.has(to)) {
-        return {
-          idea:
-            lang === 'ru'
-              ? 'Заверши фианкетто — поставь слона на большую диагональ.'
-              : lang === 'uk'
-                ? 'Заверши фіанкетто — постав слона на велику діагональ.'
-                : 'Complete the fianchetto to control the long diagonal.',
-          pieceNudge,
-        };
-      }
-      return {
-        idea:
+        return wrapHint(
           lang === 'ru'
-            ? 'Выведи слона на активную диагональ и приблизь рокировку.'
+            ? 'Заверши фианкетто — поставь слона на большую диагональ.'
             : lang === 'uk'
-              ? 'Виведи слона на активну діагональ і наблизь рокірування.'
-              : 'Activate your bishop along an open diagonal and clear the way to castle.',
-        pieceNudge,
-      };
+              ? 'Заверши фіанкетто — постав слона на велику діагональ.'
+              : 'Complete the fianchetto to control the long diagonal.',
+        );
+      }
+      return wrapHint(
+        lang === 'ru'
+          ? 'Выведи слона на активную диагональ и приблизь рокировку.'
+          : lang === 'uk'
+            ? 'Виведи слона на активну діагональ і наблизь рокірування.'
+            : 'Activate your bishop along an open diagonal and clear the way to castle.',
+      );
     }
 
     // 8. Queen / Rook
     if (move.piece === 'q' || move.piece === 'r') {
-      return {
-        idea:
-          lang === 'ru'
-            ? `Подключи ${PIECE_ACC[lang][move.piece]} к борьбе за открытую линию или давление на центр.`
-            : lang === 'uk'
-              ? `Підключи ${PIECE_ACC[lang][move.piece]} до боротьби за відкриту лінію або тиск на центр.`
-              : `Bring your ${PIECE_ACC[lang][move.piece]} into the fight for an open file or central pressure.`,
-        pieceNudge,
-      };
+      return wrapHint(
+        lang === 'ru'
+          ? `Подключи ${PIECE_ACC[lang][move.piece]} к борьбе за открытую линию или давление на центр.`
+          : lang === 'uk'
+            ? `Підключи ${PIECE_ACC[lang][move.piece]} до боротьби за відкриту лінію або тиск на центр.`
+            : `Bring your ${PIECE_ACC[lang][move.piece]} into the fight for an open file or central pressure.`,
+      );
     }
 
     return fallback;
