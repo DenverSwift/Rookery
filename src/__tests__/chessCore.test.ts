@@ -19,7 +19,11 @@ import {
   classifyGameOpening,
   leakToCustomPuzzle,
 } from '../engine/gameOpeningAnalyzer';
-import { buildOpeningBriefing, HANDCRAFTED_BRIEFINGS } from '../data/openingBriefings';
+import {
+  buildOpeningBriefing,
+  HANDCRAFTED_BRIEFINGS,
+  HANDCRAFTED_VARIATION_LESSONS,
+} from '../data/openingBriefings';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
@@ -677,6 +681,37 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
           // Handcrafted briefings must challenge the opening's own side!
           if (resolved.handcrafted) {
             expect(chess.turn() === 'w' ? 'white' : 'black', `Wrong turn in ${fam.id}`).toBe(resolved.side);
+          }
+        }
+      }
+    }
+
+    // Validate all variation- and side-specific Duolingo-style narrator lessons (e.g. Sicilian Dragon Black & White)
+    expect(Object.keys(HANDCRAFTED_VARIATION_LESSONS).length).toBeGreaterThanOrEqual(2);
+    for (const [key, spec] of Object.entries(HANDCRAFTED_VARIATION_LESSONS)) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${spec.familyId}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+      for (const lang of ['en', 'uk', 'ru'] as const) {
+        const resolved = buildOpeningBriefing(tree, lang, {
+          variationId: spec.variationId,
+          side: spec.side,
+        });
+        expect(resolved.steps.length, `Too few steps in ${key}`).toBeGreaterThanOrEqual(5);
+        expect(resolved.steps[0].kind).toBe('intro');
+        expect((resolved.steps[0].narratorText ?? '').length).toBeGreaterThan(20);
+        for (const step of resolved.steps) {
+          const chess = new Chess(step.fen);
+          if (step.kind === 'move_challenge') {
+            expect(chess.turn() === 'w' ? 'white' : 'black', `Wrong turn in ${key}`).toBe(spec.side);
+            for (const uci of step.acceptedUcis ?? []) {
+              const c = new Chess(step.fen);
+              const m = c.move({
+                from: uci.slice(0, 2),
+                to: uci.slice(2, 4),
+                promotion: uci.length >= 5 ? uci[4] : undefined,
+              });
+              expect(m, `Illegal move ${uci} in ${key}`).not.toBeNull();
+            }
           }
         }
       }

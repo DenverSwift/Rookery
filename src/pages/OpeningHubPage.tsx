@@ -6,8 +6,10 @@ import {
   Check,
   ChevronRight,
   GitBranch,
+  GraduationCap,
   Lock,
   Star,
+  Trophy,
 } from 'lucide-react';
 import { loadFamilyTree } from '../data/openingsLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
@@ -16,6 +18,7 @@ import { computeTrackMastery } from '../engine/trackMastery';
 import { db, getPuzzleStats, makeTrackKey, saveTrackIdeaDone } from '../db/database';
 import { ChessBoard } from '../components/chess/ChessBoard';
 import { SideIcon } from '../components/chess/SideIcon';
+import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { BriefingSession } from '../components/opening/BriefingSession';
 import { useT } from '../i18n/useT';
@@ -170,8 +173,11 @@ export function OpeningHubPage() {
 
   const briefing = useMemo(() => {
     if (!family) return null;
-    return buildOpeningBriefing(family, lang);
-  }, [family, lang]);
+    return buildOpeningBriefing(family, lang, {
+      variationId: activeVariation?.id,
+      side: selectedSide,
+    });
+  }, [activeVariation?.id, family, lang, selectedSide]);
 
   const trackMastery = useMemo(() => {
     if (!family || !activeVariation) return null;
@@ -203,19 +209,6 @@ export function OpeningHubPage() {
     trackMap,
   ]);
 
-  const handleCompleteIdeaLesson = async (quizScore: number, quizTotal: number) => {
-    if (!family || !activeVariation) return;
-    const saved = await saveTrackIdeaDone({
-      familyId: family.id,
-      side: selectedSide,
-      variationId: activeVariation.id,
-      quizScore,
-      quizTotal,
-    });
-    setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
-    setIdeaOpen(false);
-  };
-
   const launchStage = (stageId: CourseStageId) => {
     if (!family || !activeVariation || !trackMastery) return;
     setActiveTrack({ familyId: family.id, side: selectedSide, variationId: activeVariation.id });
@@ -246,11 +239,34 @@ export function OpeningHubPage() {
     }
   };
 
+  const handleCompleteIdeaLesson = async (
+    quizScore: number,
+    quizTotal: number,
+    goToMainLines?: boolean,
+  ) => {
+    if (!family || !activeVariation) return;
+    const saved = await saveTrackIdeaDone({
+      familyId: family.id,
+      side: selectedSide,
+      variationId: activeVariation.id,
+      quizScore,
+      quizTotal,
+    });
+    setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
+    setIdeaOpen(false);
+    if (goToMainLines) {
+      const baseQuery = `opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
+        activeVariation.id,
+      )}&side=${selectedSide}&fromCourse=1`;
+      navigate(`/train?${baseQuery}&mode=learn&stage=lines`);
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6">
-        <div className="aspect-square w-full max-w-[600px] animate-pulse rounded-2xl bg-[#242934] lg:w-[min(calc(100vh-80px),680px)]" />
-        <div className="h-[520px] flex-1 animate-pulse rounded-2xl bg-[#242934] lg:h-[min(calc(100vh-36px),780px)] lg:max-w-[530px]" />
+        <div className="aspect-square w-full max-w-[600px] animate-pulse rounded-2xl bg-[#242934] lg:w-[min(calc(100vh-56px),680px)]" />
+        <div className="h-[520px] flex-1 animate-pulse rounded-2xl bg-[#242934] lg:h-[min(calc(100vh-36px),800px)] lg:max-w-[530px]" />
       </div>
     );
   }
@@ -271,15 +287,16 @@ export function OpeningHubPage() {
   }
 
   const openingTitle = localizeOpeningName(family.id, family.name, lang);
+  const variationTitle = localizeVariationName(activeVariation.name, lang);
 
   if (ideaOpen) {
     return (
       <BriefingSession
         briefing={briefing}
-        openingTitle={`${openingTitle} · ${localizeVariationName(activeVariation.name, lang)}`}
+        openingTitle={`${openingTitle} · ${variationTitle}`}
         sideOverride={selectedSide}
         lang={lang}
-        onComplete={(score, total) => void handleCompleteIdeaLesson(score, total)}
+        onComplete={(score, total, goNext) => void handleCompleteIdeaLesson(score, total, goNext)}
         onClose={() => setIdeaOpen(false)}
       />
     );
@@ -303,13 +320,70 @@ export function OpeningHubPage() {
   };
 
   const activeStage = trackMastery.stages[trackMastery.activeStageIndex];
+
+  // Live Mikhail one-line coaching summary tailored to the active stage & variation
+  const coachTip = (() => {
+    if (trackMastery.totalPercent >= 100) {
+      return lang === 'ru'
+        ? `Отличная работа! «${variationTitle}» доведён до 100% — можешь шлифовать спарринг или брать новую ветку.`
+        : lang === 'uk'
+          ? `Чудова робота! «${variationTitle}» доведено до 100% — можеш шліфувати спаринг або брати нову гілку.`
+          : `Mastered! "${variationTitle}" is at 100% — keep sharp in sparring or pick a new variation.`;
+    }
+    switch (activeStage.id) {
+      case 'idea':
+        return lang === 'ru'
+          ? `Начнём с «${variationTitle}»: покажу главную фишку на пальцах, план в 3 правила и первый ход на доске.`
+          : lang === 'uk'
+            ? `Почнемо з «${variationTitle}»: покажу головну фішку, план у 3 правила й перший хід на дошці.`
+            : `Let’s start "${variationTitle}": core weapon, 3-rule gameplan, and your first move on the board.`;
+      case 'lines':
+        return lang === 'ru'
+          ? `Закрепим ${activeStage.targetCount} ключевых ходов ветки «${variationTitle}» до уверенного автоматизма.`
+          : lang === 'uk'
+            ? `Закріпимо ${activeStage.targetCount} ключових ходів гілки «${variationTitle}» до автоматизму.`
+            : `Lock in ${activeStage.targetCount} core moves of "${variationTitle}" until they feel automatic.`;
+      case 'tactics':
+        return lang === 'ru'
+          ? `Решим ${Math.max(1, activeStage.targetCount - activeStage.currentCount)} типовых тактических задач, чтобы видеть ловушки с первого взгляда.`
+          : lang === 'uk'
+            ? `Вирішимо ${Math.max(1, activeStage.targetCount - activeStage.currentCount)} типових тактичних задач, щоб бачити пастки з першого погляду.`
+            : `Solve ${Math.max(1, activeStage.targetCount - activeStage.currentCount)} thematic tactics so you spot traps instantly.`;
+      case 'deviations':
+        return lang === 'ru'
+          ? `Соперники часто уходят в сторону — разберём ${activeStage.targetCount} популярных отклонения.`
+          : lang === 'uk'
+            ? `Суперники часто ухиляються — розберемо ${activeStage.targetCount} популярні відхилення.`
+            : `Opponents love sidelines — let’s prep ${activeStage.targetCount} common early deviations.`;
+      case 'sparring':
+        return lang === 'ru'
+          ? 'Проверим ветку в живом спарринге против бота с непредсказуемыми ответами.'
+          : lang === 'uk'
+            ? 'Перевіримо гілку в живому спарингу проти бота з непередбачуваними ходами.'
+            : 'Test your prep in live bot sparring against realistic club replies.';
+      case 'real_games':
+        return lang === 'ru'
+          ? 'Подключи партии с Chess.com, Lichess или PGN — проверим первые 12 ходов против живых людей.'
+          : lang === 'uk'
+            ? 'Підключи партії з Chess.com, Lichess або PGN — перевіримо перші 12 ходів проти реальних гравців.'
+            : 'Import games from Chess.com, Lichess, or PGN to verify your opening against real players.';
+    }
+  })();
+
+  const coachMood: CoachMood =
+    trackMastery.totalPercent >= 100
+      ? 'happy'
+      : activeStage.id === 'real_games' && activeStage.locked
+        ? 'thinking'
+        : 'neutral';
+
   const primaryBtnText =
     trackMastery.totalPercent === 0
       ? lang === 'ru'
-        ? 'Начать обучение'
+        ? `Начать · ${stageLabels[activeStage.id]}`
         : lang === 'uk'
-          ? 'Почати навчання'
-          : 'Start Course'
+          ? `Почати · ${stageLabels[activeStage.id]}`
+          : `Start · ${stageLabels[activeStage.id]}`
       : trackMastery.totalPercent >= 100
         ? lang === 'ru'
           ? 'Повторить курс'
@@ -347,90 +421,95 @@ export function OpeningHubPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
-      {/* LEFT: Full-Scale Live Chessboard showing selected Variation & Side */}
-      <div className="flex w-full shrink-0 flex-col items-center gap-2.5 lg:w-auto">
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-84px),calc(100vw-640px),740px)] lg:max-w-none">
-          <ChessBoard
-            fen={activeVariation.fen || family.rootFen}
-            orientation={selectedSide}
-            interactive={false}
-            lastMove={boardLastMove}
-          />
-
-          <div className="mt-2.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3.5 py-2 text-xs font-extrabold text-[#aeb9cc] transition hover:bg-[#2e3442] hover:text-white"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>{t.nav.openings}</span>
-            </button>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/explore/${family.id}?variation=${encodeURIComponent(activeVariation.id)}`)
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3.5 py-2 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
-              >
-                <GitBranch className="h-4 w-4 text-[#26c2a3]" />
-                <span>{t.nav.explorer}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void toggleFavourite()}
-                className={`flex h-9 w-9 items-center justify-center rounded-xl bg-[#242934] transition hover:bg-[#2e3442] ${
-                  isFav ? 'text-[#f7c631]' : 'text-[#8d99ae] hover:text-white'
-                }`}
-                aria-label="Favourite"
-              >
-                <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* RIGHT: Single-Viewport Course Panel (Side + Variation + Mastery % + 6-Stage Sequence) */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),780px)] lg:min-w-[400px] lg:max-w-[530px]">
-        {/* Header: Opening Title + Track Mastery % */}
-        <div className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h1 className="truncate text-2xl font-black tracking-tight text-white">{openingTitle}</h1>
-            <span className="shrink-0 font-mono text-2xl font-black text-[#81b64c]">
-              {trackMastery.totalPercent}%
-            </span>
-          </div>
-
-          {/* Segmented Mastery Bar: 80% Course + 20% Real Games */}
-          <div className="flex h-2.5 w-full gap-1 overflow-hidden rounded-full bg-[#181b22]">
-            <div className="h-full flex-[80] overflow-hidden rounded-l-full bg-[#181b22]">
+      {/* LEFT: Duolingo Mastery Bar + Full-Scale Live Board (consistent with TrainerPage!) */}
+      <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-56px),calc(100vw-650px),780px)] lg:max-w-none">
+          {/* Segmented Track Mastery Bar above board: 80% Course + 20% Real Games */}
+          <div className="mb-2.5 flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-[#242934] shadow-inner">
+            <div className="h-full flex-[80] overflow-hidden rounded-l-full bg-[#242934]">
               <div
                 className="h-full rounded-l-full bg-[#81b64c] transition-[width] duration-300"
                 style={{ width: `${Math.round((trackMastery.localPercent / 80) * 100)}%` }}
               />
             </div>
-            <div className="h-full flex-[20] overflow-hidden rounded-r-full bg-[#181b22]">
+            <div className="h-full flex-[20] overflow-hidden rounded-r-full bg-[#242934]">
               <div
                 className="h-full rounded-r-full bg-[#4aa3ff] transition-[width] duration-300"
                 style={{ width: `${Math.round((trackMastery.realGamesPercent / 20) * 100)}%` }}
               />
             </div>
           </div>
+
+          <ChessBoard
+            fen={activeVariation.fen || family.rootFen}
+            orientation={selectedSide}
+            interactive={false}
+            lastMove={boardLastMove}
+          />
+        </div>
+      </div>
+
+      {/* RIGHT: Consistent Rookery Course Panel (Header + Pickers + Mikhail + 6 Fillable Progress Bars + 1 CTA) */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]">
+        {/* Consistent Rookery Header Row (matches TrainerPage & ExplorerPage) */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#81b64c] shadow-[0_3px_0_#537c2d]">
+              <GraduationCap className="h-5 w-5 text-white" />
+            </span>
+            <h1 className="truncate text-xl font-black tracking-tight text-white">{openingTitle}</h1>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1b1f27] text-[#98a4b8] transition hover:bg-[#2e3442] hover:text-white"
+              title={t.nav.openings}
+              aria-label={t.nav.openings}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/explore/${family.id}?variation=${encodeURIComponent(activeVariation.id)}`)
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+              title={t.nav.explorer}
+            >
+              <GitBranch className="h-4 w-4 text-[#26c2a3]" />
+              <span className="hidden sm:inline">{t.nav.explorer}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void toggleFavourite()}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl bg-[#1b1f27] transition hover:bg-[#2e3442] ${
+                isFav ? 'text-[#f7c631]' : 'text-[#8d99ae] hover:text-white'
+              }`}
+              aria-label="Favourite"
+            >
+              <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+            </button>
+
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 font-mono text-sm font-black text-[#b0ec74]">
+              <Trophy className="h-4 w-4 text-[#f7c631]" />
+              <span>{trackMastery.totalPercent}%</span>
+            </span>
+          </div>
         </div>
 
-        {/* Track Selectors: Side (Play For / Counter-Play) + Exact Variation */}
-        <div className="flex flex-col gap-2.5">
+        {/* Track Selectors: Side (For / Counter) + Variation */}
+        <div className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#181b22] p-1">
             {sideOptions.map((opt) => (
               <button
                 key={opt.side}
                 type="button"
                 onClick={() => handleChangeSide(opt.side)}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-black transition sm:text-sm ${
+                className={`flex items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-black transition sm:text-sm ${
                   selectedSide === opt.side
                     ? 'bg-[#323949] text-white'
                     : 'text-[#8d99ae] hover:text-white'
@@ -457,36 +536,73 @@ export function OpeningHubPage() {
           />
         </div>
 
-        {/* 6-STAGE LINEAR COURSE SEQUENCE (Zero micro-subtitles, zero jargon!) */}
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
+        {/* Coach Mikhail Compact Guidance Strip */}
+        <div className="flex items-center gap-3 rounded-xl bg-[#1b1f27] p-2.5">
+          <CoachAvatar mood={coachMood} size="sm" />
+          <p className="min-w-0 flex-1 text-[13px] font-bold leading-snug text-[#dce4f0]">
+            {coachTip}
+          </p>
+        </div>
+
+        {/* 6 FILLABLE PROGRESS STAGE BARS (Each block visually fills with its own progress!) */}
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto pr-0.5">
           {trackMastery.stages.map((st, idx) => {
             const isCurrent = idx === trackMastery.activeStageIndex && !st.done;
-            const rightText = st.done
-              ? `${st.maxPoints}%`
-              : st.id === 'idea'
-                ? '0 / 1'
-                : `${st.currentCount} / ${st.targetCount}`;
+            const fillPct = st.done
+              ? 100
+              : Math.min(100, Math.max(0, Math.round((st.points / Math.max(1, st.maxPoints)) * 100)));
+            const isRealGames = st.id === 'real_games';
+            const fillBgClass = isRealGames ? 'bg-[#4aa3ff]/18' : 'bg-[#81b64c]/18';
+            const barLineClass = isRealGames ? 'bg-[#4aa3ff]' : 'bg-[#81b64c]';
+            const countText = st.done
+              ? `${st.points}/${st.maxPoints}%`
+              : `${st.currentCount}/${st.targetCount}`;
 
             return (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => launchStage(st.id)}
-                className={`group flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition ${
+                className={`group relative flex min-h-[52px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2.5 text-left transition ${
                   isCurrent
-                    ? 'bg-[#223225] ring-2 ring-[#81b64c]/60'
-                    : st.done
-                      ? 'bg-[#1d232c] hover:bg-[#262d39]'
-                      : 'bg-[#1b1f27] hover:bg-[#262c38]'
+                    ? 'bg-[#202d24] ring-2 ring-[#81b64c]/80'
+                    : 'bg-[#191d26] hover:bg-[#232937]'
                 }`}
               >
+                {/* Horizontal Background Progress Fill */}
+                {fillPct > 0 && (
+                  <span
+                    className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-300 ${fillBgClass}`}
+                    style={{ width: `${fillPct}%` }}
+                    aria-hidden="true"
+                  />
+                )}
+
+                {/* Bottom 3px Progress Track */}
                 <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-black ${
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-black/25"
+                  aria-hidden="true"
+                >
+                  {fillPct > 0 && (
+                    <span
+                      className={`block h-full transition-[width] duration-300 ${barLineClass}`}
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  )}
+                </span>
+
+                {/* Step Status Badge */}
+                <span
+                  className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-black ${
                     st.done
                       ? 'bg-[#81b64c] text-white'
                       : isCurrent
                         ? 'bg-[#81b64c] text-white'
-                        : 'bg-[#2a303e] text-[#8d99ae]'
+                        : fillPct > 0
+                          ? isRealGames
+                            ? 'bg-[#4aa3ff]/25 text-[#8cc8ff]'
+                            : 'bg-[#81b64c]/25 text-[#b0ec74]'
+                          : 'bg-[#282f3d] text-[#8d99ae]'
                   }`}
                 >
                   {st.done ? (
@@ -498,23 +614,41 @@ export function OpeningHubPage() {
                   )}
                 </span>
 
+                {/* Stage Title */}
                 <span
-                  className={`min-w-0 flex-1 truncate text-[14.5px] font-extrabold ${
-                    st.done || isCurrent ? 'text-white' : st.locked ? 'text-[#8d99ae]' : 'text-[#dce4f0]'
+                  className={`relative z-10 min-w-0 flex-1 truncate text-[14.5px] font-extrabold ${
+                    st.done || isCurrent
+                      ? 'text-white'
+                      : st.locked
+                        ? 'text-[#8d99ae]'
+                        : 'text-[#dce4f0]'
                   }`}
                 >
                   {stageLabels[st.id]}
                 </span>
 
-                <span
-                  className={`shrink-0 font-mono text-xs font-black ${
-                    st.done ? 'text-[#b0ec74]' : isCurrent ? 'text-white' : 'text-[#7c879b]'
-                  }`}
-                >
-                  {rightText}
-                </span>
-
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#6c788e] transition group-hover:translate-x-0.5 group-hover:text-white" />
+                {/* Informative Progress Readout: Count + Mastery Weight */}
+                <div className="relative z-10 flex shrink-0 items-center gap-2">
+                  <span
+                    className={`font-mono text-xs font-black ${
+                      st.done
+                        ? 'text-[#b0ec74]'
+                        : fillPct > 0
+                          ? 'text-white'
+                          : isCurrent
+                            ? 'text-[#d7f5ba]'
+                            : 'text-[#8490a6]'
+                    }`}
+                  >
+                    {countText}
+                  </span>
+                  {!st.done && (
+                    <span className="rounded-md bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-black text-[#8d99ae]">
+                      +{st.maxPoints}%
+                    </span>
+                  )}
+                  <ChevronRight className="h-4 w-4 text-[#6c788e] transition group-hover:translate-x-0.5 group-hover:text-white" />
+                </div>
               </button>
             );
           })}

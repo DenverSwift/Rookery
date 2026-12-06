@@ -1,5 +1,6 @@
 import { BookmarkPlus, Check, Play } from 'lucide-react';
 import { MoveRatingBadge, RATING_META } from '../chess/MoveRatingBadge';
+import { CoachAvatar, type CoachMood } from './CoachAvatar';
 import { useT } from '../../i18n/useT';
 import type { CoachFeedback } from '../../types/chess';
 
@@ -39,20 +40,27 @@ export function CoachBubble({
     ? feedback.headline.split(' — ')[0]
     : feedback?.headline ?? '';
 
+  const coachMood: CoachMood =
+    thinking && !feedback
+      ? 'thinking'
+      : !feedback
+        ? 'neutral'
+        : feedback.rating === 'brilliant' ||
+            feedback.rating === 'great' ||
+            feedback.rating === 'best' ||
+            feedback.rating === 'book'
+          ? 'happy'
+          : feedback.rating === 'inaccuracy' ||
+              feedback.rating === 'mistake' ||
+              feedback.rating === 'blunder'
+            ? 'thinking'
+            : 'neutral';
+
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-start gap-3">
-        {/* Neutral Slate Coach Mascot Avatar (keeps semantic colors reserved exclusively for Move Ratings!) */}
-        <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#2e3442] shadow-[0_4px_0_#191d25]"
-          aria-hidden="true"
-        >
-          <img
-            src="/pieces/wN.svg?v=maestro"
-            alt=""
-            className="h-10 w-10 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.3)]"
-          />
-        </div>
+        {/* Coach Mikhail Mascot Avatar with dynamic mood */}
+        <CoachAvatar mood={coachMood} size="md" />
 
         {/* High-Contrast Chess.com White Speech Bubble */}
         <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">

@@ -4,11 +4,17 @@ import type { Lang, OpeningFamilyTree, Side } from '../types/chess';
 import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 
 export type TriText = { en: string; uk: string; ru: string };
+export type BriefingCoachMood = 'neutral' | 'happy' | 'thinking';
 
 export interface BriefingSlideStep {
-  kind: 'idea' | 'plan';
+  kind: 'intro' | 'idea' | 'plan' | 'warning';
   title: TriText;
-  bullets: [TriText, TriText];
+  /** Optional conversational narrator text spoken directly by Coach Mikhail */
+  narratorText?: TriText;
+  bullets?: TriText[];
+  /** Optional custom CTA button label for this step */
+  ctaLabel?: TriText;
+  mood?: BriefingCoachMood;
   /** SAN moves played from start to reach the visual diagram position */
   moves: string[];
   arrows: Array<{ from: string; to: string; tone: 'green' | 'blue' | 'orange' }>;
@@ -22,6 +28,8 @@ export interface BriefingMoveChallengeStep {
   moves: string[];
   /** Accepted SAN moves (first is canonical best/thematic move) */
   acceptedSans: string[];
+  /** Arrows displayed on the board after the user plays the right move */
+  solvedArrows?: Array<{ from: string; to: string; tone: 'green' | 'blue' | 'orange' }>;
   explanation: TriText;
 }
 
@@ -36,21 +44,28 @@ export interface BriefingQuizStep {
   explanation: TriText;
 }
 
+export type BriefingStepSpec = BriefingSlideStep | BriefingMoveChallengeStep | BriefingQuizStep;
+
 export interface OpeningBriefingSpec {
   familyId: string;
+  variationId?: string;
   side: Side;
   handcrafted: boolean;
   tagline: TriText;
-  steps: [BriefingSlideStep, BriefingSlideStep, BriefingMoveChallengeStep, BriefingQuizStep];
+  steps: BriefingStepSpec[];
 }
 
 export interface ResolvedBriefingStep {
-  kind: 'idea' | 'plan' | 'move_challenge' | 'quiz';
+  kind: 'intro' | 'idea' | 'plan' | 'warning' | 'move_challenge' | 'quiz';
   title: string;
+  narratorText?: string;
+  ctaLabel?: string;
+  mood?: BriefingCoachMood;
   fen: string;
   lastMove: { from: string; to: string } | null;
   arrows: BoardArrow[];
-  bullets?: [string, string];
+  solvedArrows?: BoardArrow[];
+  bullets?: string[];
   prompt?: string;
   acceptedUcis?: string[];
   canonicalSan?: string;
@@ -2433,61 +2448,445 @@ export const HANDCRAFTED_BRIEFINGS: Record<string, OpeningBriefingSpec> = {
 };
 
 /**
- * Resolve either a handcrafted Top-20 briefing OR a deterministic, 100%-legal structural briefing
- * generated directly from any ECO OpeningFamilyTree (covering all 108 families at $0/mo).
+ * Variation- and side-specific Duolingo-style story narrator lessons (spoken by Coach Mikhail).
+ * Key format: `${familyId}::${variationId}::${side}` (or `${familyId}::${variationId}`).
+ * Every move sequence is strictly verified by chess.js in Vitest.
  */
-export function buildOpeningBriefing(family: OpeningFamilyTree, lang: Lang): ResolvedOpeningBriefing {
+export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> = {
+  'sicilian-defense::dragon-variation::black': {
+    familyId: 'sicilian-defense',
+    variationId: 'dragon-variation',
+    side: 'black',
+    handcrafted: true,
+    tagline: {
+      en: 'Sharp fianchetto counterattack down the g7–a1 diagonal',
+      uk: 'Гостра контратака фіанкетто по діагоналі g7–a1',
+      ru: 'Острая контратака с фианкетто слона по диагонали g7–a1',
+    },
+    steps: [
+      {
+        kind: 'intro',
+        mood: 'neutral',
+        title: {
+          en: 'Meet the Dragon Variation',
+          uk: 'Знайомство: Варіант дракона',
+          ru: 'Знакомство: Вариант дракона',
+        },
+        narratorText: {
+          en: 'Welcome! I’m Mikhail, and today we’re learning the Sicilian Dragon — one of the sharpest weapons against 1. e4. Black’s pawn chain d6–e7–f7–g6–h7 looks like the Draco constellation, and instead of defending passively, you launch an immediate counterattack.',
+          uk: 'Привіт! Я Михайло, і сьогодні розберемо Варіант дракона — одну з найгостріших відповідей на 1. e4. Пішакова дуга d6–e7–f7–g6–h7 нагадує сузір’я Дракона. Тут чорні не відсиджуються в обороні, а з перших ходів готують зустрічну атаку.',
+          ru: 'Привет! Я Михаил, и сегодня разберём Вариант дракона — один из самых острых ответов на 1. e4. Пешечная дуга d6–e7–f7–g6–h7 напоминает созвездие Дракона. Здесь чёрные не отсиживаются в обороне, а с первых ходов строят встречную атаку.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6'],
+        arrows: [{ from: 'f8', to: 'g7', tone: 'green' }],
+        ctaLabel: {
+          en: 'Show me the key weapon',
+          uk: 'Покажи головну фішку',
+          ru: 'Покажи главную фишку',
+        },
+      },
+      {
+        kind: 'idea',
+        mood: 'neutral',
+        title: {
+          en: 'Black’s Two Cannons',
+          uk: 'Дві гармати чорних',
+          ru: 'Две пушки чёрных',
+        },
+        narratorText: {
+          en: 'Look closely at why White respects the Dragon. You aim two long-range cannons straight at White’s queenside: your dark-squared bishop slices the entire g7–b2 diagonal, while your rook storms down the half-open c-file.',
+          uk: 'Подивись на дошку — ось чому білі поважають Дракона. У тебе відразу дві далекобійні гармати: чорнопольний слон з g7 прострілює всю велику діагональ у b2, а тура заходить на відкриту лінію c проти ферзевого флангу білих.',
+          ru: 'Посмотри на доску — вот почему белые уважают Дракона. У тебя сразу две дальнобойные пушки: слон с g7 простреливает всю большую диагональ прямо в b2, а ладья заходит на полуоткрытую линию c против ферзевого фланга белых.',
+        },
+        bullets: [
+          {
+            en: 'The g7 Dragon Bishop controls the center and aims directly at White’s castled king.',
+            uk: 'Слон на g7 тримає центр і стріляє прямо по ферзевому флангу після довгої рокіровки білих.',
+            ru: 'Слон на g7 контролирует центр и стреляет прямо в короля белых после длинной рокировки.',
+          },
+          {
+            en: 'The c-file is your rook’s highway to attack c3 and c2.',
+            uk: 'Напіввідкрита лінія c — головне шосе для твоєї тури на c8.',
+            ru: 'Полуоткрытая линия c — главное шоссе для твоей ладьи на c8.',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'O-O-O'],
+        arrows: [
+          { from: 'g7', to: 'b2', tone: 'green' },
+          { from: 'a8', to: 'c8', tone: 'blue' },
+          { from: 'c8', to: 'c2', tone: 'blue' },
+        ],
+        ctaLabel: {
+          en: 'How do I play it?',
+          uk: 'Який план далі?',
+          ru: 'Как играть дальше?',
+        },
+      },
+      {
+        kind: 'plan',
+        mood: 'neutral',
+        title: {
+          en: 'Your 3-Rule Gameplan',
+          uk: 'План у 3 простих правила',
+          ru: 'План в 3 простых правила',
+        },
+        narratorText: {
+          en: 'Don’t try to memorize 20 moves right away. Keep these three compass rules in mind and the right moves will start feeling obvious:',
+          uk: 'Не треба зубрити 20 ходів одразу. Тримай у голові три прості орієнтири — і позиція сама підкаже сильні ходи:',
+          ru: 'Не нужно зубрить 20 ходов сразу. Держи в голове три простых ориентира — и позиция сама подскажет правильные ходы:',
+        },
+        bullets: [
+          {
+            en: 'Protect your g7 Dragon Bishop — trading it off weakens all dark squares around your king.',
+            uk: 'Бережи «драконівського» слона на g7 — без нього чорні поля біля короля ослабнуть.',
+            ru: 'Береги «драконовского» слона на g7 — без него чёрные поля у короля станут слабыми.',
+          },
+          {
+            en: 'Route your knight Nc6–e5–c4 and place your rook on c8 to hammer the queenside.',
+            uk: 'Переводь коня маршрутом Кc6–e5–c4 і став туру на c8 під атаку на ферзевий фланг.',
+            ru: 'Переводи коня маршрутом Кc6–e5–c4 и ставь ладью на c8 против ферзевого фланга.',
+          },
+          {
+            en: 'Watch for the classic ...d5 central break or the thematic exchange sacrifice ...Rxc3!',
+            uk: 'Лови момент для підриву центру ...d5 або класичної жертви якості ...Тxc3!',
+            ru: 'Лови момент для подрыва центра ...d5 или классической жертвы качества ...Лxc3!',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'O-O-O', 'Bd7', 'Bc4', 'Rc8'],
+        arrows: [
+          { from: 'c6', to: 'e5', tone: 'green' },
+          { from: 'e5', to: 'c4', tone: 'green' },
+          { from: 'c8', to: 'c3', tone: 'orange' },
+        ],
+        ctaLabel: {
+          en: 'Try it on the board',
+          uk: 'Спробую на дошці',
+          ru: 'Проверю на доске',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        title: {
+          en: 'Your Turn: Launch the Dragon',
+          uk: 'Твій хід: запусти Дракона',
+          ru: 'Твой ход: запусти Дракона',
+        },
+        prompt: {
+          en: 'White just developed both knights to d4 and c3. Play the signature move on the board to open the house for your Dragon Bishop!',
+          uk: 'Білі вивели коней на d4 і c3. Зроби фірмовий хід просто на дошці, щоб відкрити дім для нашого головного слона!',
+          ru: 'Белые вывели коней на d4 и c3. Сделай фирменный ход прямо на доске, чтобы подготовить дом для нашего главного слона!',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3'],
+        acceptedSans: ['g6'],
+        solvedArrows: [{ from: 'f8', to: 'g7', tone: 'green' }],
+        explanation: {
+          en: 'Spot on! 5...g6 clears g7 for your bishop — the heart of the Dragon is ready to fire.',
+          uk: 'Точно в ціль! Хід 5...g6 відкриває поле g7 для слона — серце Варіанта дракона готове до бою.',
+          ru: 'Точно в цель! Ход 5...g6 открывает поле g7 для слона — сердце Варианта дракона готово к бою.',
+        },
+      },
+      {
+        kind: 'warning',
+        mood: 'thinking',
+        title: {
+          en: 'Watch Out: The Yugoslav Attack',
+          uk: 'Головна небезпека: Югославська атака',
+          ru: 'Главная опасность: Югославская атака',
+        },
+        narratorText: {
+          en: 'One last heads-up before we drill the lines: White’s deadliest answer is the Yugoslav Attack (Be3, f3, Qd2, 0-0-0, and h4–h5). They want to trade your g7 bishop with Bh6 and rip open the h-file. Don’t panic — it’s a pure attack race, and your c8 rook hits just as hard!',
+          uk: 'Останнє попередження перед практикою: найжорсткіша відповідь білих — Югославська атака (Сe3, f3, Фd2, 0-0-0 і h4–h5). Вони хочуть розміняти твого слона g7 ходом Сh6 і відкрити лінію h. Не лякайся — це гонка атак, і твоя тура на c8 б’є не слабше!',
+          ru: 'Последнее напутствие перед практикой: самый жёсткий ответ белых — Югославская атака (Сe3, f3, Фd2, 0-0-0 и h4–h5). Они хотят разменять твоего слона g7 ходом Сh6 и вскрыть линию h. Не пугайся — это гонка атак, и твоя ладья на c8 бьёт не слабее!',
+        },
+        bullets: [
+          {
+            en: 'When you see 0-0-0 and h4, never stall — counterattack immediately with Rc8 and Ne5–c4.',
+            uk: 'Бачиш 0-0-0 і h4 — не зволікай: одразу контратакуй на ферзевому фланзі (Тc8, Кe5–c4).',
+            ru: 'Видишь 0-0-0 и h4 — не медли: сразу контратакуй на ферзевом фланге (Лc8, Кe5–c4).',
+          },
+          {
+            en: 'Ready to lock in the exact moves? Let’s head to Main Lines!',
+            uk: 'Готовий закріпити точні ходи гілки? Поїхали в «Основні лінії»!',
+            ru: 'Готов закрепить точные ходы ветки? Поехали в «Основные линии»!',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'O-O-O', 'Bd7', 'h4'],
+        arrows: [
+          { from: 'h4', to: 'h5', tone: 'orange' },
+          { from: 'e3', to: 'h6', tone: 'orange' },
+          { from: 'a8', to: 'c8', tone: 'green' },
+        ],
+        ctaLabel: {
+          en: 'Start Main Lines',
+          uk: 'До основних ліній',
+          ru: 'К основным линиям',
+        },
+      },
+    ],
+  },
+  'sicilian-defense::dragon-variation::white': {
+    familyId: 'sicilian-defense',
+    variationId: 'dragon-variation',
+    side: 'white',
+    handcrafted: true,
+    tagline: {
+      en: 'Crush the Dragon with the Yugoslav Attack: Be3, f3, Qd2, 0-0-0 & h4–h5',
+      uk: 'Зламай Дракона Югославською атакою: Сe3, f3, Фd2, 0-0-0 і h4–h5',
+      ru: 'Пробей Дракона Югославской атакой: Сe3, f3, Фd2, 0-0-0 и h4–h5',
+    },
+    steps: [
+      {
+        kind: 'intro',
+        mood: 'neutral',
+        title: {
+          en: 'How to Beat the Dragon',
+          uk: 'Як грати білими проти Дракона',
+          ru: 'Как пробить Вариант дракона белыми',
+        },
+        narratorText: {
+          en: 'Welcome! Facing the Sicilian Dragon as White? Forget quiet play — the Yugoslav Attack is your cleanest weapon. You build a rock-solid battery with Be3, f3, Qd2, castle queenside, and storm Black’s king with h4–h5.',
+          uk: 'Привіт! Суперник обрав Варіант дракона? Забудь про тиху гру — Югославська атака дає білим пряму атаку на короля. Ставиш схему Сe3, f3, Фd2, рокіруєшся в довгу сторону й штурмуєш h4–h5.',
+          ru: 'Привет! Соперник выбрал Вариант дракона? Забудь про тихую игру — Югославская атака даёт белым прямой штурм короля. Выстраиваешь схему Сe3, f3, Фd2, уходишь в 0-0-0 и накатываешь h4–h5.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'O-O-O'],
+        arrows: [
+          { from: 'e3', to: 'h6', tone: 'green' },
+          { from: 'h2', to: 'h4', tone: 'orange' },
+        ],
+        ctaLabel: {
+          en: 'Show me the winning idea',
+          uk: 'Покажи головну ідею',
+          ru: 'Покажи главную идею',
+        },
+      },
+      {
+        kind: 'idea',
+        mood: 'neutral',
+        title: {
+          en: 'Eliminate the g7 Defender',
+          uk: 'Прибери захисника на g7',
+          ru: 'Убери главного защитника на g7',
+        },
+        narratorText: {
+          en: 'Black’s entire kingside relies on that dark-squared bishop on g7. Your Qd2 + Be3 battery exists for one reason: play Bh6 to trade it off, then rip open the h-file for your rook and queen!',
+          uk: 'Весь королівський фланг чорних тримається на слоні g7. Твоя батарея Фd2 + Сe3 потрібна для одного: зіграй Сh6, розміняй цього слона, і чорний король залишиться без прикриття по лінії h!',
+          ru: 'Весь королевский фланг чёрных держится на слоне g7. Твоя батарея Фd2 + Сe3 нужна ровно для одного: сыграй Сh6, разменяй этого слона — и чёрный король останется голым под матовой атакой по линии h!',
+        },
+        bullets: [
+          {
+            en: 'f3 locks out ...Ng4 so your Be3 stays safe and ready for Bh6.',
+            uk: 'Хід f3 забирає поле g4 у коня, захищаючи твого слона e3.',
+            ru: 'Ход f3 отбирает поле g4 у чёрного коня и укрепляет центр e4.',
+          },
+          {
+            en: 'Once Bh6 trades the Dragon bishop, h4–h5 opens the h-file fast.',
+            uk: 'Після розміну слона на h6 пішак h4–h5 миттєво розкриває лінію h.',
+            ru: 'После размена слона на h6 пешка h4–h5 быстро вскрывает линию h.',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'O-O-O', 'Bd7', 'Bh6'],
+        arrows: [
+          { from: 'h6', to: 'g7', tone: 'green' },
+          { from: 'h2', to: 'h4', tone: 'orange' },
+        ],
+        ctaLabel: {
+          en: 'What is the full plan?',
+          uk: 'Який повний план?',
+          ru: 'Какой полный план?',
+        },
+      },
+      {
+        kind: 'plan',
+        mood: 'neutral',
+        title: {
+          en: 'Yugoslav Attack in 3 Steps',
+          uk: 'Югославська атака в 3 кроки',
+          ru: 'Югославская атака в 3 шага',
+        },
+        narratorText: {
+          en: 'Keep these three rules in mind whenever Black plays ...g6 and ...Bg7:',
+          uk: 'Запам’ятай три кроки проти будь-якого Дракона:',
+          ru: 'Запомни три чётких шага против любого Дракона:',
+        },
+        bullets: [
+          {
+            en: 'Set up Be3, f3, Qd2, and Bc4 (retreating to Bb3 when ...Ne5 arrives).',
+            uk: 'Постав схему Сe3, f3, Фd2 і Сc4 (з відступом Сb3 на Кe5).',
+            ru: 'Поставь схему Сe3, f3, Фd2 и Сc4 (отступая на b3 после Кe5).',
+          },
+          {
+            en: 'Castle long (0-0-0) so your rook joins the attack automatically.',
+            uk: 'Рокіруйся в довгу (0-0-0), щоб обидві тури запрацювали на повну.',
+            ru: 'Уйди в длинную рокировку (0-0-0), чтобы ладья на h1 сразу пошла в штурм.',
+          },
+          {
+            en: 'Push h4–h5 and trade off g7 with Bh6 — mate on h7/h8 is your target.',
+            uk: 'Штовхай h4–h5 і міняй слона ходом Сh6 — ціль мат по лінії h.',
+            ru: 'Толкай h4–h5 и меняй слона ходом Сh6 — главная цель мат по линии h.',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3'],
+        arrows: [
+          { from: 'h2', to: 'h4', tone: 'green' },
+          { from: 'h4', to: 'h5', tone: 'green' },
+          { from: 'c4', to: 'b3', tone: 'blue' },
+        ],
+        ctaLabel: {
+          en: 'Try the key move',
+          uk: 'Спробуй головний хід',
+          ru: 'Проверю на доске',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        title: {
+          en: 'Your Turn: Start the Yugoslav Setup',
+          uk: 'Твій хід: почни Югославську схему',
+          ru: 'Твой ход: начни Югославскую атаку',
+        },
+        prompt: {
+          en: 'Black just played 5...g6! Develop your dark-squared bishop to begin the Yugoslav battery.',
+          uk: 'Чорні щойно зіграли 5...g6! Виведи чорнопольного слона, щоб запустити Югославську батарею.',
+          ru: 'Чёрные только что сыграли 5...g6! Выведи чернопольного слона, чтобы начать Югославскую батарею.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6'],
+        acceptedSans: ['Be3'],
+        solvedArrows: [
+          { from: 'e3', to: 'h6', tone: 'green' },
+          { from: 'd1', to: 'd2', tone: 'blue' },
+        ],
+        explanation: {
+          en: 'Exact! 6. Be3 prepares f3, Qd2, and 0-0-0 — the classic Yugoslav Attack.',
+          uk: 'Точно! 6. Сe3 готує f3, Фd2 і 0-0-0 — класичну Югославську атаку.',
+          ru: 'Точно! 6. Сe3 готовит f3, Фd2 и 0-0-0 — классическую Югославскую атаку.',
+        },
+      },
+      {
+        kind: 'warning',
+        mood: 'thinking',
+        title: {
+          en: 'Watch Black’s Counterplay on c3',
+          uk: 'Стережись контргри чорних на c3',
+          ru: 'Остерегайся контригры на c3',
+        },
+        narratorText: {
+          en: 'Never forget: Black is racing you! Always keep an eye on ...Ne5–c4 and the classic exchange sacrifice ...Rxc3 — keep your king tucked cleanly on b1 (Kb1) when you get a free tempo, and hit first on the h-file!',
+          uk: 'Пам’ятай: це гонка атак! Слідкуй за маневром Кe5–c4 і жертвою якості Тxc3 — за можливості сховай короля ходом Крb1 і бий першим по лінії h!',
+          ru: 'Помни: это гонка атак! Следи за манёвром Кe5–c4 и жертвой качества Лxc3 — при первой паузе спрячь короля ходом Крb1 и пробей линию h раньше соперника!',
+        },
+        bullets: [
+          {
+            en: 'Prophylactic Kb1 avoids nasty checks on the a7–g1 diagonal and protects a2.',
+            uk: 'Профілактичне Крb1 захищає a2 і прибирає шахи з діагоналі a7–g1.',
+            ru: 'Профилактическое Крb1 защищает a2 и убирает короля из-под шахов.',
+          },
+          {
+            en: 'Ready to practice the exact moves? Let’s jump into Main Lines!',
+            uk: 'Готовий відпрацювати точні ходи? Поїхали в «Основні лінії»!',
+            ru: 'Готов отработать точные ходы? Поехали в «Основные линии»!',
+          },
+        ],
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5'],
+        arrows: [
+          { from: 'c8', to: 'c3', tone: 'orange' },
+          { from: 'e5', to: 'c4', tone: 'orange' },
+          { from: 'h2', to: 'h4', tone: 'green' },
+        ],
+        ctaLabel: {
+          en: 'Start Main Lines',
+          uk: 'До основних ліній',
+          ru: 'К основным линиям',
+        },
+      },
+    ],
+  },
+};
+
+function resolveBriefingSpec(spec: OpeningBriefingSpec, lang: Lang): ResolvedOpeningBriefing {
+  const resolvedSteps: ResolvedBriefingStep[] = spec.steps.map((step) => {
+    const pos = replayMovesToPosition(step.moves);
+    switch (step.kind) {
+      case 'intro':
+      case 'idea':
+      case 'plan':
+      case 'warning':
+        return {
+          kind: step.kind,
+          title: step.title[lang],
+          narratorText: step.narratorText?.[lang],
+          ctaLabel: step.ctaLabel?.[lang],
+          mood: step.mood,
+          fen: pos.fen,
+          lastMove: pos.lastMove,
+          arrows: step.arrows.map((a) => ({ from: a.from, to: a.to, color: toneToColor(a.tone) })),
+          bullets: step.bullets?.map((b) => b[lang]),
+        };
+      case 'move_challenge': {
+        const { ucis, canonicalSan } = sanListToUcis(pos.fen, step.acceptedSans);
+        return {
+          kind: 'move_challenge',
+          title: step.title[lang],
+          fen: pos.fen,
+          lastMove: pos.lastMove,
+          arrows: [],
+          solvedArrows: (step.solvedArrows ?? []).map((a) => ({
+            from: a.from,
+            to: a.to,
+            color: toneToColor(a.tone),
+          })),
+          prompt: step.prompt[lang],
+          acceptedUcis: ucis,
+          canonicalSan,
+          explanation: step.explanation[lang],
+        };
+      }
+      case 'quiz':
+        return {
+          kind: 'quiz',
+          title: step.title[lang],
+          fen: pos.fen,
+          lastMove: pos.lastMove,
+          arrows: (step.arrows ?? []).map((a) => ({ from: a.from, to: a.to, color: toneToColor(a.tone) })),
+          question: step.question[lang],
+          options: [step.options[0][lang], step.options[1][lang], step.options[2][lang]],
+          correctIndex: step.correctIndex,
+          explanation: step.explanation[lang],
+        };
+    }
+  });
+
+  return {
+    familyId: spec.familyId,
+    side: spec.side,
+    handcrafted: true,
+    tagline: spec.tagline[lang],
+    steps: resolvedSteps,
+  };
+}
+
+/**
+ * Resolve a variation-specific narrator lesson, handcrafted Top-20 briefing, OR a deterministic,
+ * 100%-legal structural briefing generated directly from any ECO OpeningFamilyTree (108 families, $0/mo).
+ */
+export function buildOpeningBriefing(
+  family: OpeningFamilyTree,
+  lang: Lang,
+  options?: { variationId?: string; side?: Side },
+): ResolvedOpeningBriefing {
+  if (options?.variationId) {
+    const sideKey = options.side ? `${family.id}::${options.variationId}::${options.side}` : '';
+    const varKey = `${family.id}::${options.variationId}`;
+    const varSpec =
+      (sideKey ? HANDCRAFTED_VARIATION_LESSONS[sideKey] : undefined) ??
+      HANDCRAFTED_VARIATION_LESSONS[varKey];
+    if (varSpec) {
+      return resolveBriefingSpec(varSpec, lang);
+    }
+  }
+
   const spec = HANDCRAFTED_BRIEFINGS[family.id];
   if (spec) {
-    const resolvedSteps: ResolvedBriefingStep[] = spec.steps.map((step) => {
-      const pos = replayMovesToPosition(step.moves);
-      switch (step.kind) {
-        case 'idea':
-        case 'plan':
-          return {
-            kind: step.kind,
-            title: step.title[lang],
-            fen: pos.fen,
-            lastMove: pos.lastMove,
-            arrows: step.arrows.map((a) => ({ from: a.from, to: a.to, color: toneToColor(a.tone) })),
-            bullets: [step.bullets[0][lang], step.bullets[1][lang]],
-          };
-        case 'move_challenge': {
-          const { ucis, canonicalSan } = sanListToUcis(pos.fen, step.acceptedSans);
-          return {
-            kind: 'move_challenge',
-            title: step.title[lang],
-            fen: pos.fen,
-            lastMove: pos.lastMove,
-            arrows: [],
-            prompt: step.prompt[lang],
-            acceptedUcis: ucis,
-            canonicalSan,
-            explanation: step.explanation[lang],
-          };
-        }
-        case 'quiz':
-          return {
-            kind: 'quiz',
-            title: step.title[lang],
-            fen: pos.fen,
-            lastMove: pos.lastMove,
-            arrows: (step.arrows ?? []).map((a) => ({ from: a.from, to: a.to, color: toneToColor(a.tone) })),
-            question: step.question[lang],
-            options: [step.options[0][lang], step.options[1][lang], step.options[2][lang]],
-            correctIndex: step.correctIndex,
-            explanation: step.explanation[lang],
-          };
-      }
-    });
-
-    return {
-      familyId: family.id,
-      side: spec.side,
-      handcrafted: true,
-      tagline: spec.tagline[lang],
-      steps: resolvedSteps,
-    };
+    return resolveBriefingSpec(spec, lang);
   }
 
   // Deterministic structural auto-briefing for the remaining rare ECO families (100% chess.js legal!)
