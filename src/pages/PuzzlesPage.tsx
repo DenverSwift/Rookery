@@ -46,6 +46,7 @@ import { detectTruePieceSacrifice } from '../engine/moveClassifier';
 import { stockfish } from '../engine/stockfishClient';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
+import { RichChessText } from '../components/chess/RichChessText';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -1405,13 +1406,15 @@ export function PuzzlesPage() {
                         <MoveRatingBadge rating={verdict.rating} size="lg" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <h3 className="truncate text-[16px] font-black text-white">{verdict.headline}</h3>
+                            <h3 className="truncate text-[16px] font-black text-white">
+                              <RichChessText text={verdict.headline} theme="dark" />
+                            </h3>
                             <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
                               {verdict.evalText}
                             </span>
                           </div>
                           <p className="mt-1 text-[14px] font-bold leading-snug text-[#cbd5e1]">
-                            {verdict.message}
+                            <RichChessText text={verdict.message} theme="dark" />
                           </p>
                         </div>
                       </div>
@@ -1484,10 +1487,16 @@ export function PuzzlesPage() {
                         <CheckCircle2 className="h-9 w-9 text-white" />
                       </span>
                       <p className="text-2xl font-black text-[#58ebd0]">
-                        {verdict?.kind === 'alternative_winning' ? verdict.headline : t.puzzles.solved}
+                        {verdict?.kind === 'alternative_winning' ? (
+                          <RichChessText text={verdict.headline} theme="dark" />
+                        ) : (
+                          t.puzzles.solved
+                        )}
                       </p>
                       {verdict?.kind === 'alternative_winning' && (
-                        <p className="max-w-xs text-sm font-bold text-[#c8d2e3]">{verdict.message}</p>
+                        <p className="max-w-xs text-sm font-bold text-[#c8d2e3]">
+                          <RichChessText text={verdict.message} theme="dark" />
+                        </p>
                       )}
                       {/* Reveal theme tags ONLY after solving (no spoilers before!) */}
                       {current.themes.length > 0 && (

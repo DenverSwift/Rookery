@@ -55,6 +55,7 @@ import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { MoveTokenBadge, RichChessText } from '../components/chess/RichChessText';
 import { SideIcon } from '../components/chess/SideIcon';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -1880,11 +1881,11 @@ export function TrainerPage() {
                     <div className="mb-1.5 flex items-center gap-2">
                       <MoveRatingBadge rating={verdict.rating} size="sm" />
                       <h3 className="text-[15.5px] font-black leading-snug text-[#1b1f27]">
-                        {verdict.headline}
+                        <RichChessText text={verdict.headline} theme="light" />
                       </h3>
                     </div>
                     <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
-                      {verdict.message}
+                      <RichChessText text={verdict.message} theme="light" />
                       {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
                         mode === 'learn' &&
                         !recallPass &&
@@ -1938,27 +1939,37 @@ export function TrainerPage() {
                 ) : mode === 'sparring' ? (
                   <div>
                     <h3 className="mb-1 text-[15.5px] font-black leading-snug text-[#1b1f27]">
-                      {sparringOpponentThinking
-                        ? t.trainer.opponentTurn
-                        : sparringOpponentSlipped
-                          ? lang === 'ru'
-                            ? 'Соперник ошибся!'
-                            : lang === 'uk'
-                              ? 'Суперник помилився!'
-                              : 'Opponent slipped!'
-                          : (sparringBanner?.title ?? t.trainer.yourTurn)}
+                      <RichChessText
+                        text={
+                          sparringOpponentThinking
+                            ? t.trainer.opponentTurn
+                            : sparringOpponentSlipped
+                              ? lang === 'ru'
+                                ? 'Соперник ошибся!'
+                                : lang === 'uk'
+                                  ? 'Суперник помилився!'
+                                  : 'Opponent slipped!'
+                              : (sparringBanner?.title ?? t.trainer.yourTurn)
+                        }
+                        theme="light"
+                      />
                     </h3>
                     <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
-                      {sparringOpponentThinking
-                        ? getCoachTrainerSpeech(coachId, 'sparring_think', lang)
-                        : sparringOpponentSlipped
-                          ? getCoachTrainerSpeech(coachId, 'sparring_slip', lang)
-                          : (sparringBanner?.detail ??
-                            (lang === 'ru'
-                              ? `Играй по плану «${activeVariationTitle}» — я слежу за каждым ходом и подскажу, если соперник зевнёт.`
-                              : lang === 'uk'
-                                ? `Грай за планом «${activeVariationTitle}» — я стежу за кожним ходом.`
-                                : `Play your "${activeVariationTitle}" plan — I’m watching every move.`))}
+                      <RichChessText
+                        text={
+                          sparringOpponentThinking
+                            ? getCoachTrainerSpeech(coachId, 'sparring_think', lang)
+                            : sparringOpponentSlipped
+                              ? getCoachTrainerSpeech(coachId, 'sparring_slip', lang)
+                              : (sparringBanner?.detail ??
+                                (lang === 'ru'
+                                  ? `Играй по плану «${activeVariationTitle}» — я слежу за каждым ходом и подскажу, если соперник зевнёт.`
+                                  : lang === 'uk'
+                                    ? `Грай за планом «${activeVariationTitle}» — я стежу за кожним ходом.`
+                                    : `Play your "${activeVariationTitle}" plan — I’m watching every move.`))
+                        }
+                        theme="light"
+                      />
                     </p>
                   </div>
                 ) : demoPlaying ? (
@@ -1968,20 +1979,25 @@ export function TrainerPage() {
                         <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
                       </>
                     )}
-                    {demoCaption || t.trainer.opponentTurn}
+                    <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="light" />
                   </p>
                 ) : mode === 'learn' && ideaHint ? (
                   <div className="flex flex-col gap-1.5">
                     <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
-                      {recallPass && hintLevel === 0
-                        ? getCoachTrainerSpeech(coachId, 'recall_turn', lang)
-                        : hintLevel === 0
-                          ? ideaHint.isEntryMove
-                            ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
-                                variationTitle: activeVariationTitle,
-                              })
-                            : ideaHint.idea
-                          : ideaHint.pieceNudge}
+                      <RichChessText
+                        text={
+                          recallPass && hintLevel === 0
+                            ? getCoachTrainerSpeech(coachId, 'recall_turn', lang)
+                            : hintLevel === 0
+                              ? ideaHint.isEntryMove
+                                ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
+                                    variationTitle: activeVariationTitle,
+                                  })
+                                : ideaHint.idea
+                              : ideaHint.pieceNudge
+                        }
+                        theme="light"
+                      />
                       {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
                         <>
                           {' '}
@@ -2123,16 +2139,12 @@ export function TrainerPage() {
               <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
                 <div className="flex flex-wrap gap-1.5">
                   {sparringHistory.slice(-10).map((m) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${m.ply}-${m.uci}`}
-                      className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${
-                        m.isOpponentMistake
-                          ? 'bg-[#ffa459]/25 text-[#ffc58f]'
-                          : 'bg-[#2e3442] text-[#d5deed]'
-                      }`}
-                    >
-                      {formatPlySan(m.ply, m.san)}
-                    </span>
+                      san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
+                      side={m.mover}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               </div>
@@ -2142,12 +2154,12 @@ export function TrainerPage() {
               <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
                 <div className="flex flex-wrap gap-1.5">
                   {playedStepsInLearn.slice(-12).map((s) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${s.ply}-${s.uci}`}
-                      className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
-                    >
-                      {formatPlySan(s.ply, s.san)}
-                    </span>
+                      san={formatPlySan(s.ply, s.san)}
+                      side={s.ply % 2 === 1 ? 'white' : 'black'}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               </div>
@@ -2167,7 +2179,9 @@ export function TrainerPage() {
                 <MoveRatingBadge rating={verdict.rating} size="lg" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-[16px] font-black text-white">{verdict.headline}</h3>
+                    <h3 className="truncate text-[16px] font-black text-white">
+                      <RichChessText text={verdict.headline} theme="dark" />
+                    </h3>
                     {'evalText' in verdict && (
                       <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
                         {verdict.evalText}
@@ -2175,7 +2189,7 @@ export function TrainerPage() {
                     )}
                   </div>
                   <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#cbd5e1]">
-                    {verdict.message}
+                    <RichChessText text={verdict.message} theme="dark" />
                     {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
                       mode === 'learn' &&
                       !recallPass &&
@@ -2356,30 +2370,31 @@ export function TrainerPage() {
               </span>
 
               <p className="text-lg font-black text-white">
-                {sparringOpponentThinking
-                  ? t.trainer.opponentTurn
-                  : (sparringBanner?.title ?? t.trainer.yourTurn)}
+                <RichChessText
+                  text={
+                    sparringOpponentThinking
+                      ? t.trainer.opponentTurn
+                      : (sparringBanner?.title ?? t.trainer.yourTurn)
+                  }
+                  theme="dark"
+                />
               </p>
 
               {sparringBanner?.detail && !sparringOpponentThinking && (
                 <p className="max-w-sm text-[13.5px] font-bold leading-snug text-[#98a4b8]">
-                  {sparringBanner.detail}
+                  <RichChessText text={sparringBanner.detail} theme="dark" />
                 </p>
               )}
 
               {sparringHistory.length > 0 && (
                 <div className="mt-1 flex max-h-16 flex-wrap justify-center gap-1 overflow-y-auto">
                   {sparringHistory.slice(-8).map((m) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${m.ply}-${m.uci}`}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${
-                        m.isOpponentMistake
-                          ? 'bg-[#ffa459]/25 text-[#ffc58f]'
-                          : 'bg-[#2e3442] text-[#d5deed]'
-                      }`}
-                    >
-                      {formatPlySan(m.ply, m.san)}
-                    </span>
+                      san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
+                      side={m.mover}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               )}
@@ -2399,17 +2414,17 @@ export function TrainerPage() {
                     <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
                   </>
                 )}
-                {demoCaption || t.trainer.opponentTurn}
+                <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="dark" />
               </p>
               {playedStepsInLearn.length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {playedStepsInLearn.map((s) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${s.ply}-${s.uci}`}
-                      className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]"
-                    >
-                      {formatPlySan(s.ply, s.san)}
-                    </span>
+                      san={formatPlySan(s.ply, s.san)}
+                      side={s.ply % 2 === 1 ? 'white' : 'black'}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               )}
@@ -2437,11 +2452,16 @@ export function TrainerPage() {
               </div>
 
               <p className="text-[15.5px] font-black leading-relaxed text-white">
-                {recallPass && hintLevel === 0
-                  ? t.trainer.yourTurn
-                  : hintLevel === 0
-                    ? ideaHint.idea
-                    : ideaHint.pieceNudge}
+                <RichChessText
+                  text={
+                    recallPass && hintLevel === 0
+                      ? t.trainer.yourTurn
+                      : hintLevel === 0
+                        ? ideaHint.idea
+                        : ideaHint.pieceNudge
+                  }
+                  theme="dark"
+                />
                 {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
                   <>
                     {' '}
@@ -2464,14 +2484,14 @@ export function TrainerPage() {
               </p>
 
               {playedStepsInLearn.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1">
+                <div className="mt-1 flex flex-wrap gap-1.5">
                   {playedStepsInLearn.slice(-8).map((s) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${s.ply}-${s.uci}`}
-                      className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
-                    >
-                      {formatPlySan(s.ply, s.san)}
-                    </span>
+                      san={formatPlySan(s.ply, s.san)}
+                      side={s.ply % 2 === 1 ? 'white' : 'black'}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               )}
@@ -2493,12 +2513,12 @@ export function TrainerPage() {
               {currentCard && currentCard.lineMoves.length > 1 && (
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {currentCard.lineMoves.slice(0, -1).slice(-6).map((m) => (
-                    <span
+                    <MoveTokenBadge
                       key={`${m.ply}-${m.uci}`}
-                      className="rounded-lg bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
-                    >
-                      {formatPlySan(m.ply, m.san)}
-                    </span>
+                      san={formatPlySan(m.ply, m.san)}
+                      side={m.ply % 2 === 1 ? 'white' : 'black'}
+                      theme="dark"
+                    />
                   ))}
                 </div>
               )}
@@ -2626,12 +2646,19 @@ export function TrainerPage() {
                   className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black disabled:opacity-45"
                 >
                   <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
-                  <span>
-                    {hintLevel === 0
-                      ? t.trainer.hintPiece
-                      : hintLevel === 1
-                        ? t.trainer.hintMove
-                        : `${t.trainer.hint}: ${expectedSan}`}
+                  <span className="inline-flex items-center gap-1.5">
+                    {hintLevel === 0 ? (
+                      t.trainer.hintPiece
+                    ) : hintLevel === 1 ? (
+                      t.trainer.hintMove
+                    ) : (
+                      <>
+                        <span>{t.trainer.hint}:</span>
+                        {expectedSan && (
+                          <MoveTokenBadge san={expectedSan} side={playSide} theme="dark" />
+                        )}
+                      </>
+                    )}
                   </span>
                 </button>
               )}

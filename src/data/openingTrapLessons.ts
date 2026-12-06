@@ -97,29 +97,29 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
       {
         kind: 'move_challenge',
         title: {
-          en: 'Trap 1: Don’t Fall for 6...Ng4??',
-          uk: 'Пастка 1: Не попадись на 6...Кg4??',
-          ru: 'Ловушка 1: Не попадись на 6...Кg4??',
+          en: 'Trap 1: The Bait Bishop on e3',
+          uk: 'Пастка 1: Приманка на e3',
+          ru: 'Ловушка 1: Приманка на e3',
         },
         prompt: {
-          en: 'White just played 6. Be3. It looks super tempting to jump 6...Ng4 right now to harass the bishop — DON’T! That walks into 7. Bb5+ winning the knight. Play the safe developing move first.',
-          uk: 'Білі щойно зіграли 6. Сe3. Дуже хочеться одразу стрибнути 6...Кg4 — НЕ РОБИ ЦЬОГО! Це потрапляє під 7. Сb5+ з втратою коня. Зіграй точний розвиваючий хід.',
-          ru: 'Белые только что сыграли 6. Сe3. Рука сама тянется прыгнуть 6...Кg4 и сбить слона — НЕ ДЕЛАЙ ЭТОГО! Это главная ловушка против чёрных: после 7. Сb5+ ты теряешь фигуру. Сыграй точно.',
+          en: 'White just played 6. Be3. It looks super tempting to jump 6...Ng4 right now to harass the bishop — DON’T! That walks straight into a check on b5 winning your knight. Play the safe developing move first.',
+          uk: 'Білі щойно зіграли 6. Сe3. Дуже хочеться одразу стрибнути 6...Кg4 — НЕ РОБИ ЦЬОГО! Це потрапляє під шах на b5 із втратою коня. Зіграй точний розвиваючий хід.',
+          ru: 'Белые только что сыграли 6. Сe3. Рука сама тянется прыгнуть 6...Кg4 и сбить слона — НЕ ДЕЛАЙ ЭТОГО! После шаха 7. Сb5+ ты просто теряешь фигуру. Сыграй точно.',
         },
         voiceByCoach: {
           borg: {
-            en: 'Careful! White bishop on e3 is sneaky bait! Jump horse g4 now = lose horse to check! Put bishop in g7 cave first!',
-            uk: 'Обережно! Слон e3 — хитра приманка! Стрибнеш на g4 — втратиш коня! Став слона на g7!',
+            en: 'Careful! White bishop on e3 is sneaky bait! Jump 6...Ng4 now = lose horse to check! Put bishop in g7 cave first!',
+            uk: 'Обережно! Слон e3 — хитра приманка! Стрибнеш 6...Кg4 — втратиш коня під шах! Спочатку став слона на g7!',
             ru: 'Осторожно! Слон на e3 — приманка! Прыгнешь 6...Кg4 — потеряешь коня под шах! Сначала ставь слона в пещеру g7!',
           },
           lera: {
-            en: 'Wait! Jumping 6...Ng4 looks free, right? Total trap — White checks on b5 and wins your knight! Just develop your g7 bishop first.',
-            uk: 'Стій! 6...Кg4 здається безкоштовним, але це пастка — білі дають шах Сb5+ і забирають коня! Став слона на g7.',
-            ru: 'Стой! Ход 6...Кg4 кажется халявой, но это подстава — белые дают шах Сb5+ и срубают коня! Сначала выведи слона на g7.',
+            en: 'Wait! Jumping 6...Ng4 looks free, right? Total trap — White checks with 7. Bb5+ and wins your knight! Just develop your bishop first.',
+            uk: 'Стій! 6...Кg4 здається безкоштовним, але це пастка — білі дають шах 7. Сb5+ і забирають коня! Став слона на g7.',
+            ru: 'Стой! Ход 6...Кg4 кажется халявой, но это подстава — белые дают шах 7. Сb5+ и срубают коня! Сначала выведи слона на g7.',
           },
           flencher: {
             en: 'Amateurs snap 6...Ng4?? here and lose on move 7 to 7. Bb5+. Don’t be an amateur. Play the real move.',
-            uk: 'Любителі тут грають 6...Кg4?? і програють на 7-му ході. Не будь любителем. Грай правильно.',
+            uk: 'Любителі тут грають 6...Кg4?? і програють на 7-му ході під 7. Сb5+. Не будь любителем. Грай правильно.',
             ru: 'Любители здесь шлёпают 6...Кg4?? и проигрывают на 7-м ходу под 7. Сb5+. Не позорься — сыграй правильно.',
           },
         },
@@ -129,9 +129,9 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
         solvedArrows: [{ from: 'g7', to: 'b2', tone: 'green' }],
         proof: {
           label: {
-            en: 'Why does 6...Ng4?? lose immediately?',
-            uk: 'Чому 6...Кg4?? програє одразу?',
-            ru: 'Почему 6...Кg4?? проигрывает сразу?',
+            en: 'Show why jumping to g4 loses immediately',
+            uk: 'Показати, чому стрибок на g4 програє одразу',
+            ru: 'Показать, почему прыжок на g4 проигрывает сразу',
           },
           baseMoves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3'],
           demoMoves: ['Ng4', 'Bb5+', 'Bd7', 'Qxg4'],
@@ -140,43 +140,43 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
             { from: 'g4', to: 'd7', tone: 'orange' },
           ],
           caption: {
-            en: 'After 6...Ng4?? 7. Bb5+! Bd7 (forced) 8. Qxg4! the d7-bishop is pinned to your king and your knight just vanished for nothing.',
-            uk: 'Після 6...Кg4?? 7. Сb5+! Сd7 8. Фxg4! слон на d7 зв’язаний, а твій кінь просто зник безкоштовно.',
-            ru: 'После 6...Кg4?? 7. Сb5+! Сd7 (вынужденно) 8. Фxg4! слон d7 связан с королём — ты просто остался без коня на 8-м ходу.',
+            en: 'After 7. Bb5+! your bishop is pinned on d7 and White’s queen simply scoops up the knight on g4 for free.',
+            uk: 'Після 7. Сb5+! слон на d7 зв’язаний із королем, і білий ферзь безкоштовно забирає коня на g4.',
+            ru: 'После 7. Сb5+! твой слон на d7 связан с королём — и белый ферзь спокойно забирает коня на g4 даром.',
           },
         },
         explanation: {
-          en: '6...Bg7! Now your king is ready to castle and 7...Ng4 is a REAL threat if White forgets 7. f3. Tap the proof below to see the 6...Ng4?? disaster.',
-          uk: '6...Сg7! Тепер 7...Кg4 стане реальною загрозою, якщо білі забудуть 7. f3. Глянь нижче, як карається 6...Кg4??.',
-          ru: '6...Сg7! Теперь ты готов к рокировке, а 7...Кg4 станет настоящей угрозой, если белые забудут 7. f3. Можешь посмотреть ниже, как наказывается 6...Кg4??.',
+          en: 'Exact! Now your king is ready to castle and 7...Ng4 becomes a REAL threat if White forgets to defend g4. Tap below to see the trap play out on the board.',
+          uk: 'Точно! Тепер 7...Кg4 стане реальною загрозою, якщо білі забудуть захистити g4. Глянь нижче, як карається передчасний стрибок.',
+          ru: 'Точно! Теперь ты готов к рокировке, а 7...Кg4 станет настоящей угрозой, если белые забудут защитить g4. Нажми ниже, чтобы увидеть саму ловушку на доске.',
         },
       },
       {
         kind: 'move_challenge',
         title: {
-          en: 'Trap 2: Punish White Skipping f3 (7. Qd2?)',
-          uk: 'Пастка 2: Покарай білих за пропущене f3 (7. Фd2?)',
-          ru: 'Ловушка 2: Накажи белых за забытое f3 (7. Фd2?)',
+          en: 'Trap 2: White Skipped Defending g4',
+          uk: 'Пастка 2: Білі забули захистити g4',
+          ru: 'Ловушка 2: Белые забыли защитить g4',
         },
         prompt: {
-          en: 'Now you HAVE played 6...Bg7, and White greedily rushed 7. Qd2? without playing 7. f3! Punish them immediately — this time 8. Bb5+ won’t save the bishop.',
-          uk: 'Тепер 6...Сg7 уже зіграно, а білі поспішили 7. Фd2? без 7. f3! Покарай їх одразу — цього разу 8. Сb5+ не рятує слона.',
-          ru: 'Теперь 6...Сg7 уже на доске, а белые поспешили 7. Фd2?, забыв про 7. f3! Накажи их прямо сейчас — на этот раз 8. Сb5+ их не спасёт.',
+          en: 'Now your bishop IS on g7, and White greedily rushed 7. Qd2? without guarding g4! Punish them immediately — this time a check on b5 won’t save their bishop.',
+          uk: 'Тепер слон уже на g7, а білі поспішили 7. Фd2? без захисту g4! Покарай їх одразу — цього разу шах на b5 не рятує слона.',
+          ru: 'Теперь твой слон уже на g7, а белые поспешили 7. Фd2?, забыв защитить g4! Накажи их прямо сейчас — на этот раз шах на b5 их не спасёт.',
         },
         voiceByCoach: {
           borg: {
-            en: 'AHA! White forgot push f3! NOW horse jump g4 SAFE! Go eat white bishop e3!',
-            uk: 'АГА! Білі забули f3! ТЕПЕР кінь на g4 безпечний! З’їдай слона e3!',
-            ru: 'АГА! Белые забыли f3! ТЕПЕРЬ прыжок коня на g4 работает! Сноси слона e3!',
+            en: 'AHA! White forgot guard g4! NOW jump knight safe! Go eat white bishop e3!',
+            uk: 'АГА! Білі забули захистити g4! ТЕПЕР стрибок коня працює! З’їдай слона e3!',
+            ru: 'АГА! Белые забыли защитить g4! ТЕПЕРЬ прыжок коня работает! Сноси слона e3!',
           },
           lera: {
-            en: 'Haha, White got impatient and skipped 7. f3! NOW that knight jump actually works — punish them!',
-            uk: 'Ха, білі забули 7. f3! Тепер стрибок коня реально працює — карай!',
-            ru: 'Ха, белые поторопились и забыли 7. f3! Вот ТЕПЕРЬ тот самый прыжок коня работает — наказывай!',
+            en: 'Haha, White got impatient and left g4 wide open! NOW that knight jump actually works — punish them!',
+            uk: 'Ха, білі забули прикрити g4! Тепер стрибок коня реально працює — карай!',
+            ru: 'Ха, белые поторопились и бросили поле g4! Вот ТЕПЕРЬ тот самый прыжок коня работает — наказывай!',
           },
           flencher: {
             en: 'White skipped 7. f3 and rushed 7. Qd2? like a careless amateur. Make them pay right now.',
-            uk: 'Білі пропустили 7. f3. Змусь їх заплатити прямо зараз.',
+            uk: 'Білі пропустили 7. f3 і зіграли 7. Фd2?. Змусь їх заплатити прямо зараз.',
             ru: 'Белые забыли 7. f3 и шлёпнули 7. Фd2?. Накажи эту бездарность немедленно.',
           },
         },
@@ -186,33 +186,33 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
         afterSolveSans: ['Bb5+', 'Bd7', 'Bxd7+', 'Qxd7'],
         solvedArrows: [{ from: 'g4', to: 'e3', tone: 'green' }],
         explanation: {
-          en: '7...Ng4! Even after 8. Bb5+ Bd7 9. Bxd7+ Qxd7, the White queen on d2 can’t capture g4 (your d7-queen defends it!), so White loses their crucial dark-squared bishop on e3.',
-          uk: '7...Кg4! Навіть після 8. Сb5+ Сd7 9. Сxd7+ Фxd7 ферзь на d2 вже не б’є g4 (його захищає Фd7!), і білі втрачають головного слона e3.',
-          ru: '7...Кg4! Даже после 8. Сb5+ Сd7 9. Сxd7+ Фxd7 белый ферзь с d2 не может взять g4 — и белые неизбежно теряют главного чернопольного слона e3.',
+          en: '7...Ng4! Even after White checks and trades bishops, your queen recaptures on d7 defending g4 — so White loses their crucial dark-squared bishop on e3.',
+          uk: '7...Кg4! Навіть після шаха й розміну слонів твій ферзь бере на d7 і захищає коня — білі неминуче втрачають головного слона e3.',
+          ru: '7...Кg4! Даже после шаха и размена слонов твой ферзь забирает на d7, прикрывая коня — и белые неизбежно теряют главного чернопольного слона e3.',
         },
       },
       {
         kind: 'move_challenge',
         title: {
-          en: 'Trap 3: White Forgets 11. Bb3 (11. h4?)',
-          uk: 'Пастка 3: Білі забули 11. Сb3 (11. h4?)',
-          ru: 'Ловушка 3: Белые забыли 11. Сb3 (11. h4?)',
+          en: 'Trap 3: Premature Flank Attack',
+          uk: 'Пастка 3: Передчасний штурм флангу',
+          ru: 'Ловушка 3: Преждевременный штурм фланга',
         },
         prompt: {
-          en: 'Classic 1800-level club blunder! You played 10...Rc8 X-raying c4, and White tunnel-visioned on attack with 11. h4? instead of retreating 11. Bb3. Win a clean piece!',
-          uk: 'Класичний зевок на 1800 Elo! Ти зіграв 10...Тc8 з рентгеном на c4, а білі полізли в атаку 11. h4? замість 11. Сb3. Виграй чисту фігуру!',
-          ru: 'Классический клубный зевок даже на 1800 Elo! Ты сыграл 10...Лc8 с рентгеном на c4, а белые увлеклись атакой 11. h4?, забыв отступить Сb3. Выиграй чистую фигуру!',
+          en: 'Classic 1800-level club blunder! Your rook X-rays c4, and White tunnel-visioned on attack with 11. h4? instead of retreating their bishop. Win a clean piece!',
+          uk: 'Класичний зевок навіть на 1800 Elo! Твоя тура дає рентген на c4, а білі полізли в атаку 11. h4? замість відступу слоном. Виграй чисту фігуру!',
+          ru: 'Классический клубный зевок даже на 1800 Elo! Твоя ладья держит под рентгеном c4, а белые увлеклись атакой 11. h4?, забыв увести слона. Выиграй чистую фигуру!',
         },
         voiceByCoach: {
           borg: {
             en: 'White forgot hide bishop c4! Smash d4 horse first, then tower on c8 eat c4 bishop for FREE!',
             uk: 'Білі забули сховати слона c4! Бий коня d4, і твоя башта з’їсть слона на c4 безкоштовно!',
-            ru: 'Белые забыли спрятать слона c4! Сначала руби коня на d4 — и твоя башня с c8 заберёт слона c4 бесплатно!',
+            ru: 'Белые забыли спрятать слона c4! Сначала руби коня на d4 — и твоя башня с c8 заберёт слона бесплатно!',
           },
           lera: {
-            en: 'Ooh, free bishop alert! White forgot 11. Bb3 — remove the d4-knight first and watch your c8-rook scoop up c4!',
+            en: 'Ooh, free bishop alert! White forgot to retreat — remove the d4-knight first and watch your c8-rook scoop up c4!',
             uk: 'О, безкоштовний слон! Забери коня на d4, і твоя тура з c8 забере слона c4!',
-            ru: 'Оп, бесплатный слон! Белые забыли Сb3 — сними коня на d4, и твоя ладья с c8 заберёт слона c4!',
+            ru: 'Оп, бесплатный слон! Белые забыли убрать слона — сними коня на d4, и твоя ладья с c8 заберёт фигуру!',
           },
           flencher: {
             en: 'White forgot 11. Bb3 and blundered a full piece to your c8-rook X-ray. Take it.',
@@ -227,22 +227,22 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
         solvedRating: 'brilliant',
         solvedArrows: [{ from: 'c4', to: 'd4', tone: 'green' }],
         explanation: {
-          en: '11...Nxd4! 12. Bxd4 Rxc4! Because the d4-knight was the ONLY defender of Bc4, removing it wins a whole bishop immediately.',
-          uk: '11...Кxd4! 12. Сxd4 Тxc4! Кінь d4 був єдиним захисником слона c4 — знищуємо захисника і забираємо фігуру!',
-          ru: '11...Кxd4! 12. Сxd4 Лxc4! Конь d4 был единственным защитником слона c4 — уничтожение защитника даёт чистую лишнюю фигуру на 12-м ходу.',
+          en: '11...Nxd4! removes the ONLY defender of White’s c4-bishop, and 12...Rxc4! scoops up a clean piece right on move 12.',
+          uk: '11...Кxd4! знищує єдиного захисника слона c4, і 12...Тxc4! приносить чисту зайву фігуру вже на 12-му ході.',
+          ru: '11...Кxd4! уничтожает единственного защитника слона c4, и 12...Лxc4! даёт чистую лишнюю фигуру на 12-м ходу.',
         },
       },
       {
         kind: 'move_challenge',
         title: {
-          en: 'Trap 4: The Legendary 14. Qxa8? Poisoned Rook!',
-          uk: 'Пастка 4: Легендарна отруєна тура 14. Фxa8?!',
-          ru: 'Ловушка 4: Легендарная отравленная ладья 14. Фxa8?!',
+          en: 'Trap 4: The Poisoned Corner Rook',
+          uk: 'Пастка 4: Отруєна тура в кутку',
+          ru: 'Ловушка 4: Отравленная ладья в углу',
         },
         prompt: {
-          en: 'After Black’s central break 9...d5 and mass trades, White got greedy and grabbed your rook with 14. Qxa8? leaving their c1-king helpless. Find the killer quiet move that threatens mate on c2 and traps the White queen!',
-          uk: 'Після прориву 9...d5 білі пожадливіли й забрали туру 14. Фxa8?. Знайди убивчий тихий хід, що загрожує матом на c2 і ловить білого ферзя!',
-          ru: 'После подрыва 9...d5 и разменов в центре белые позарились на ладью 14. Фxa8?, бросив короля c1. Найди убийственный ход — угроза мата на c2 и поимка белого ферзя!',
+          en: 'After mass trades in the center, White got greedy and snatched your corner rook with 14. Qxa8?, abandoning their king on c1. Find the killer move threatening mate on c2 and trapping the queen!',
+          uk: 'Після розмінів у центрі білі пожадливіли й забрали туру 14. Фxa8?, кинувши свого короля. Знайди убивчий хід із погрозою мату на c2 і поїмкою ферзя!',
+          ru: 'После разменов в центре белые позарились на ладью 14. Фxa8?, бросив своего короля. Найди убийственный ход с угрозой мата на c2 и поимкой ферзя!',
         },
         voiceByCoach: {
           borg: {
@@ -271,38 +271,38 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
           { from: 'c7', to: 'c2', tone: 'orange' },
         ],
         explanation: {
-          en: '14...Bf5!! Threatening 15...Qxc2# mate! White’s only way to survive is giving up the queen with 15. Qxf8+ Kxf8 — one of the most famous traps in Sicilian history.',
-          uk: '14...Сf5!! Загрожує мат 15...Фxc2#! Єдиний спосіб вижити — віддати ферзя 15. Фxf8+ Крxf8. Одна з найвідоміших пасток у шахах!',
-          ru: '14...Сf5!! Грозит мат 15...Фxc2#! Единственный способ не получить мат — отдать ферзя ходом 15. Фxf8+ Крxf8. Одна из самых знаменитых ловушек в истории Сицилианки!',
+          en: '14...Bf5!! threatens unstoppable mate on c2! White’s only way to survive is giving up their queen right away — one of the most famous traps in Sicilian history.',
+          uk: '14...Сf5!! загрожує невідворотним матом на c2! Єдиний спосіб вижити — одразу віддати ферзя. Одна з найвідоміших пасток у шахах!',
+          ru: '14...Сf5!! создаёт неотразимую угрозу мата на c2! Единственный способ не получить мат — сразу отдать ферзя. Одна из самых знаменитых ловушек в истории Сицилианки!',
         },
       },
       {
         kind: 'move_challenge',
         title: {
-          en: 'Trap 5: Surviving the Levenfish Attack (6. f4!)',
-          uk: 'Пастка 5: Вижити в Атаці Левенфіша (6. f4!)',
-          ru: 'Ловушка 5: Выжить против Атаки Левенфиша (6. f4!)',
+          en: 'Trap 5: Surviving the Levenfish Attack',
+          uk: 'Пастка 5: Атака Левенфіша по центру',
+          ru: 'Ловушка 5: Атака Левенфиша по центру',
         },
         prompt: {
-          en: 'White surprised you with the tricky Levenfish Attack 6. f4! Autopilot 6...Bg7? runs straight into 7. e5! breaking open your position (and 8...Ng4?? loses your queen!). Stop e5 right now.',
-          uk: 'Білі здивували хитрою Атакою Левенфіша 6. f4! Автопілот 6...Сg7? потрапляє під 7. e5! Зупини прорив e5 прямо зараз.',
-          ru: 'Белые удивили коварной Атакой Левенфиша 6. f4! Если на автопилоте сыграть 6...Сg7?, сразу прилетит 7. e5! с разгромом (нажми ниже, чтобы увидеть потерю ферзя!). Останови e5 прямо сейчас.',
+          en: 'White surprised you with the tricky 6. f4! Playing the bishop on autopilot walks straight into a crushing central push on e5. Stop that breakthrough right now!',
+          uk: 'Білі здивували хитрим 6. f4! Автопілот слоном на g7 потрапляє під розгромний прорив по центру. Зупини цей удар прямо зараз!',
+          ru: 'Белые удивили коварным ходом 6. f4! Если на автопилоте вывести слона на g7, сразу прилетит прорыв по центру с разгромом. Останови этот удар прямо сейчас!',
         },
         voiceByCoach: {
           borg: {
-            en: 'WATCH OUT! White push f4 want push e5 smash you! DO NOT autopilot g7 — bring knight c6 fight e5 right now!',
-            uk: 'ОБЕРЕЖНО! 6. f4 готує e5! НЕ грай автоматично g7 — виводь коня на c6!',
-            ru: 'ОСТОРОЖНО! 6. f4 готовит таран e5! НЕ играй на автопилоте g7 — бери e5 под контроль конём c6!',
+            en: 'WATCH OUT! White push 6. f4 want smash center! DO NOT autopilot g7 — bring knight c6 fight e5 right now!',
+            uk: 'ОБЕРЕЖНО! 6. f4 готує прорив у центрі! НЕ грай автоматично g7 — виводь коня на c6!',
+            ru: 'ОСТОРОЖНО! 6. f4 готовит таран в центре! НЕ играй на автопилоте g7 — бери e5 под контроль конём!',
           },
           lera: {
-            en: 'Whoa, Levenfish 6. f4! Don’t autopilot 6...Bg7? or 7. e5 wrecks you! Develop your knight to control e5 instead.',
-            uk: 'Ого, Левенфіш 6. f4! Не грай на автопілоті 6...Сg7? — виводь коня на c6, щоб тримати e5!',
-            ru: 'Ого, Атака Левенфиша 6. f4! Не нажимай на автопилоте 6...Сg7?, иначе 7. e5 всё разнесёт — бери e5 под контроль конём!',
+            en: 'Whoa, Levenfish 6. f4! Don’t autopilot the bishop or White rips the center wide open! Develop your knight to lock down e5.',
+            uk: 'Ого, Левенфіш 6. f4! Не грай на автопілоті — виводь коня на c6, щоб заблокувати e5!',
+            ru: 'Ого, Атака Левенфиша 6. f4! Не выводи слона на автопилоте — бери поле e5 под контроль конём!',
           },
           flencher: {
-            en: '6. f4 — the Levenfish test. Autopilot 6...Bg7? and you get blown off the board by 7. e5. Stop sleeping and control e5!',
-            uk: '6. f4 — тест Левенфіша. Автопілот 6...Сg7? — і тебе знесуть ходом 7. e5. Контролюй e5!',
-            ru: '6. f4 — проверка на автопилот. Шлёпнешь 6...Сg7? — получишь 7. e5 и развал. Включай мозг и бери под контроль e5!',
+            en: '6. f4 — the Levenfish test. Autopilot 6...Bg7? and you get blown off the board. Stop sleeping and clamp down on e5!',
+            uk: '6. f4 — тест Левенфіша. Автопілот 6...Сg7? — і тебе знесуть. Контролюй e5!',
+            ru: '6. f4 — проверка на автопилот. Шлёпнешь 6...Сg7? — получишь развал в центре. Включай мозг и бери под контроль e5!',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'f4'],
@@ -314,9 +314,9 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
         ],
         proof: {
           label: {
-            en: 'Why does autopilot 6...Bg7? get crushed?',
-            uk: 'Чому автопілот 6...Сg7? розвалюється?',
-            ru: 'Почему автопилот 6...Сg7? получает разгром?',
+            en: 'Show how autopilot gets crushed in the center',
+            uk: 'Показати, як автопілот розвалюється в центрі',
+            ru: 'Показать, как автопилот разваливается в центре',
           },
           baseMoves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'f4'],
           demoMoves: ['Bg7', 'e5', 'dxe5', 'fxe5', 'Ng4', 'Bb5+', 'Kf8', 'Ne6+'],
@@ -325,15 +325,15 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
             { from: 'e6', to: 'f8', tone: 'orange' },
           ],
           caption: {
-            en: 'After 6...Bg7? 7. e5! dxe5 8. fxe5 Ng4? 9. Bb5+ Kf8 10. Ne6+!! White forks king and queen (and wins the d8-queen by discovered attack)! 6...Nc6! completely neutralizes 6. f4.',
-            uk: 'Після 6...Сg7? 7. e5! dxe5 8. fxe5 Кg4? 9. Сb5+ Крf8 10. Кe6+!! білі вилкою виграють ферзя! Хід 6...Кc6! повністю нейтралізує 6. f4.',
-            ru: 'После 6...Сg7? 7. e5! dxe5 8. fxe5 Кg4? 9. Сb5+ Крf8 10. Кe6+!! — вилка с вскрытым ударом на ферзя d8! Точный ход 6...Кc6! полностью обезвреживает Атаку Левенфиша.',
+            en: 'White rips open the e-file and finishes with 10. Ne6+!! — a deadly royal fork with a discovered attack on your queen! Playing 6...Nc6! stops the whole attack cold.',
+            uk: 'Білі розкривають центр і добивають ходом 10. Кe6+!! — смертельною вилкою з відкритим нападом на ферзя! А точне 6...Кc6! повністю гасить атаку.',
+            ru: 'Белые вскрывают центр и добивают ударом 10. Кe6+!! — вилкой с вскрытым нападением на ферзя! А точный ход 6...Кc6! полностью обезвреживает всю атаку.',
           },
         },
         explanation: {
-          en: '6...Nc6! Directly clamping down on e5 (and threatening ...Nxd4) — now 7. e5? fails and you smoothly complete ...Bg7 next move. All 5 Dragon traps mastered!',
-          uk: '6...Кc6! Береш e5 під повний контроль — тепер 7. e5? не проходить, і ти спокійно виводиш слона на g7. Усі 5 пасток Дракона пройдено!',
-          ru: '6...Кc6! Берёшь поле e5 под жёсткий контроль и давишь на d4 — теперь 7. e5? не работает, и следующим ходом спокойно ставишь слона на g7. Все 5 ловушек Дракона пройдены!',
+          en: '6...Nc6! locks down e5 and pressures d4 — now White’s central push fails and you finish developing smoothly next move. All 5 Dragon traps mastered!',
+          uk: '6...Кc6! бере e5 під повний контроль і тисне на d4 — прорив білих не проходить, і далі ти спокійно виводиш слона. Усі 5 пасток Дракона пройдено!',
+          ru: '6...Кc6! берёт поле e5 под жёсткий контроль и давит на d4 — прорыв белых не работает, и следующим ходом спокойно выводишь слона. Все 5 ловушек Дракона пройдены!',
         },
         ctaLabel: {
           en: 'Next: Opponent Deviations',
@@ -363,6 +363,7 @@ export function buildOpeningTrapLesson(
   if (!spec) return null;
 
   const steps: ResolvedBriefingStep[] = spec.traps.map((trap) => {
+    const timelineMoves = trap.moves.length > 0 ? buildAnimSegment(trap.moves, 0).steps : [];
     const anim = buildAnimSegment(trap.moves, trap.animateFromPly ?? Math.max(0, trap.moves.length - 2));
     const ucis: string[] = [];
     let canonicalSan = trap.acceptedSans[0] ?? '';
@@ -394,6 +395,7 @@ export function buildOpeningTrapLesson(
       ctaLabel: trap.ctaLabel?.[lang],
       fen: anim.endFen,
       lastMove: anim.endLastMove,
+      timelineMoves,
       animStartFen: anim.startFen,
       animStartLastMove: anim.startLastMove,
       animMoves: anim.steps,

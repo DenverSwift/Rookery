@@ -1,5 +1,6 @@
 import { BookmarkPlus, Check, Play } from 'lucide-react';
 import { MoveRatingBadge, RATING_META } from '../chess/MoveRatingBadge';
+import { MoveTokenBadge, RichChessText } from '../chess/RichChessText';
 import { CoachAvatar, type CoachMood } from './CoachAvatar';
 import { useT } from '../../i18n/useT';
 import type { CoachFeedback } from '../../types/chess';
@@ -87,7 +88,7 @@ export function CoachBubble({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <MoveRatingBadge rating={feedback.rating} size="sm" />
-                  <span className="font-mono text-[15px] font-black text-[#1b1f27]">{moveSanOnly}</span>
+                  <MoveTokenBadge san={moveSanOnly} theme="light" />
                   <span
                     className="rounded-md px-2 py-0.5 text-[11.5px] font-black text-white"
                     style={{ backgroundColor: ratingBg }}
@@ -101,7 +102,9 @@ export function CoachBubble({
                   </span>
                 )}
               </div>
-              <p className="text-[14px] font-bold leading-snug text-[#394253]">{feedback.message}</p>
+              <p className="text-[14px] font-bold leading-snug text-[#394253]">
+                <RichChessText text={feedback.message} theme="light" />
+              </p>
             </>
           ) : (
             <div className="flex items-center justify-between gap-2 py-1">
@@ -126,8 +129,9 @@ export function CoachBubble({
             className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black"
           >
             <Play className="h-4 w-4 fill-current" />
-            <span>
-              {t.explorer.showBest} ({feedback.bestSan})
+            <span className="inline-flex items-center gap-1.5">
+              <span>{t.explorer.showBest}</span>
+              {feedback.bestSan && <MoveTokenBadge san={feedback.bestSan} theme="dark" />}
             </span>
           </button>
           {onSavePuzzle && (

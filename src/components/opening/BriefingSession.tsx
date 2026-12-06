@@ -12,6 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { ChessBoard, type BoardArrow } from '../chess/ChessBoard';
+import {
+  MoveTokenBadge,
+  RichChessText,
+  type InteractiveMoveRef,
+} from '../chess/RichChessText';
 import { CoachAvatar, type CoachMood } from '../coach/CoachAvatar';
 import { getCoachMeta, getCoachName, getCoachWrongLessonMove } from '../../data/coaches';
 import { useAppStore } from '../../store/useAppStore';
@@ -58,6 +63,10 @@ export function BriefingSession({
   const [isAnimating, setIsAnimating] = useState(false);
   const [proofActive, setProofActive] = useState(false);
   const [proofDone, setProofDone] = useState(false);
+
+  // Interactive move-badge hover / click board inspection
+  const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
+  const [pinnedMoveRef, setPinnedMoveRef] = useState<InteractiveMoveRef | null>(null);
 
   // Quiz state (kept for legacy Top-20 / auto briefings)
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
@@ -135,6 +144,8 @@ export function BriefingSession({
     setAnimFen(null);
     setAnimLastMove(null);
     setIsAnimating(false);
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
 
     if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
       runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
@@ -163,6 +174,8 @@ export function BriefingSession({
     setAnimFen(null);
     setAnimLastMove(null);
     setIsAnimating(false);
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
   }, [clearTimers]);
 
   const handleBoardMove = useCallback(
@@ -225,8 +238,12 @@ export function BriefingSession({
       setAnimFen(null);
       setAnimLastMove(null);
       setIsAnimating(false);
+      setHoverMoveRef(null);
+      setPinnedMoveRef(null);
       return;
     }
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
     setProofActive(true);
     setProofDone(false);
     runSequenceAnimation(
@@ -244,6 +261,8 @@ export function BriefingSession({
 
   const handleReplayBeat = () => {
     if (!step) return;
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
     setProofActive(false);
     setProofDone(false);
     if (step.kind === 'move_challenge' && challengeSolved && step.afterSolveMoves?.length) {
@@ -312,8 +331,63 @@ export function BriefingSession({
     setStepIdx((i) => i - 1);
   };
 
+  const interactiveMoves: InteractiveMoveRef[] = useMemo(() => {
+    if (!step) return [];
+    const list: InteractiveMoveRef[] = [];
+    const pushSteps = (moves?: LessonAnimStep[]) => {
+      if (!moves) return;
+      for (const m of moves) {
+        list.push({
+          san: m.san,
+          from: m.from,
+          to: m.to,
+          fen: m.fen,
+          ply: m.ply,
+          side: m.ply % 2 === 1 ? 'white' : 'black',
+        });
+      }
+    };
+
+    if (proofActive && step.proofDemo) {
+      pushSteps(step.proofDemo.moves);
+      pushSteps(step.timelineMoves);
+      return list;
+    }
+
+    if (challengeSolved && step.kind === 'move_challenge') {
+      if (step.canonicalSan && step.acceptedUcis?.[0]) {
+        const uci = step.acceptedUcis[0];
+        try {
+          const c = new Chess(step.fen);
+          const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+          if (m) {
+            list.push({
+              san: m.san,
+              from: m.from,
+              to: m.to,
+              fen: c.fen(),
+              side: m.color === 'w' ? 'white' : 'black',
+            });
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      pushSteps(step.afterSolveMoves);
+    }
+
+    pushSteps(step.timelineMoves);
+    pushSteps(step.animMoves);
+    return list;
+  }, [challengeSolved, proofActive, step]);
+
+  const inspectedMove = !isAnimating ? hoverMoveRef ?? pinnedMoveRef : null;
+
   const activeArrows: BoardArrow[] = useMemo(() => {
     if (!step) return [];
+    if (inspectedMove) {
+      return [{ from: inspectedMove.from, to: inspectedMove.to, color: 'rgba(38, 194, 163, 0.94)' }];
+    }
     if (proofActive) {
       return proofDone ? step.proofDemo?.arrows ?? [] : [];
     }
@@ -329,7 +403,7 @@ export function BriefingSession({
       return [];
     }
     return step.arrows;
-  }, [challengeHintLevel, challengeSolved, isAnimating, proofActive, proofDone, step]);
+  }, [challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, step]);
 
   const hintSquare = useMemo(() => {
     if (
@@ -397,12 +471,21 @@ export function BriefingSession({
   }
 
   const displayedFen =
-    animFen ?? (step.kind === 'move_challenge' && challengeFenOverride ? challengeFenOverride : step.fen);
+    inspectedMove?.fen ??
+    animFen ??
+    (step.kind === 'move_challenge' && challengeFenOverride ? challengeFenOverride : step.fen);
   const displayedLastMove =
+    (inspectedMove ? { from: inspectedMove.from, to: inspectedMove.to } : null) ??
     animLastMove ??
     (step.kind === 'move_challenge' && challengeLastMove ? challengeLastMove : step.lastMove);
   const displayedBadge =
-    !proofActive && !animFen && step.kind === 'move_challenge' ? challengeBadge : null;
+    !inspectedMove && !proofActive && !animFen && step.kind === 'move_challenge' ? challengeBadge : null;
+
+  const handleTogglePinMove = (ref: InteractiveMoveRef) => {
+    setPinnedMoveRef((prev) =>
+      prev && prev.san === ref.san && prev.from === ref.from && prev.to === ref.to ? null : ref,
+    );
+  };
 
   const canReplay =
     !proofActive &&
@@ -531,59 +614,126 @@ export function BriefingSession({
                 {coachName}
               </div>
               <h2 className="mb-1.5 text-[17px] font-black leading-snug text-[#1b1f27]">
-                {step.title}
+                <RichChessText
+                  text={step.title}
+                  theme="light"
+                  interactiveMoves={interactiveMoves}
+                  onHoverMove={setHoverMoveRef}
+                  onClickMove={handleTogglePinMove}
+                />
               </h2>
-              <p className="text-[14px] font-bold leading-relaxed text-[#394253]">{bubbleText}</p>
+              <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                <RichChessText
+                  text={bubbleText}
+                  theme="light"
+                  interactiveMoves={interactiveMoves}
+                  onHoverMove={setHoverMoveRef}
+                  onClickMove={handleTogglePinMove}
+                />
+              </p>
             </div>
           </div>
 
           {/* Concrete Side-Line Tactical Proof Toggle (1800+ Elo "WHY" demo right on the board!) */}
           {showProofBtn && step.proofDemo && (
-            <button
-              type="button"
-              onClick={handleToggleProof}
-              className={`btn-tactile flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black ${
-                proofActive ? 'btn-teal' : 'btn-slate'
-              }`}
-            >
-              {proofActive ? (
-                <>
-                  <Undo2 className="h-4 w-4 shrink-0" />
-                  <span>
-                    {lang === 'ru'
-                      ? 'Вернуться к главной линии'
-                      : lang === 'uk'
-                        ? 'Повернутись до головної лінії'
-                        : 'Return to main line'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
-                  <span className="truncate">{step.proofDemo.label}</span>
-                </>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={handleToggleProof}
+                className={`btn-tactile flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black ${
+                  proofActive ? 'btn-teal' : 'btn-slate'
+                }`}
+              >
+                {proofActive ? (
+                  <>
+                    <Undo2 className="h-4 w-4 shrink-0" />
+                    <span>
+                      {lang === 'ru'
+                        ? 'Вернуться к главной линии'
+                        : lang === 'uk'
+                          ? 'Повернутись до головної лінії'
+                          : 'Return to main line'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
+                    <span className="truncate">{step.proofDemo.label}</span>
+                  </>
+                )}
+              </button>
+
+              {proofActive && !isAnimating && step.proofDemo.moves.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#1b1f27] p-2.5">
+                  {step.proofDemo.moves.map((pm) => {
+                    const moveNum =
+                      pm.ply % 2 === 1
+                        ? `${Math.ceil(pm.ply / 2)}. `
+                        : `${Math.ceil(pm.ply / 2)}...`;
+                    const ref: InteractiveMoveRef = {
+                      san: pm.san,
+                      from: pm.from,
+                      to: pm.to,
+                      fen: pm.fen,
+                      ply: pm.ply,
+                      side: pm.ply % 2 === 1 ? 'white' : 'black',
+                    };
+                    const isPinned =
+                      pinnedMoveRef?.san === pm.san &&
+                      pinnedMoveRef?.from === pm.from &&
+                      pinnedMoveRef?.to === pm.to;
+                    return (
+                      <MoveTokenBadge
+                        key={`${pm.ply}-${pm.san}`}
+                        san={`${moveNum}${pm.san}`}
+                        side={ref.side}
+                        theme="dark"
+                        interactiveRef={ref}
+                        onHoverMove={setHoverMoveRef}
+                        onClickMove={handleTogglePinMove}
+                        className={isPinned ? 'ring-2 ring-[#26c2a3]' : ''}
+                      />
+                    );
+                  })}
+                </div>
               )}
-            </button>
+            </div>
           )}
 
           {/* Move Challenge Compact Bar */}
           {step.kind === 'move_challenge' && !proofActive && (
             <div className="flex flex-col gap-2.5">
               {challengeSolved ? (
-                <div className="flex items-center gap-3 rounded-xl bg-[#223225] px-4 py-3">
+                <div className="flex items-center gap-2.5 rounded-xl bg-[#223225] px-4 py-3">
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-[#81b64c]" />
-                  <span className="text-sm font-black text-[#d7f5ba]">
-                    {step.solvedRating === 'brilliant'
-                      ? lang === 'ru'
-                        ? `Бриллиантовый удар: ${step.canonicalSan}!!`
-                        : lang === 'uk'
-                          ? `Діамантовий удар: ${step.canonicalSan}!!`
-                          : `Brilliant strike: ${step.canonicalSan}!!`
-                      : lang === 'ru'
-                        ? `Верно: ${step.canonicalSan}`
-                        : lang === 'uk'
-                          ? `Вірно: ${step.canonicalSan}`
-                          : `Correct: ${step.canonicalSan}`}
+                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-black text-[#d7f5ba]">
+                    <span>
+                      {step.solvedRating === 'brilliant'
+                        ? lang === 'ru'
+                          ? 'Бриллиантовый удар:'
+                          : lang === 'uk'
+                            ? 'Діамантовий удар:'
+                            : 'Brilliant strike:'
+                        : lang === 'ru'
+                          ? 'Верно:'
+                          : lang === 'uk'
+                            ? 'Вірно:'
+                            : 'Correct:'}
+                    </span>
+                    {step.canonicalSan && (
+                      <MoveTokenBadge
+                        san={
+                          step.solvedRating === 'brilliant'
+                            ? `${step.canonicalSan}!!`
+                            : step.canonicalSan
+                        }
+                        side={sideOverride ?? briefing.side}
+                        theme="dark"
+                        interactiveRef={interactiveMoves[0]}
+                        onHoverMove={setHoverMoveRef}
+                        onClickMove={handleTogglePinMove}
+                      />
+                    )}
                   </span>
                 </div>
               ) : (
@@ -638,7 +788,15 @@ export function BriefingSession({
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#2c3342] font-mono text-xs font-black text-white">
                     {i + 1}
                   </span>
-                  <span>{line}</span>
+                  <span>
+                    <RichChessText
+                      text={line}
+                      theme="dark"
+                      interactiveMoves={interactiveMoves}
+                      onHoverMove={setHoverMoveRef}
+                      onClickMove={handleTogglePinMove}
+                    />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -670,7 +828,9 @@ export function BriefingSession({
                     onClick={() => handleSelectQuizOption(idx)}
                     className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-extrabold transition ${cls}`}
                   >
-                    <span>{opt}</span>
+                    <span>
+                      <RichChessText text={opt} theme="dark" />
+                    </span>
                     {answered && isCorrectOpt && (
                       <Check className="h-4.5 w-4.5 shrink-0 text-[#81b64c]" strokeWidth={3} />
                     )}

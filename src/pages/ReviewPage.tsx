@@ -31,6 +31,7 @@ import {
 import { stockfish } from '../engine/stockfishClient';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { MoveTokenBadge } from '../components/chess/RichChessText';
 import { SideIcon } from '../components/chess/SideIcon';
 import { localizeOpeningName } from '../i18n/openingNames';
 import { formatEvalLabel } from '../utils/chessHelpers';
@@ -852,11 +853,11 @@ export function ReviewPage() {
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex items-center gap-1.5">
                                   <MoveRatingBadge rating={lk.rating} size="sm" />
-                                  <span className="font-mono text-sm font-black text-white">{moveLabel}</span>
+                                  <MoveTokenBadge san={moveLabel} side={g.playerSide} theme="dark" />
                                 </div>
-                                <p className="text-xs font-bold text-[#cbd5e1]">
-                                  {lang === 'ru' ? 'Лучше:' : lang === 'uk' ? 'Краще:' : 'Best:'}{' '}
-                                  <span className="font-mono font-black text-[#b0ec74]">{lk.bestSan}</span>{' '}
+                                <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#cbd5e1]">
+                                  <span>{lang === 'ru' ? 'Лучше:' : lang === 'uk' ? 'Краще:' : 'Best:'}</span>
+                                  <MoveTokenBadge san={lk.bestSan} side={g.playerSide} theme="dark" />
                                   <span className="font-mono text-[#8d99ae]">
                                     ({formatEvalLabel(lk.evalBeforeCp, null)} → {formatEvalLabel(lk.evalAfterCp, null)})
                                   </span>

@@ -25,6 +25,7 @@ import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { RichChessText } from '../components/chess/RichChessText';
 import { CoachBubble } from '../components/coach/CoachBubble';
 import { MoveTreeRenderer } from '../components/explorer/MoveTreeRenderer';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
@@ -1114,8 +1115,12 @@ export function ExplorerPage() {
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <div className="flex min-w-0 items-center gap-1.5">
                   {feedback && <MoveRatingBadge rating={feedback.rating} size="xs" />}
-                  <span className="truncate font-mono text-xs font-black text-white">
-                    {feedback ? feedback.headline : family?.rootPgn || t.explorer.startPosition}
+                  <span className="truncate text-xs font-black text-white">
+                    {feedback ? (
+                      <RichChessText text={feedback.headline} theme="dark" />
+                    ) : (
+                      family?.rootPgn || t.explorer.startPosition
+                    )}
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">

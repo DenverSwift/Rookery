@@ -30,6 +30,7 @@ import {
   HANDCRAFTED_TRAP_LESSONS,
 } from '../data/openingTrapLessons';
 import { getCoachTrainerSpeech } from '../data/coaches';
+import { normalizeSanForLookup, parseSingleMoveSan } from '../components/chess/RichChessText';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
@@ -786,6 +787,51 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
                 `Illegal trap proof move ${pm.san} in ${key}`,
               ).not.toBeNull();
             }
+          }
+        }
+      }
+    }
+
+    // Validate RichChessText Cyrillic/English SAN parsing and guarantee clean human titles in storyboards & traps
+    expect(normalizeSanForLookup('14...Лxc3!!')).toBe('Rxc3');
+    expect(normalizeSanForLookup('14...Тxc3!!')).toBe('Rxc3');
+    expect(normalizeSanForLookup('6...Кg4??')).toBe('Ng4');
+    expect(normalizeSanForLookup('7. Сb5+!')).toBe('Bb5');
+    expect(normalizeSanForLookup('10. 0-0-0')).toBe('O-O-O');
+    expect(normalizeSanForLookup('3...cxd4')).toBe('cxd4');
+    expect(parseSingleMoveSan('3...cxd4')?.piece).toBe('p');
+    expect(parseSingleMoveSan('14...Лxc3!!')?.annotation).toBe('!!');
+    expect(parseSingleMoveSan('14...Лxc3!!')?.piece).toBe('r');
+
+    const rawMoveInTitleRe = /(?:\d+\.{1,3}\s*[a-hNBRQKКСЛФТ0O]|cxd4|Ng4|Bg7|Rxc3|Qxa8|Qd2)/u;
+    for (const [key, spec] of Object.entries(HANDCRAFTED_VARIATION_LESSONS)) {
+      for (const step of spec.steps) {
+        for (const lang of ['en', 'uk', 'ru'] as const) {
+          expect(
+            rawMoveInTitleRe.test(step.title[lang]),
+            `Raw move notation found in storyboard title "${step.title[lang]}" (${key})`,
+          ).toBe(false);
+          if ('proof' in step && step.proof) {
+            expect(
+              rawMoveInTitleRe.test(step.proof.label[lang]),
+              `Raw move notation found in proof label "${step.proof.label[lang]}" (${key})`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
+    for (const [key, spec] of Object.entries(HANDCRAFTED_TRAP_LESSONS)) {
+      for (const trap of spec.traps) {
+        for (const lang of ['en', 'uk', 'ru'] as const) {
+          expect(
+            rawMoveInTitleRe.test(trap.title[lang]),
+            `Raw move notation found in trap title "${trap.title[lang]}" (${key})`,
+          ).toBe(false);
+          if (trap.proof) {
+            expect(
+              rawMoveInTitleRe.test(trap.proof.label[lang]),
+              `Raw move notation found in trap proof label "${trap.proof.label[lang]}" (${key})`,
+            ).toBe(false);
           }
         }
       }

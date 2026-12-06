@@ -23,6 +23,7 @@ import {
   saveTrackTrapsCompleted,
 } from '../db/database';
 import { ChessBoard } from '../components/chess/ChessBoard';
+import { RichChessText } from '../components/chess/RichChessText';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { getCoachHubTip } from '../data/coaches';
@@ -583,7 +584,9 @@ export function OpeningHubPage() {
               className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
               aria-hidden="true"
             />
-            <p className="text-[13.5px] font-bold leading-snug text-[#2c3444]">{coachTip}</p>
+            <p className="text-[13.5px] font-bold leading-snug text-[#2c3444]">
+              <RichChessText text={coachTip} theme="light" />
+            </p>
           </div>
         </div>
 
