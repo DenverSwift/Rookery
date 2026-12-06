@@ -5,8 +5,9 @@ import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import { db, recordActivity } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
-import { localizeOpeningName, localizePuzzleTitle } from '../i18n/openingNames';
+import { getAllOpeningNameAliases, localizeOpeningName, localizePuzzleTitle } from '../i18n/openingNames';
 import { useAppStore } from '../store/useAppStore';
 import { playErrorSound, playSuccessSound } from '../utils/sound';
 import type { CustomPuzzle, MoveRating } from '../types/chess';
@@ -201,22 +202,25 @@ export function PuzzlesPage() {
             </div>
 
             {uniqueFamilies.length > 1 && (
-              <select
+              <CustomSelect
                 value={familyFilter}
-                onChange={(e) => {
-                  setFamilyFilter(e.target.value);
+                onChange={(val) => {
+                  setFamilyFilter(val);
                   setIdx(0);
                   resetPuzzleView();
                 }}
-                className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-sm font-black text-white focus:outline-none focus:ring-2 focus:ring-[#4aa3ff]"
-              >
-                <option value="all">{t.puzzles.filterAll}</option>
-                {uniqueFamilies.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {localizeOpeningName(id, name, lang)}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t.puzzles.filterAll}
+                accent="blue"
+                searchable={false}
+                options={[
+                  { value: 'all', label: t.puzzles.filterAll },
+                  ...uniqueFamilies.map(([id, name]) => ({
+                    value: id,
+                    label: localizeOpeningName(id, name, lang),
+                    searchText: getAllOpeningNameAliases(id, name),
+                  })),
+                ]}
+              />
             )}
 
             <div className="flex items-start justify-between gap-2">

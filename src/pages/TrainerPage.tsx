@@ -7,8 +7,9 @@ import { db, recordActivity } from '../db/database';
 import { ensureSrsCardsForVariation, extractVariationLines, gradeSrsCard } from '../engine/srsEngine';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
-import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
+import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { useAppStore } from '../store/useAppStore';
 import { INITIAL_FEN } from '../utils/chessHelpers';
 import { formatPlySan } from '../utils/treeHelpers';
@@ -347,36 +348,39 @@ export function TrainerPage() {
 
         {/* Opening & Variation Pickers */}
         <div className="grid grid-cols-1 gap-2.5">
-          <select
+          <CustomSelect
             value={selectedFamilyId}
-            onChange={(e) => {
-              setSelectedFamilyId(e.target.value);
+            onChange={(val) => {
+              setSelectedFamilyId(val);
               setSelectedVarId('');
-              setSearchParams({ opening: e.target.value });
+              setSearchParams({ opening: val });
             }}
-            className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
-          >
-            {families.map((f) => (
-              <option key={f.id} value={f.id}>
-                {localizeOpeningName(f.id, f.name, lang)}
-              </option>
-            ))}
-          </select>
+            ariaLabel={t.trainer.pickOpening}
+            searchPlaceholder={t.library.searchPlaceholder}
+            options={families.map((f) => ({
+              value: f.id,
+              label: localizeOpeningName(f.id, f.name, lang),
+              badge: f.rootPgn,
+              searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
+            }))}
+          />
 
-          <select
+          <CustomSelect
             value={activeVariation?.id ?? ''}
-            onChange={(e) => {
-              setSelectedVarId(e.target.value);
-              setSearchParams({ opening: selectedFamilyId, variation: e.target.value });
+            onChange={(val) => {
+              setSelectedVarId(val);
+              setSearchParams({ opening: selectedFamilyId, variation: val });
             }}
-            className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
-          >
-            {(family?.variations ?? []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {localizeVariationName(v.name, lang)} ({v.trigger})
-              </option>
-            ))}
-          </select>
+            ariaLabel="Variation"
+            searchable={(family?.variations.length ?? 0) > 8}
+            searchPlaceholder={t.library.searchPlaceholder}
+            options={(family?.variations ?? []).map((v) => ({
+              value: v.id,
+              label: localizeVariationName(v.name, lang),
+              badge: v.trigger,
+              searchText: v.name,
+            }))}
+          />
         </div>
 
         {/* Side switcher */}

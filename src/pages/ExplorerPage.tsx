@@ -21,13 +21,14 @@ import { MiniBoard } from '../components/chess/MiniBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { CoachBubble } from '../components/coach/CoachBubble';
 import { MoveTreeRenderer } from '../components/explorer/MoveTreeRenderer';
+import { CustomSelect } from '../components/ui/CustomSelect';
 import { stockfish } from '../engine/stockfishClient';
 import { classifyMove } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { useAppStore } from '../store/useAppStore';
 import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
-import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
+import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
 import {
   appendTempNode,
@@ -594,22 +595,23 @@ export function ExplorerPage() {
       </div>
 
       {/* RIGHT: Tall Unified Chess.com-style Inspector Panel */}
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[540px]">
+      <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[540px]">
         {/* Panel Header: Opening Switcher + Train CTA + View Mode Toggle */}
-        <div className="flex shrink-0 flex-col gap-2.5 border-b border-white/8 bg-[#20252f] px-4 py-3.5">
+        <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-4 py-3.5">
           <div className="flex items-center gap-2">
-            <select
+            <CustomSelect
               value={family.id}
-              onChange={(e) => navigate(`/explore/${e.target.value}`)}
-              aria-label="Opening"
-              className="min-w-0 flex-1 cursor-pointer rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
-            >
-              {allFamilies.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {localizeOpeningName(f.id, f.name, lang)}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => navigate(`/explore/${val}`)}
+              ariaLabel="Opening"
+              searchPlaceholder={t.library.searchPlaceholder}
+              className="min-w-0 flex-1"
+              options={allFamilies.map((f) => ({
+                value: f.id,
+                label: localizeOpeningName(f.id, f.name, lang),
+                badge: f.rootPgn,
+                searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
+              }))}
+            />
 
             <button
               type="button"
@@ -825,7 +827,7 @@ export function ExplorerPage() {
         </div>
 
         {/* Bottom Docked Move Tape + Big Chess.com Navigation Controls */}
-        <div className="flex shrink-0 flex-col gap-2.5 border-t border-white/8 bg-[#20252f] px-4 py-3">
+        <div className="flex shrink-0 flex-col gap-2.5 rounded-b-2xl border-t border-white/8 bg-[#20252f] px-4 py-3">
           {fullLineSteps.length > 0 && (
             <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
               {fullLineSteps.map((step) => {
