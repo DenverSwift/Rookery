@@ -2415,33 +2415,42 @@ export function TrainerPage() {
             />
           </div>
         ) : fromCourse ? (
-          /* === COURSE GUIDED STAGE: LIVE COACH + WHITE SPEECH BUBBLE === */
+          /* === COURSE GUIDED STAGE: ONE FOCAL COACH SPEECH BUBBLE (Zero duplicate cards!) === */
           <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pt-1">
-            {/* Fork Context Banner: Explains WHY this branch differs from the main line */}
-            {mode === 'learn' &&
-              activeTrainingLine?.forkReason &&
-              status === 'turn' &&
-              !recallPass &&
-              !demoPlaying &&
-              stepIdx >= activeTrainingLine.forkPly &&
-              stepIdx <= activeTrainingLine.forkPly + 3 && (
-                <div className="rounded-xl bg-[#1c212b] px-3.5 py-2.5 text-left">
-                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#9aa6ba] uppercase">
-                      <GitBranch className="h-3.5 w-3.5 text-[#81b64c]" />
-                      <span>
-                        {lang === 'ru'
-                          ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
-                          : lang === 'uk'
-                            ? `Розвилка · хід ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
-                            : `Branch · Move ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`}
-                      </span>
+            {(() => {
+              const isOnBranchFork =
+                mode === 'learn' &&
+                status === 'turn' &&
+                !recallPass &&
+                !demoPlaying &&
+                Boolean(activeTrainingLine?.forkMoveSan) &&
+                activeTrainingLine !== null &&
+                stepIdx >= activeTrainingLine.forkPly &&
+                stepIdx <= activeTrainingLine.forkPly + 1;
+
+              return (
+            <div className="flex items-start gap-3.5">
+              <CoachAvatar mood={courseCoachMood} size="lg" alt={coachName} interactive />
+
+              <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+                <span
+                  className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
+                  aria-hidden="true"
+                />
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black" style={{ color: coachMeta.accentColor }}>
+                    {coachName}
+                  </span>
+                  {status === 'reviewing_mistake' && verdict && 'evalText' in verdict ? (
+                    <span className="shrink-0 rounded-md bg-[#eef2f7] px-2 py-0.5 font-mono text-[11px] font-black text-[#1b1f27]">
+                      {verdict.evalText}
                     </span>
-                    {activeTrainingLine.forkMoveSan && (
+                  ) : isOnBranchFork && activeTrainingLine?.forkMoveSan ? (
+                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-semibold text-[#64748b]">
                       <MoveTokenBadge
                         san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
                         side={activeTrainingLine.forkMoveSide}
-                        theme="dark"
+                        theme="light"
                         interactiveRef={
                           currentLine[activeTrainingLine.forkPly]
                             ? {
@@ -2456,48 +2465,25 @@ export function TrainerPage() {
                         }
                         onHoverMove={setHoverMoveRef}
                       />
-                    )}
-                    {activeTrainingLine.forkReplacedSan && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8591a6]">
-                        <span>{lang === 'ru' ? 'вместо' : lang === 'uk' ? 'замість' : 'vs'}</span>
-                        <MoveTokenBadge
-                          san={formatPlySan(
-                            activeTrainingLine.forkPly + 1,
-                            activeTrainingLine.forkReplacedSan,
-                          )}
-                          side={activeTrainingLine.forkMoveSide}
-                          theme="dark"
-                          interactiveRef={trainerInteractiveMoves.find(
-                            (m) =>
-                              m.ply === activeTrainingLine.forkPly + 1 &&
-                              m.san === activeTrainingLine.forkReplacedSan,
-                          )}
-                          onHoverMove={setHoverMoveRef}
-                        />
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[13px] font-medium leading-[1.55] text-[#cbd5e1]">
-                    <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
-                  </p>
-                </div>
-              )}
-
-            <div className="flex items-start gap-3.5">
-              <CoachAvatar mood={courseCoachMood} size="lg" alt={coachName} interactive />
-
-              <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-                <span
-                  className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
-                  aria-hidden="true"
-                />
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-xs font-black" style={{ color: coachMeta.accentColor }}>
-                    {coachName}
-                  </span>
-                  {status === 'reviewing_mistake' && verdict && 'evalText' in verdict ? (
-                    <span className="shrink-0 rounded-md bg-[#eef2f7] px-2 py-0.5 font-mono text-[11px] font-black text-[#1b1f27]">
-                      {verdict.evalText}
+                      {activeTrainingLine.forkReplacedSan && (
+                        <>
+                          <span>{lang === 'ru' ? 'вместо' : lang === 'uk' ? 'замість' : 'vs'}</span>
+                          <MoveTokenBadge
+                            san={formatPlySan(
+                              activeTrainingLine.forkPly + 1,
+                              activeTrainingLine.forkReplacedSan,
+                            )}
+                            side={activeTrainingLine.forkMoveSide}
+                            theme="light"
+                            interactiveRef={trainerInteractiveMoves.find(
+                              (m) =>
+                                m.ply === activeTrainingLine.forkPly + 1 &&
+                                m.san === activeTrainingLine.forkReplacedSan,
+                            )}
+                            onHoverMove={setHoverMoveRef}
+                          />
+                        </>
+                      )}
                     </span>
                   ) : mode === 'learn' &&
                     status === 'turn' &&
@@ -2641,9 +2627,17 @@ export function TrainerPage() {
                   </p>
                 ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
                   <div className="flex flex-col gap-1.5">
-                    {!recallPass && activeMoveNote?.opponentContext && (
-                      <p className="text-[13px] font-semibold leading-snug text-[#64748b]">
-                        <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" {...richMoveProps} />
+                    {!recallPass && (activeMoveNote?.opponentContext || (isOnBranchFork && activeTrainingLine?.forkReason)) && (
+                      <p className="text-[13px] font-medium leading-snug text-[#64748b]">
+                        <RichChessText
+                          text={
+                            activeMoveNote?.opponentContext
+                              ? activeMoveNote.opponentContext[lang]
+                              : activeTrainingLine!.forkReason![lang]
+                          }
+                          theme="light"
+                          {...richMoveProps}
+                        />
                       </p>
                     )}
                     <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
@@ -2689,6 +2683,8 @@ export function TrainerPage() {
                 )}
               </div>
             </div>
+              );
+            })()}
 
             {/* Refutation Alert + Action Buttons on Mistake / Alternative */}
             {status === 'reviewing_mistake' && verdict && (
@@ -3146,52 +3142,18 @@ export function TrainerPage() {
               <p className="text-base font-black text-[#98a4b8]">{t.trainer.opponentTurn}</p>
             </div>
           ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
-            /* === LEARN MODE: CONTEXTUAL POSITION-AWARE IDEA CARD === */
-            <div className="flex flex-col gap-3">
-              {activeTrainingLine?.forkReason &&
+            /* === LEARN MODE: SINGLE FOCAL IDEA CARD (Zero duplicate fork box!) === */
+            (() => {
+              const isOnStandaloneFork =
                 !recallPass &&
+                Boolean(activeTrainingLine?.forkMoveSan) &&
+                activeTrainingLine !== null &&
                 stepIdx >= activeTrainingLine.forkPly &&
-                stepIdx <= activeTrainingLine.forkPly + 3 && (
-                  <div className="rounded-xl bg-[#222733] px-3 py-2 text-left">
-                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#9aa6ba] uppercase">
-                        <GitBranch className="h-3.5 w-3.5 text-[#81b64c]" />
-                        <span>
-                          {lang === 'ru'
-                            ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
-                            : lang === 'uk'
-                              ? `Розвилка · хід ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
-                              : `Branch · Move ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`}
-                        </span>
-                      </span>
-                      {activeTrainingLine.forkMoveSan && (
-                        <MoveTokenBadge
-                          san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
-                          side={activeTrainingLine.forkMoveSide}
-                          theme="dark"
-                          interactiveRef={
-                            currentLine[activeTrainingLine.forkPly]
-                              ? {
-                                  san: currentLine[activeTrainingLine.forkPly].san,
-                                  from: currentLine[activeTrainingLine.forkPly].uci.slice(0, 2),
-                                  to: currentLine[activeTrainingLine.forkPly].uci.slice(2, 4),
-                                  fen: currentLine[activeTrainingLine.forkPly].fen,
-                                  ply: currentLine[activeTrainingLine.forkPly].ply,
-                                  side: activeTrainingLine.forkMoveSide,
-                                }
-                              : undefined
-                          }
-                          onHoverMove={setHoverMoveRef}
-                        />
-                      )}
-                    </div>
-                    <p className="text-[13px] font-medium leading-[1.55] text-[#cbd5e1]">
-                      <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
-                    </p>
-                  </div>
-                )}
+                stepIdx <= activeTrainingLine.forkPly + 1;
 
-              <div className="flex items-center justify-between gap-2">
+              return (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#242a37] px-2.5 py-1 text-xs font-bold text-[#9aa6ba]">
                   <Lightbulb className="h-3.5 w-3.5 text-[#81b64c]" />
                   <span>
@@ -3204,11 +3166,60 @@ export function TrainerPage() {
                           : t.trainer.ideaTag}
                   </span>
                 </span>
+                {isOnStandaloneFork && activeTrainingLine?.forkMoveSan && (
+                  <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-semibold text-[#8591a6]">
+                    <MoveTokenBadge
+                      san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
+                      side={activeTrainingLine.forkMoveSide}
+                      theme="dark"
+                      interactiveRef={
+                        currentLine[activeTrainingLine.forkPly]
+                          ? {
+                              san: currentLine[activeTrainingLine.forkPly].san,
+                              from: currentLine[activeTrainingLine.forkPly].uci.slice(0, 2),
+                              to: currentLine[activeTrainingLine.forkPly].uci.slice(2, 4),
+                              fen: currentLine[activeTrainingLine.forkPly].fen,
+                              ply: currentLine[activeTrainingLine.forkPly].ply,
+                              side: activeTrainingLine.forkMoveSide,
+                            }
+                          : undefined
+                      }
+                      onHoverMove={setHoverMoveRef}
+                    />
+                    {activeTrainingLine.forkReplacedSan && (
+                      <>
+                        <span>{lang === 'ru' ? 'вместо' : lang === 'uk' ? 'замість' : 'vs'}</span>
+                        <MoveTokenBadge
+                          san={formatPlySan(
+                            activeTrainingLine.forkPly + 1,
+                            activeTrainingLine.forkReplacedSan,
+                          )}
+                          side={activeTrainingLine.forkMoveSide}
+                          theme="dark"
+                          interactiveRef={trainerInteractiveMoves.find(
+                            (m) =>
+                              m.ply === activeTrainingLine.forkPly + 1 &&
+                              m.san === activeTrainingLine.forkReplacedSan,
+                          )}
+                          onHoverMove={setHoverMoveRef}
+                        />
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
 
-              {!recallPass && activeMoveNote?.opponentContext && (
+              {!recallPass && (activeMoveNote?.opponentContext || (isOnStandaloneFork && activeTrainingLine?.forkReason)) && (
                 <p className="text-[13px] font-medium leading-snug text-[#9aa6ba]">
-                  <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" {...richMoveProps} />
+                  <RichChessText
+                    text={
+                      activeMoveNote?.opponentContext
+                        ? activeMoveNote.opponentContext[lang]
+                        : activeTrainingLine!.forkReason![lang]
+                    }
+                    theme="dark"
+                    {...richMoveProps}
+                  />
                 </p>
               )}
 
@@ -3270,6 +3281,8 @@ export function TrainerPage() {
                 </div>
               )}
             </div>
+              );
+            })()
           ) : (
             /* === PRACTICE SRS PURE ACTIVE RECALL === */
             <div className="flex flex-col items-center gap-3 text-center">
