@@ -703,10 +703,13 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
           variationId: spec.variationId,
           side: spec.side,
         });
-        expect(resolved.steps.length, `Too few steps in ${key}`).toBeGreaterThanOrEqual(4);
-        expect(resolved.steps[0].kind).toBe('intro');
-        expect((resolved.steps[0].narratorText ?? '').length).toBeGreaterThan(20);
-        for (const step of resolved.steps) {
+        expect(resolved.steps.length, `Too few steps in ${key}`).toBeGreaterThanOrEqual(3);
+        expect(['intro', 'move_challenge']).toContain(resolved.steps[0].kind);
+        expect(
+          (resolved.steps[0].narratorText ?? resolved.steps[0].prompt ?? '').length,
+        ).toBeGreaterThan(20);
+        for (let sIdx = 0; sIdx < resolved.steps.length; sIdx++) {
+          const step = resolved.steps[sIdx];
           const chess = new Chess(step.fen);
           if (step.animMoves && step.animStartFen) {
             const animC = new Chess(step.animStartFen);
@@ -747,6 +750,13 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
                 const m = afterC.move({ from: am.from, to: am.to });
                 expect(m, `Illegal afterSolveMove ${am.san} in ${key}`).not.toBeNull();
                 expect(afterC.fen()).toBe(am.fen);
+              }
+              // Every autoAdvance step must land seamlessly on the exact next step's FEN!
+              if (step.autoAdvance && sIdx + 1 < resolved.steps.length) {
+                expect(
+                  afterC.fen(),
+                  `autoAdvance step ${sIdx} FEN mismatch with next step in ${key}`,
+                ).toBe(resolved.steps[sIdx + 1].fen);
               }
             }
           }

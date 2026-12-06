@@ -74,6 +74,7 @@ export function BriefingSession({
 
   const timersRef = useRef<number[]>([]);
   const animEpochRef = useRef(0);
+  const pendingSeamlessMoveRef = useRef<{ from: string; to: string; promotion?: string } | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -136,29 +137,6 @@ export function BriefingSession({
     [clearTimers],
   );
 
-  // Auto-play smooth move-by-move entrance animation whenever entering a beat that has animMoves
-  useEffect(() => {
-    clearTimers();
-    setProofActive(false);
-    setProofDone(false);
-    setAnimFen(null);
-    setAnimLastMove(null);
-    setIsAnimating(false);
-    setHoverMoveRef(null);
-    setPinnedMoveRef(null);
-
-    if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
-      runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
-        stepMs: step.animMoves.length > 6 ? 340 : 420,
-        onFinish: () => {
-          setAnimFen(null);
-          setAnimLastMove(null);
-        },
-      });
-    }
-    return () => clearTimers();
-  }, [clearTimers, runSequenceAnimation, step, stepIdx]);
-
   const resetStepInteraction = useCallback(() => {
     clearTimers();
     setChallengeSolved(false);
@@ -178,45 +156,66 @@ export function BriefingSession({
     setPinnedMoveRef(null);
   }, [clearTimers]);
 
-  const handleBoardMove = useCallback(
-    (from: string, to: string, promotion?: string) => {
-      if (!step || step.kind !== 'move_challenge' || challengeSolved || isAnimating || proofActive) {
-        return false;
-      }
-      const chess = new Chess(step.fen);
+  const executeChallengeMove = useCallback(
+    (
+      targetStep: ResolvedOpeningBriefing['steps'][number],
+      targetIdx: number,
+      from: string,
+      to: string,
+      promotion: string | undefined,
+      isDirty: boolean,
+    ): boolean => {
+      if (targetStep.kind !== 'move_challenge') return false;
+      const chess = new Chess(targetStep.fen);
       const move = chess.move({ from, to, promotion: promotion || 'q' });
       if (!move) return false;
 
       const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
-      if (step.acceptedUcis?.includes(uci)) {
+      if (targetStep.acceptedUcis?.includes(uci)) {
         playSuccessSound();
         const postUserFen = chess.fen();
         setChallengeFenOverride(postUserFen);
         setChallengeLastMove({ from, to });
-        setChallengeBadge({ square: to, rating: step.solvedRating ?? 'best' });
+        setChallengeBadge({ square: to, rating: targetStep.solvedRating ?? 'best' });
         setChallengeWrongSan(null);
         setChallengeHintLevel(0);
         setChallengeSolved(true);
-        if (!stepDirty) {
+        if (!isDirty) {
           setChallengeCleanCount((c) => c + 1);
         }
 
+        const shouldAutoAdvance =
+          Boolean(targetStep.autoAdvance) && targetIdx + 1 < briefing.steps.length;
+
         // Smoothly play opponent's / line's concrete follow-up moves right after the user solves!
-        if (step.afterSolveMoves && step.afterSolveMoves.length > 0) {
-          const followUps = step.afterSolveMoves;
+        if (targetStep.afterSolveMoves && targetStep.afterSolveMoves.length > 0) {
+          const followUps = targetStep.afterSolveMoves;
           const startId = window.setTimeout(() => {
             runSequenceAnimation(postUserFen, { from, to }, followUps, {
-              stepMs: followUps.length > 5 ? 390 : 480,
+              stepMs: followUps.length > 5 ? 360 : 440,
               onFinish: () => {
                 const last = followUps[followUps.length - 1];
                 setChallengeFenOverride(last.fen);
                 setChallengeLastMove({ from: last.from, to: last.to });
                 setAnimFen(null);
                 setAnimLastMove(null);
+                if (shouldAutoAdvance) {
+                  const advId = window.setTimeout(() => {
+                    resetStepInteraction();
+                    setStepIdx(targetIdx + 1);
+                  }, 240);
+                  timersRef.current.push(advId);
+                }
               },
             });
-          }, 360);
+          }, 260);
           timersRef.current.push(startId);
+        } else if (shouldAutoAdvance) {
+          const advId = window.setTimeout(() => {
+            resetStepInteraction();
+            setStepIdx(targetIdx + 1);
+          }, 340);
+          timersRef.current.push(advId);
         }
         return true;
       }
@@ -226,8 +225,39 @@ export function BriefingSession({
       setChallengeWrongSan(move.san);
       return false;
     },
-    [challengeSolved, isAnimating, proofActive, runSequenceAnimation, step, stepDirty],
+    [briefing.steps.length, resetStepInteraction, runSequenceAnimation],
   );
+
+  // Auto-play smooth move-by-move entrance animation OR execute a seamless play-through move
+  useEffect(() => {
+    clearTimers();
+    setProofActive(false);
+    setProofDone(false);
+    setAnimFen(null);
+    setAnimLastMove(null);
+    setIsAnimating(false);
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
+
+    if (pendingSeamlessMoveRef.current && step?.kind === 'move_challenge') {
+      const pending = pendingSeamlessMoveRef.current;
+      pendingSeamlessMoveRef.current = null;
+      executeChallengeMove(step, stepIdx, pending.from, pending.to, pending.promotion, false);
+      return () => clearTimers();
+    }
+    pendingSeamlessMoveRef.current = null;
+
+    if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
+      runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
+        stepMs: step.animMoves.length > 6 ? 340 : 420,
+        onFinish: () => {
+          setAnimFen(null);
+          setAnimLastMove(null);
+        },
+      });
+    }
+    return () => clearTimers();
+  }, [clearTimers, executeChallengeMove, runSequenceAnimation, step, stepIdx]);
 
   const handleToggleProof = () => {
     if (!step?.proofDemo) return;
@@ -422,9 +452,13 @@ export function BriefingSession({
 
   if (!step) return null;
 
+  const hideManualNext =
+    step.kind === 'move_challenge' && Boolean(step.autoAdvance) && !isLastStep;
+
   const canAdvance =
     !isAnimating &&
     !proofActive &&
+    !hideManualNext &&
     (step.kind === 'intro' ||
       step.kind === 'idea' ||
       step.kind === 'plan' ||
@@ -480,6 +514,53 @@ export function BriefingSession({
     (step.kind === 'move_challenge' && challengeLastMove ? challengeLastMove : step.lastMove);
   const displayedBadge =
     !inspectedMove && !proofActive && !animFen && step.kind === 'move_challenge' ? challengeBadge : null;
+
+  const nextStep = !isLastStep ? briefing.steps[stepIdx + 1] : null;
+  const canPlayThroughNext =
+    Boolean(nextStep) &&
+    nextStep?.kind === 'move_challenge' &&
+    !isAnimating &&
+    !proofActive &&
+    !inspectedMove &&
+    (step.kind === 'intro' ||
+      (step.kind === 'move_challenge' && challengeSolved && !step.autoAdvance)) &&
+    nextStep.fen === displayedFen;
+
+  const isBoardInteractive =
+    (step.kind === 'move_challenge' &&
+      !challengeSolved &&
+      !isAnimating &&
+      !proofActive &&
+      !inspectedMove) ||
+    canPlayThroughNext;
+
+  const handleBoardMove = (from: string, to: string, promotion?: string): boolean => {
+    if (canPlayThroughNext && nextStep) {
+      try {
+        const testChess = new Chess(nextStep.fen);
+        const legal = testChess.move({ from, to, promotion: promotion || 'q' });
+        if (!legal) return false;
+      } catch {
+        return false;
+      }
+      pendingSeamlessMoveRef.current = { from, to, promotion };
+      resetStepInteraction();
+      setStepIdx(stepIdx + 1);
+      return true;
+    }
+
+    if (
+      !step ||
+      step.kind !== 'move_challenge' ||
+      challengeSolved ||
+      isAnimating ||
+      proofActive ||
+      inspectedMove
+    ) {
+      return false;
+    }
+    return executeChallengeMove(step, stepIdx, from, to, promotion, stepDirty);
+  };
 
   const handleTogglePinMove = (ref: InteractiveMoveRef) => {
     setPinnedMoveRef((prev) =>
@@ -572,7 +653,7 @@ export function BriefingSession({
           <ChessBoard
             fen={displayedFen}
             orientation={sideOverride ?? briefing.side}
-            interactive={step.kind === 'move_challenge' && !challengeSolved && !isAnimating && !proofActive}
+            interactive={isBoardInteractive}
             lastMove={displayedLastMove}
             moveRating={displayedBadge}
             arrows={activeArrows}
@@ -841,37 +922,41 @@ export function BriefingSession({
           )}
         </div>
 
-        {/* Bottom Step Controls */}
-        <div className="flex items-center gap-2.5 pt-1">
-          {stepIdx > 0 && (
-            <button
-              type="button"
-              onClick={handlePrev}
-              className="btn-tactile btn-slate flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-              aria-label="Back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-          )}
-          {isLastStep && (
-            <button
-              type="button"
-              onClick={() => finishLesson(false)}
-              className="btn-tactile btn-slate shrink-0 rounded-xl px-4 py-3.5 text-sm font-black"
-            >
-              {lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={!canAdvance}
-            onClick={handleNext}
-            className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black disabled:opacity-40"
-          >
-            <span className="truncate">{primaryNextLabel}</span>
-            <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.8} />
-          </button>
-        </div>
+        {/* Bottom Step Controls (omits redundant Next button on seamless auto-advance beats!) */}
+        {(stepIdx > 0 || !hideManualNext) && (
+          <div className="flex items-center gap-2.5 pt-1">
+            {stepIdx > 0 && (
+              <button
+                type="button"
+                onClick={handlePrev}
+                className="btn-tactile btn-slate flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
+                aria-label="Back"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            )}
+            {isLastStep && (
+              <button
+                type="button"
+                onClick={() => finishLesson(false)}
+                className="btn-tactile btn-slate shrink-0 rounded-xl px-4 py-3.5 text-sm font-black"
+              >
+                {lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}
+              </button>
+            )}
+            {!hideManualNext && (
+              <button
+                type="button"
+                disabled={!canAdvance}
+                onClick={handleNext}
+                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black disabled:opacity-40"
+              >
+                <span className="truncate">{primaryNextLabel}</span>
+                <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.8} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
