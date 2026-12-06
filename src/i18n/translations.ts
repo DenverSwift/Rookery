@@ -131,6 +131,10 @@ export interface Translations {
     sparringAccuracy: string;
     sparringNewGame: string;
     sparringIntro: string;
+    demoWatch: string;
+    demoStop: string;
+    skipToVariation: string;
+    entryMovesTag: string;
   };
   puzzles: {
     title: string;
@@ -295,6 +299,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       sparringAccuracy: 'Точность',
       sparringNewGame: 'Новая партия',
       sparringIntro: 'Соперник ветвится по всему дебюту и допускает реальные ошибки — играй любые сильные ходы!',
+      demoWatch: 'Демо ветки',
+      demoStop: 'Стоп',
+      skipToVariation: 'К развилке',
+      entryMovesTag: 'Вход в вариацию',
     },
     puzzles: {
       title: 'Задачки',
@@ -473,6 +481,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       sparringAccuracy: 'Точність',
       sparringNewGame: 'Нова партія',
       sparringIntro: 'Суперник розгалужується по всьому дебюту й припускається реальних помилок — грай будь-які сильні ходи!',
+      demoWatch: 'Демо гілки',
+      demoStop: 'Стоп',
+      skipToVariation: 'До розвилки',
+      entryMovesTag: 'Вхід у варіацію',
     },
     puzzles: {
       title: 'Задачі',
@@ -651,6 +663,10 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       sparringAccuracy: 'Accuracy',
       sparringNewGame: 'New game',
       sparringIntro: 'Opponent branches across the opening & makes real human mistakes — any strong move counts!',
+      demoWatch: 'Watch Demo',
+      demoStop: 'Stop',
+      skipToVariation: 'Jump to fork',
+      entryMovesTag: 'Variation entry',
     },
     puzzles: {
       title: 'Puzzles',

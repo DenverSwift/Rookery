@@ -5,6 +5,7 @@ import { classifyMove } from './moveClassifier';
 import { buildRuleCoachFeedback } from './ruleCoach';
 import { formatEvalLabel } from '../utils/chessHelpers';
 import { localizeVariationName } from '../i18n/openingNames';
+import { buildMoveIdeaHint } from './moveHints';
 import type { EngineEval, Lang, MoveRating, MoveTreeNode, OpeningFamilyTree, Side } from '../types/chess';
 
 export interface BookAlternativeMatch {
@@ -121,14 +122,48 @@ export async function judgeUnexpectedMove(params: {
   fenAfter: string;
   mover: Side;
   lang: Lang;
-  spoilExpectedSan?: boolean;
+  expectedUci?: string;
+  expectedSan?: string;
+  prevOpponentSan?: string;
+  revealExpectedInAlternative?: boolean;
 }): Promise<UnexpectedMoveVerdict> {
-  const { family, fenBefore, playedUci, playedSan, fenAfter, mover, lang } = params;
+  const {
+    family,
+    fenBefore,
+    playedUci,
+    playedSan,
+    fenAfter,
+    mover,
+    lang,
+    expectedUci,
+    expectedSan,
+    prevOpponentSan,
+    revealExpectedInAlternative = false,
+  } = params;
+
+  const targetHintText = expectedUci
+    ? buildMoveIdeaHint(fenBefore, expectedUci, lang, { prevOpponentSan }).idea
+    : '';
 
   // Tier 1: Theoretical alternative in the opening tree (0ms!)
   const bookAlt = findBookAlternativeInFamily(family, fenBefore, playedUci);
   if (bookAlt) {
     const altLabel = localizeVariationName(bookAlt.variationName, lang);
+    const planGuidance =
+      revealExpectedInAlternative && expectedSan
+        ? lang === 'ru'
+          ? ` В текущей ветке вместо этого играем ${expectedSan}: ${targetHintText}`
+          : lang === 'uk'
+            ? ` У поточній гілці замість цього граємо ${expectedSan}: ${targetHintText}`
+            : ` In this branch we play ${expectedSan} instead: ${targetHintText}`
+        : targetHintText
+          ? lang === 'ru'
+            ? ` План текущей ветки: ${targetHintText}`
+            : lang === 'uk'
+              ? ` План поточної гілки: ${targetHintText}`
+              : ` Current branch plan: ${targetHintText}`
+          : '';
+
     return {
       kind: 'alternative_book',
       rating: 'book',
@@ -145,10 +180,10 @@ export async function judgeUnexpectedMove(params: {
             : `${playedSan} — Valid Theory`,
       message:
         lang === 'ru'
-          ? `Это правильный ход из ветки «${altLabel}», не ошибка! Но сейчас мы тренируем другой план — вернись или переключись на эту ветку.`
+          ? `Хороший ход («${altLabel}»), это не ошибка!${planGuidance}`
           : lang === 'uk'
-            ? `Це правильний хід із гілки «${altLabel}», не помилка! Але зараз ми тренуємо інший план — повернись або перейди в цю гілку.`
-            : `Good theoretical move (${altLabel}), not a mistake! We're drilling a different branch right now — retry or switch to this line.`,
+            ? `Хороший хід («${altLabel}»), це не помилка!${planGuidance}`
+            : `Good theoretical move (${altLabel}), not a mistake!${planGuidance}`,
     };
   }
 
@@ -167,6 +202,21 @@ export async function judgeUnexpectedMove(params: {
 
   // Tier 2: Engine says the move is solid / playable (not a blunder/mistake/inaccuracy!)
   if (rating === 'brilliant' || rating === 'great' || rating === 'best' || rating === 'good') {
+    const planGuidance =
+      revealExpectedInAlternative && expectedSan
+        ? lang === 'ru'
+          ? ` По плану этой ветки сильнее ${expectedSan}: ${targetHintText}`
+          : lang === 'uk'
+            ? ` За планом цієї гілки тут грають ${expectedSan}: ${targetHintText}`
+            : ` In this line the plan is ${expectedSan}: ${targetHintText}`
+        : targetHintText
+          ? lang === 'ru'
+            ? ` Идея текущей ветки: ${targetHintText}`
+            : lang === 'uk'
+              ? ` Ідея поточної гілки: ${targetHintText}`
+              : ` Target plan: ${targetHintText}`
+          : '';
+
     return {
       kind: 'alternative_playable',
       rating: rating === 'good' ? 'good' : 'best',
@@ -182,10 +232,10 @@ export async function judgeUnexpectedMove(params: {
             : `${playedSan} — Playable (${evalText})`,
       message:
         lang === 'ru'
-          ? 'Ход вполне крепкий и не является ошибкой, но в выбранном репертуаре мы играем по другому плану. Попробуй ход ветки!'
+          ? `Крепкий ход, не ошибка.${planGuidance}`
           : lang === 'uk'
-            ? 'Хід цілком міцний і не є помилкою, але в обраному репертуарі ми граємо за іншим планом. Спробуй хід гілки!'
-            : 'Totally playable — not a mistake, just outside the chosen repertoire line. Try the target plan!',
+            ? `Міцний хід, не помилка.${planGuidance}`
+            : `Solid playable move, not a mistake.${planGuidance}`,
     };
   }
 

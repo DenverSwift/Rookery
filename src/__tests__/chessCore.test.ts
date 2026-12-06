@@ -5,7 +5,7 @@ import { Chess } from 'chess.js';
 import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import { classifyMove, evalToWhiteWinChance } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
-import { computeNextSrsState } from '../engine/srsEngine';
+import { computeNextSrsState, extractLineMatchingBranch } from '../engine/srsEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
@@ -241,12 +241,14 @@ describe('Generated ECO Opening Dataset', () => {
     expect(localizeVariationName('Accepted', 'ru')).toBe('Принятый');
     expect(localizeVariationName('Accepted', 'uk')).toBe('Прийнятий');
     expect(localizeVariationName('Dragon Variation', 'ru')).toBe('Вариант дракона');
-    expect(localizeVariationName("Bishop's Gambit, Bledow Variation", 'ru')).toBe('Гамбит слона, Вариант Bledow');
+    expect(localizeVariationName("Bishop's Gambit, Bledow Variation", 'ru')).toBe('Гамбит слона, Вариант Бледова');
+    expect(localizeVariationName('Nimzowitsch System', 'ru')).toBe('Система Нимцовича');
+    expect(localizeVariationName('Nimzowitsch System', 'uk')).toBe('Система Німцовича');
   });
 });
 
 describe('Trainer Hints & Book Alternative Detection', () => {
-  it('generates non-spoiler conceptual move ideas across EN, UK, and RU', () => {
+  it('generates non-spoiler conceptual move ideas, entry guidance, and concrete threat-defense clues', () => {
     const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     for (const lang of ['en', 'uk', 'ru'] as const) {
       const h = buildMoveIdeaHint(startFen, 'e2e4', lang);
@@ -259,6 +261,41 @@ describe('Trainer Hints & Book Alternative Detection', () => {
     const castleFen = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
     const castleHint = buildMoveIdeaHint(castleFen, 'e1g1', 'ru');
     expect(castleHint.idea.toLowerCase()).toContain('корол');
+
+    // Variation entry step explicitly teaches how to enter the variation
+    const beforeAdvanceFen = 'rnbqkbnr/ppp2ppp/4p3/3p4/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3';
+    const entryHint = buildMoveIdeaHint(beforeAdvanceFen, 'e4e5', 'ru', {
+      isEntryStep: true,
+      variationLabel: 'Закрытый вариант (e5)',
+    });
+    expect(entryHint.isEntryMove).toBe(true);
+    expect(entryHint.idea).toContain('Закрытый вариант (e5)');
+    expect(entryHint.idea).toContain('e5');
+
+    // French Advance (1. e4 e6 2. d4 d5 3. e5 c5): 4. c3 specifically detects attack on d4 after c5!
+    const frenchAdvanceAfterC5 = 'rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/8/PPP2PPP/RNBQKBNR w KQkq - 0 4';
+    const defenseHintRu = buildMoveIdeaHint(frenchAdvanceAfterC5, 'c2c3', 'ru', { prevOpponentSan: 'c5' });
+    expect(defenseHintRu.idea).toContain('d4');
+    expect(defenseHintRu.idea).toContain('c5');
+    expect(defenseHintRu.idea).toContain('пешкой');
+    expect(defenseHintRu.idea).not.toContain('c3'); // concrete clue without spoiling the exact move square!
+
+    // Sub-branch extraction inside French Advance (4. Nf3 Nimzowitsch System) works directly!
+    const frPath = path.resolve(process.cwd(), 'public/data/trees/french-defense.json');
+    const fr = JSON.parse(fs.readFileSync(frPath, 'utf8')) as OpeningFamilyTree;
+    const advVar = fr.variations.find((v) => v.id === 'advance-variation');
+    expect(advVar).toBeDefined();
+    if (advVar) {
+      const nimzoLine = extractLineMatchingBranch(
+        fr,
+        advVar,
+        ['e2e4', 'e7e6', 'd2d4', 'd7d5', 'e4e5', 'c7c5'],
+        'g1f3',
+      );
+      expect(nimzoLine).not.toBeNull();
+      expect(nimzoLine?.[6].san).toBe('Nf3');
+      expect((nimzoLine?.length ?? 0)).toBeGreaterThanOrEqual(8);
+    }
   });
 
   it('recognizes valid book alternatives across variations without mislabeling them as mistakes', () => {

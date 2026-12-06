@@ -41,6 +41,47 @@ export function extractVariationLines(
 }
 
 /**
+ * Finds a complete OpeningStep[] line in `variation.tree` that matches `prefixUcis`
+ * followed by `nextUci`, then follows the highest-lineCount continuation up to 14 plies.
+ */
+export function extractLineMatchingBranch(
+  family: OpeningFamilyTree,
+  variation: OpeningVariation,
+  prefixUcis: string[],
+  nextUci: string,
+): OpeningStep[] | null {
+  const rootUcis = family.rootMoves.map((m) => m.uci);
+  const fullTarget = [...prefixUcis, nextUci];
+  if (fullTarget.length <= rootUcis.length) return null;
+  for (let i = 0; i < rootUcis.length; i++) {
+    if (fullTarget[i] !== rootUcis[i]) return null;
+  }
+
+  const remaining = fullTarget.slice(rootUcis.length);
+  let candidates = variation.tree;
+  const path: OpeningStep[] = [...family.rootMoves];
+  let matchedNode: MoveTreeNode | null = null;
+
+  for (const uci of remaining) {
+    const found = candidates.find((n) => n.uci === uci && !n.isTemp);
+    if (!found) return null;
+    path.push({ san: found.san, uci: found.uci, fen: found.fen, ply: found.ply });
+    matchedNode = found;
+    candidates = found.children;
+  }
+
+  let cur = matchedNode;
+  while (cur && cur.children.length > 0 && path.length < 14) {
+    const next = [...cur.children].sort((a, b) => (b.lineCount ?? 0) - (a.lineCount ?? 0))[0];
+    if (!next || next.isTemp) break;
+    path.push({ san: next.san, uci: next.uci, fen: next.fen, ply: next.ply });
+    cur = next;
+  }
+
+  return path;
+}
+
+/**
  * Ensures SRS cards exist in IndexedDB for a chosen family + variation + player side.
  */
 export async function ensureSrsCardsForVariation(

@@ -331,9 +331,84 @@ export function getAllOpeningNameAliases(familyId: string, englishName: string):
   return `${englishName} ${entry.ru} ${entry.uk}`;
 }
 
+const PLAYER_SURNAMES: Record<string, BiText> = {
+  Nimzowitsch: { ru: 'Нимцовича', uk: 'Німцовича' },
+  'Milner-Barry': { ru: 'Милнера–Барри', uk: 'Мілнера–Баррі' },
+  Paulsen: { ru: 'Паульсена', uk: 'Паульсена' },
+  Bledow: { ru: 'Бледова', uk: 'Бледова' },
+  Wade: { ru: 'Уэйда', uk: 'Вейда' },
+  Euwe: { ru: 'Эйве', uk: 'Ейве' },
+  Lasker: { ru: 'Ласкера', uk: 'Ласкера' },
+  Capablanca: { ru: 'Капабланки', uk: 'Капабланки' },
+  Alekhine: { ru: 'Алехина', uk: 'Альохіна' },
+  Tal: { ru: 'Таля', uk: 'Таля' },
+  Smyslov: { ru: 'Смыслова', uk: 'Смислова' },
+  Korchnoi: { ru: 'Корчного', uk: 'Корчного' },
+  Spassky: { ru: 'Спасского', uk: 'Спаського' },
+  Keres: { ru: 'Кереса', uk: 'Кереса' },
+  Bronstein: { ru: 'Бронштейна', uk: 'Бронштейна' },
+  Geller: { ru: 'Геллера', uk: 'Геллера' },
+  Boleslavsky: { ru: 'Болеславского', uk: 'Болеславського' },
+  Polugaevsky: { ru: 'Полугаевского', uk: 'Полугаєвського' },
+  Rauzer: { ru: 'Раузера', uk: 'Раузера' },
+  Kieseritzky: { ru: 'Кизерицкого', uk: 'Кізерицького' },
+  Allgaier: { ru: 'Альгейера', uk: 'Альгеєра' },
+  Muzio: { ru: 'Муцио', uk: 'Муціо' },
+  Cozio: { ru: 'Коцио', uk: 'Коціо' },
+  Gianutio: { ru: 'Джануцио', uk: 'Джануціо' },
+  Schurig: { ru: 'Шурига', uk: 'Шуріга' },
+  Weiss: { ru: 'Вейса', uk: 'Вейса' },
+  Morphy: { ru: 'Морфи', uk: 'Морфі' },
+  Steinitz: { ru: 'Стейница', uk: 'Стейніца' },
+  Tarrasch: { ru: 'Тарраша', uk: 'Тарраша' },
+  Rubinstein: { ru: 'Рубинштейна', uk: 'Рубінштейна' },
+  Chigorin: { ru: 'Чигорина', uk: 'Чигоріна' },
+  Marshall: { ru: 'Маршалла', uk: 'Маршалла' },
+  Fischer: { ru: 'Фишера', uk: 'Фішера' },
+  Kasparov: { ru: 'Каспарова', uk: 'Каспарова' },
+  Karpov: { ru: 'Карпова', uk: 'Карпова' },
+  Botvinnik: { ru: 'Ботвинника', uk: 'Ботвінніка' },
+  Petrosian: { ru: 'Петросяна', uk: 'Петросяна' },
+  Sveshnikov: { ru: 'Свешникова', uk: 'Свешнікова' },
+  Najdorf: { ru: 'Найдорфа', uk: 'Найдорфа' },
+  Taimanov: { ru: 'Тайманова', uk: 'Тайманова' },
+  Alapin: { ru: 'Алапина', uk: 'Алапіна' },
+  Rossolimo: { ru: 'Россолимо', uk: 'Россолімо' },
+  Winawer: { ru: 'Винавера', uk: 'Вінавера' },
+  Burn: { ru: 'Берна', uk: 'Берна' },
+  Tartakower: { ru: 'Тартаковера', uk: 'Тартаковера' },
+  Bogoljubow: { ru: 'Боголюбова', uk: 'Боголюбова' },
+  Grünfeld: { ru: 'Грюнфельда', uk: 'Грюнфельда' },
+  Ragozin: { ru: 'Рагозина', uk: 'Рагозіна' },
+  Breyer: { ru: 'Брейера', uk: 'Бреєра' },
+  Zaitsev: { ru: 'Зайцева', uk: 'Зайцева' },
+  Arkhangelsk: { ru: 'Архангельский', uk: 'Архангельський' },
+  Berlin: { ru: 'Берлинский', uk: 'Берлінський' },
+  Classical: { ru: 'Классический', uk: 'Класичний' },
+  Modern: { ru: 'Современный', uk: 'Сучасний' },
+  Closed: { ru: 'Закрытый', uk: 'Закритий' },
+  Open: { ru: 'Открытый', uk: 'Відкритий' },
+  Exchange: { ru: 'Разменный', uk: 'Розмінний' },
+  Advance: { ru: 'Закрытый', uk: 'Закритий' },
+};
+
+function localizeNameCore(core: string, lang: 'ru' | 'uk'): string {
+  const trimmed = core.trim();
+  if (PLAYER_SURNAMES[trimmed]) return PLAYER_SURNAMES[trimmed][lang];
+  // Handle compound names like "Euwe-Paulsen" or "Milner-Barry"
+  if (trimmed.includes('-')) {
+    const parts = trimmed.split('-');
+    const mapped = parts.map((p) => PLAYER_SURNAMES[p.trim()]?.[lang] ?? p.trim());
+    if (mapped.some((m, i) => m !== parts[i].trim())) {
+      return mapped.join('–');
+    }
+  }
+  return trimmed;
+}
+
 /**
  * Translates structural chess suffixes/prefixes when a rare sub-variation
- * isn't in the exact dictionary (e.g. "Bishop's Gambit, Bledow Variation" -> "Гамбит слона, Bledow (вариант)").
+ * isn't in the exact dictionary (e.g. "Nimzowitsch System" -> "Система Нимцовича").
  */
 function translateVariationSegment(segment: string, lang: 'ru' | 'uk'): string {
   const trimmed = segment.trim();
@@ -378,11 +453,11 @@ function translateVariationSegment(segment: string, lang: 'ru' | 'uk'): string {
     const m = trimmed.match(re);
     if (m) {
       const prefix = lang === 'ru' ? ruWord : ukWord;
-      return `${prefix} ${m[1]}`;
+      return `${prefix} ${localizeNameCore(m[1], lang)}`;
     }
   }
 
-  return trimmed;
+  return localizeNameCore(trimmed, lang);
 }
 
 /**
