@@ -1,0 +1,396 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Chess, type Square } from 'chess.js';
+import {
+  coordsToSquare,
+  FILES,
+  INITIAL_FEN,
+  parseFenBoard,
+  pieceCodeToAsset,
+  squareToCoords,
+} from '../../utils/chessHelpers';
+import { MoveRatingBadge, RATING_META } from './MoveRatingBadge';
+import type { MoveRating, Side } from '../../types/chess';
+
+export interface BoardArrow {
+  from: string;
+  to: string;
+  color?: string;
+}
+
+interface ChessBoardProps {
+  fen: string;
+  orientation?: Side;
+  interactive?: boolean;
+  lastMove?: { from: string; to: string } | null;
+  moveRating?: { square: string; rating: MoveRating } | null;
+  arrows?: BoardArrow[];
+  hintSquare?: string | null;
+  onMove?: (from: string, to: string, promotion?: string) => boolean | void;
+  className?: string;
+}
+
+interface DragState {
+  from: string;
+  piece: string;
+  clientX: number;
+  clientY: number;
+  moved: boolean;
+}
+
+export function ChessBoard({
+  fen,
+  orientation = 'white',
+  interactive = true,
+  lastMove = null,
+  moveRating = null,
+  arrows = [],
+  hintSquare = null,
+  onMove,
+  className = '',
+}: ChessBoardProps) {
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string; color: 'w' | 'b' } | null>(null);
+
+  const safeFen = fen || INITIAL_FEN;
+  const flipped = orientation === 'black';
+
+  const { chess, matrix, inCheckKingSquare } = useMemo(() => {
+    let instance: Chess;
+    try {
+      instance = new Chess(safeFen);
+    } catch {
+      instance = new Chess();
+    }
+    const mat = parseFenBoard(instance.fen());
+    let checkSq: string | null = null;
+    if (instance.inCheck()) {
+      const targetKing = instance.turn() === 'w' ? 'wK' : 'bK';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (mat[r][c] === targetKing) {
+            checkSq = coordsToSquare(r, c);
+          }
+        }
+      }
+    }
+    return { chess: instance, matrix: mat, inCheckKingSquare: checkSq };
+  }, [safeFen]);
+
+  const legalTargets = useMemo(() => {
+    const activeFrom = dragState?.from ?? selectedSquare;
+    if (!interactive || !activeFrom) return new Map<string, { isCapture: boolean; isPromo: boolean }>();
+    const map = new Map<string, { isCapture: boolean; isPromo: boolean }>();
+    try {
+      const moves = chess.moves({ square: activeFrom as Square, verbose: true });
+      for (const m of moves) {
+        map.set(m.to, {
+          isCapture: Boolean(m.captured),
+          isPromo: Boolean(m.promotion),
+        });
+      }
+    } catch {
+      /* invalid square */
+    }
+    return map;
+  }, [chess, dragState?.from, interactive, selectedSquare]);
+
+  const getSquareFromPointer = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const rect = boardRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+      const relX = clientX - rect.left;
+      const relY = clientY - rect.top;
+      if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) return null;
+      const displayCol = Math.min(7, Math.max(0, Math.floor((relX / rect.width) * 8)));
+      const displayRow = Math.min(7, Math.max(0, Math.floor((relY / rect.height) * 8)));
+      const r = flipped ? 7 - displayRow : displayRow;
+      const c = flipped ? 7 - displayCol : displayCol;
+      return coordsToSquare(r, c);
+    },
+    [flipped],
+  );
+
+  const attemptMove = useCallback(
+    (from: string, to: string) => {
+      if (!interactive || !onMove || from === to) return false;
+      const moves = chess.moves({ square: from as Square, verbose: true });
+      const matching = moves.filter((m) => m.to === to);
+      if (!matching.length) return false;
+
+      if (matching.some((m) => m.promotion)) {
+        setPendingPromo({ from, to, color: chess.turn() });
+        setSelectedSquare(null);
+        return true;
+      }
+
+      setSelectedSquare(null);
+      onMove(from, to);
+      return true;
+    },
+    [chess, interactive, onMove],
+  );
+
+  const handleSquarePointerDown = (e: React.PointerEvent, square: string, piece: string | null) => {
+    if (!interactive || e.button !== 0 || pendingPromo) return;
+
+    // If clicking a legal target of an already selected piece -> execute move immediately
+    if (selectedSquare && legalTargets.has(square)) {
+      e.preventDefault();
+      attemptMove(selectedSquare, square);
+      return;
+    }
+
+    const turnPrefix = chess.turn(); // 'w' or 'b'
+    if (piece && piece.startsWith(turnPrefix)) {
+      e.preventDefault();
+      setSelectedSquare(square);
+      setDragState({
+        from: square,
+        piece,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        moved: false,
+      });
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    } else {
+      setSelectedSquare(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!dragState) return;
+    const dist = Math.hypot(e.clientX - dragState.clientX, e.clientY - dragState.clientY);
+    setDragState((prev) =>
+      prev
+        ? {
+            ...prev,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            moved: prev.moved || dist > 5,
+          }
+        : null,
+    );
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!dragState) return;
+    const { from, moved } = dragState;
+    setDragState(null);
+
+    if (moved) {
+      const dropSq = getSquareFromPointer(e.clientX, e.clientY);
+      if (dropSq && dropSq !== from) {
+        const ok = attemptMove(from, dropSq);
+        if (!ok) {
+          setSelectedSquare(null);
+        }
+      }
+    }
+  };
+
+  const finishPromotion = (promoPiece: 'q' | 'r' | 'b' | 'n') => {
+    if (!pendingPromo || !onMove) return;
+    const { from, to } = pendingPromo;
+    setPendingPromo(null);
+    onMove(from, to, promoPiece);
+  };
+
+  const ratingTint = moveRating ? RATING_META[moveRating.rating].squareTint : null;
+
+  return (
+    <div
+      ref={boardRef}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => setDragState(null)}
+      className={`relative aspect-square w-full touch-none select-none overflow-hidden rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] ${className}`}
+    >
+      <div className="grid h-full w-full grid-cols-8 grid-rows-8">
+        {Array.from({ length: 64 }, (_, idx) => {
+          const displayRow = Math.floor(idx / 8);
+          const displayCol = idx % 8;
+          const r = flipped ? 7 - displayRow : displayRow;
+          const c = flipped ? 7 - displayCol : displayCol;
+          const square = coordsToSquare(r, c);
+          const isLight = (r + c) % 2 === 0;
+          const piece = matrix[r]?.[c] ?? null;
+
+          const isSelected = selectedSquare === square;
+          const isLastMove = lastMove?.from === square || lastMove?.to === square;
+          const isRatedSquare = moveRating?.square === square;
+          const isHintSquare = hintSquare === square;
+          const targetInfo = legalTargets.get(square);
+          const isCheck = inCheckKingSquare === square;
+          const isBeingDragged = dragState?.moved && dragState.from === square;
+
+          let squareBg = isLight ? '#ebecd0' : '#739552';
+          if (isLastMove) {
+            squareBg = isLight ? '#f5f682' : '#b9ca43';
+          }
+          if (isSelected) {
+            squareBg = isLight ? '#f6f669' : '#baca2b';
+          }
+          if (isHintSquare) {
+            squareBg = isLight ? '#9be5d6' : '#35a68f';
+          }
+
+          return (
+            <div
+              key={square}
+              data-square={square}
+              onPointerDown={(e) => handleSquarePointerDown(e, square, piece)}
+              className={`relative flex items-center justify-center ${interactive ? 'cursor-pointer' : 'cursor-default'}`}
+              style={{ backgroundColor: squareBg }}
+            >
+              {/* Rating tint overlay */}
+              {isRatedSquare && ratingTint && (
+                <span
+                  className="pointer-events-none absolute inset-0"
+                  style={{ backgroundColor: ratingTint }}
+                />
+              )}
+
+              {/* Check red radial highlight */}
+              {isCheck && (
+                <span
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: 'radial-gradient(circle, rgba(250,65,45,0.88) 0%, rgba(250,65,45,0.45) 55%, transparent 78%)',
+                  }}
+                />
+              )}
+
+              {/* Rank coordinate on left edge */}
+              {displayCol === 0 && (
+                <span
+                  className="pointer-events-none absolute top-0.5 left-1 text-[10px] font-extrabold leading-none"
+                  style={{ color: isLight ? '#739552' : '#ebecd0' }}
+                >
+                  {8 - r}
+                </span>
+              )}
+
+              {/* File coordinate on bottom edge */}
+              {displayRow === 7 && (
+                <span
+                  className="pointer-events-none absolute right-1 bottom-0.5 text-[10px] font-extrabold leading-none"
+                  style={{ color: isLight ? '#739552' : '#ebecd0' }}
+                >
+                  {FILES[c]}
+                </span>
+              )}
+
+              {/* Legal move indicator */}
+              {targetInfo && !targetInfo.isCapture && (
+                <span className="pointer-events-none z-10 h-[28%] w-[28%] rounded-full bg-black/22" />
+              )}
+              {targetInfo && targetInfo.isCapture && (
+                <span className="pointer-events-none absolute inset-[5%] z-10 rounded-full border-[5px] border-black/22" />
+              )}
+
+              {/* Chess piece SVG */}
+              {piece && !isBeingDragged && (
+                <img
+                  src={pieceCodeToAsset(piece)}
+                  alt={piece}
+                  draggable={false}
+                  className="pointer-events-none z-10 h-[86%] w-[86%] object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.22)]"
+                />
+              )}
+
+              {/* Chess.com corner move classification badge */}
+              {isRatedSquare && moveRating && (
+                <span className="pointer-events-none absolute top-0.5 right-0.5 z-20">
+                  <MoveRatingBadge rating={moveRating.rating} size="sm" className="ring-2 ring-[#242934]" />
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Tactical SVG Arrows */}
+      {arrows.length > 0 && (
+        <svg
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+          viewBox="0 0 800 800"
+          aria-hidden="true"
+        >
+          {arrows.map((arrow, i) => {
+            const p1 = squareToCoords(arrow.from, orientation);
+            const p2 = squareToCoords(arrow.to, orientation);
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy);
+            if (len < 1) return null;
+            const ux = dx / len;
+            const uy = dy / len;
+            // Shorten end so arrowhead sits cleanly on square center
+            const endX = p2.x - ux * 24;
+            const endY = p2.y - uy * 24;
+            const tipX = p2.x - ux * 4;
+            const tipY = p2.y - uy * 4;
+            const perpX = -uy;
+            const perpY = ux;
+            const color = arrow.color || 'rgba(129, 182, 76, 0.88)';
+            const headBaseX = tipX - ux * 34;
+            const headBaseY = tipY - uy * 34;
+            const leftX = headBaseX + perpX * 22;
+            const leftY = headBaseY + perpY * 22;
+            const rightX = headBaseX - perpX * 22;
+            const rightY = headBaseY - perpY * 22;
+
+            return (
+              <g key={`${arrow.from}-${arrow.to}-${i}`}>
+                <line
+                  x1={p1.x}
+                  y1={p1.y}
+                  x2={endX}
+                  y2={endY}
+                  stroke={color}
+                  strokeWidth="16"
+                  strokeLinecap="round"
+                />
+                <polygon points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`} fill={color} />
+              </g>
+            );
+          })}
+        </svg>
+      )}
+
+      {/* Floating Dragged Piece */}
+      {dragState?.moved && (
+        <img
+          src={pieceCodeToAsset(dragState.piece)}
+          alt=""
+          draggable={false}
+          className="pointer-events-none fixed z-50 h-16 w-16 -translate-x-1/2 -translate-y-1/2 object-contain drop-shadow-xl"
+          style={{ left: dragState.clientX, top: dragState.clientY }}
+        />
+      )}
+
+      {/* Pawn Promotion Picker */}
+      {pendingPromo && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+          <div className="flex gap-2 rounded-2xl bg-[#242934] p-3 shadow-2xl ring-1 ring-white/15">
+            {(['q', 'r', 'b', 'n'] as const).map((p) => {
+              const code = `${pendingPromo.color}${p.toUpperCase()}`;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => finishPromotion(p)}
+                  className="flex h-16 w-16 items-center justify-center rounded-xl bg-[#2e3442] transition hover:scale-105 hover:bg-[#81b64c]"
+                >
+                  <img src={pieceCodeToAsset(code)} alt={code} className="h-12 w-12" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
