@@ -789,10 +789,10 @@ export function OpeningHubPage() {
                 className={`relative flex min-h-[46px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2 text-left transition ${
                   st.locked
                     ? isSelected
-                      ? 'bg-[#1d222c] opacity-80 ring-inset ring-2 ring-[#4e596e]'
+                      ? 'bg-[#1b2330] opacity-85 ring-inset ring-2 ring-[#4aa3ff]/60'
                       : 'bg-[#181c24] opacity-65 hover:opacity-80'
                     : isSelected
-                      ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
+                      ? 'bg-[#1d2838] ring-inset ring-2 ring-[#4aa3ff]'
                       : 'bg-[#191d26] hover:bg-[#232937]'
                 }`}
               >
@@ -826,7 +826,7 @@ export function OpeningHubPage() {
                       : st.done
                         ? 'bg-[#81b64c] text-white'
                         : isSelected
-                          ? 'bg-[#81b64c] text-white'
+                          ? 'bg-[#4aa3ff] text-white'
                           : fillPct > 0
                             ? isRealGames
                               ? 'bg-[#4aa3ff]/25 text-[#8cc8ff]'
@@ -867,7 +867,7 @@ export function OpeningHubPage() {
                           : fillPct > 0
                             ? 'text-white'
                             : isSelected
-                              ? 'text-[#d7f5ba]'
+                              ? 'text-[#9fd0ff]'
                               : 'text-[#8490a6]'
                     }`}
                   >

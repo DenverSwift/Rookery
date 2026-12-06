@@ -1976,7 +1976,7 @@ export function TrainerPage() {
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                         isSelected
-                          ? 'bg-[#81b64c] text-white shadow-[0_2px_0_#5c8a31]'
+                          ? 'bg-[#3b82f6] text-white shadow-[0_2px_0_#2563eb]'
                           : isDone
                             ? 'bg-[#223225] text-[#b0ec74] hover:bg-[#2a3f2d] hover:text-white'
                             : 'bg-[#1b1f27] text-[#98a4b8] hover:bg-[#2e3442] hover:text-white'
@@ -1984,7 +1984,7 @@ export function TrainerPage() {
                     >
                       {isDone && (
                         <Check
-                          className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#81b64c]'}`}
+                          className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#d7f5ba]' : 'text-[#81b64c]'}`}
                           strokeWidth={3}
                         />
                       )}
@@ -2358,7 +2358,7 @@ export function TrainerPage() {
                         onClick={() => selectLearnLine(idx, !isDeviationsStage)}
                         className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
                           isActive
-                            ? 'bg-[#2a3328] text-white'
+                            ? 'bg-[#1f2d40] text-white ring-1 ring-[#4aa3ff]/70'
                             : 'text-[#cbd5e1] hover:bg-[#242934] hover:text-white'
                         }`}
                       >
@@ -2368,7 +2368,7 @@ export function TrainerPage() {
                               isDone
                                 ? 'bg-[#81b64c] text-white'
                                 : isActive
-                                  ? 'bg-[#81b64c]/25 text-[#b0ec74]'
+                                  ? 'bg-[#4aa3ff] text-white'
                                   : 'bg-[#242934] text-[#98a4b8]'
                             }`}
                           >
