@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft,
@@ -6,13 +6,16 @@ import {
   Check,
   CheckCircle2,
   Lightbulb,
+  Play,
+  RotateCcw,
+  Undo2,
   X,
 } from 'lucide-react';
 import { ChessBoard, type BoardArrow } from '../chess/ChessBoard';
 import { CoachAvatar, type CoachMood } from '../coach/CoachAvatar';
 import { getCoachMeta, getCoachName, getCoachWrongLessonMove } from '../../data/coaches';
 import { useAppStore } from '../../store/useAppStore';
-import type { ResolvedOpeningBriefing } from '../../data/openingBriefings';
+import type { LessonAnimStep, ResolvedOpeningBriefing } from '../../data/openingBriefings';
 import type { Lang, MoveRating } from '../../types/chess';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../../utils/sound';
 
@@ -21,8 +24,10 @@ interface BriefingSessionProps {
   openingTitle: string;
   sideOverride?: 'white' | 'black';
   lang: Lang;
-  onComplete: (quizScore: number, quizTotal: number, goToMainLines?: boolean) => void;
+  onComplete: (quizScore: number, quizTotal: number, goToNextStage?: boolean) => void;
   onClose: () => void;
+  /** Optional label for the final CTA button (e.g. "К основным линиям" or "К ответам соперника") */
+  finalCtaLabel?: string;
 }
 
 export function BriefingSession({
@@ -32,20 +37,46 @@ export function BriefingSession({
   lang,
   onComplete,
   onClose,
+  finalCtaLabel,
 }: BriefingSessionProps) {
+  const { coachId } = useAppStore();
   const [stepIdx, setStepIdx] = useState(0);
+
+  // Interactive move challenge state
   const [challengeSolved, setChallengeSolved] = useState(false);
   const [challengeFenOverride, setChallengeFenOverride] = useState<string | null>(null);
   const [challengeLastMove, setChallengeLastMove] = useState<{ from: string; to: string } | null>(null);
   const [challengeBadge, setChallengeBadge] = useState<{ square: string; rating: MoveRating } | null>(null);
   const [challengeWrongSan, setChallengeWrongSan] = useState<string | null>(null);
   const [challengeHintLevel, setChallengeHintLevel] = useState<0 | 1 | 2>(0);
-  const [challengeClean, setChallengeClean] = useState(true);
+  const [challengeCleanCount, setChallengeCleanCount] = useState(0);
+  const [stepDirty, setStepDirty] = useState(false);
 
+  // Continuous animation & side-line tactical proof state
+  const [animFen, setAnimFen] = useState<string | null>(null);
+  const [animLastMove, setAnimLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [proofActive, setProofActive] = useState(false);
+  const [proofDone, setProofDone] = useState(false);
+
+  // Quiz state (kept for legacy Top-20 / auto briefings)
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
-  const [quizCorrect, setQuizCorrect] = useState(false);
+  const [quizCorrectCount, setQuizCorrectCount] = useState(0);
 
-  const { coachId } = useAppStore();
+  const timersRef = useRef<number[]>([]);
+  const animEpochRef = useRef(0);
+
+  const clearTimers = useCallback(() => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearTimers();
+  }, [clearTimers]);
+
   const step = briefing.steps[stepIdx];
   const totalSteps = briefing.steps.length;
   const isLastStep = stepIdx + 1 >= totalSteps;
@@ -53,19 +84,92 @@ export function BriefingSession({
   const coachMeta = getCoachMeta(coachId);
   const coachName = getCoachName(coachId, lang);
 
+  const runSequenceAnimation = useCallback(
+    (
+      startFen: string,
+      startLastMove: { from: string; to: string } | null,
+      moves: LessonAnimStep[],
+      opts?: { stepMs?: number; onFinish?: () => void },
+    ) => {
+      clearTimers();
+      animEpochRef.current += 1;
+      const epoch = animEpochRef.current;
+      const stepMs = opts?.stepMs ?? 420;
+
+      setIsAnimating(true);
+      setAnimFen(startFen);
+      setAnimLastMove(startLastMove);
+
+      if (moves.length === 0) {
+        setIsAnimating(false);
+        opts?.onFinish?.();
+        return;
+      }
+
+      moves.forEach((mv, idx) => {
+        const id = window.setTimeout(() => {
+          if (epoch !== animEpochRef.current) return;
+          playMoveSound(mv.san.includes('x'));
+          setAnimFen(mv.fen);
+          setAnimLastMove({ from: mv.from, to: mv.to });
+          if (idx === moves.length - 1) {
+            const doneId = window.setTimeout(() => {
+              if (epoch !== animEpochRef.current) return;
+              setIsAnimating(false);
+              opts?.onFinish?.();
+            }, 180);
+            timersRef.current.push(doneId);
+          }
+        }, (idx + 1) * stepMs);
+        timersRef.current.push(id);
+      });
+    },
+    [clearTimers],
+  );
+
+  // Auto-play smooth move-by-move entrance animation whenever entering a beat that has animMoves
+  useEffect(() => {
+    clearTimers();
+    setProofActive(false);
+    setProofDone(false);
+    setAnimFen(null);
+    setAnimLastMove(null);
+    setIsAnimating(false);
+
+    if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
+      runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
+        stepMs: step.animMoves.length > 6 ? 340 : 420,
+        onFinish: () => {
+          setAnimFen(null);
+          setAnimLastMove(null);
+        },
+      });
+    }
+    return () => clearTimers();
+  }, [clearTimers, runSequenceAnimation, step, stepIdx]);
+
   const resetStepInteraction = useCallback(() => {
+    clearTimers();
     setChallengeSolved(false);
     setChallengeFenOverride(null);
     setChallengeLastMove(null);
     setChallengeBadge(null);
     setChallengeWrongSan(null);
     setChallengeHintLevel(0);
+    setStepDirty(false);
     setSelectedQuizIdx(null);
-  }, []);
+    setProofActive(false);
+    setProofDone(false);
+    setAnimFen(null);
+    setAnimLastMove(null);
+    setIsAnimating(false);
+  }, [clearTimers]);
 
   const handleBoardMove = useCallback(
     (from: string, to: string, promotion?: string) => {
-      if (!step || step.kind !== 'move_challenge' || challengeSolved) return false;
+      if (!step || step.kind !== 'move_challenge' || challengeSolved || isAnimating || proofActive) {
+        return false;
+      }
       const chess = new Chess(step.fen);
       const move = chess.move({ from, to, promotion: promotion || 'q' });
       if (!move) return false;
@@ -73,39 +177,123 @@ export function BriefingSession({
       const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
       if (step.acceptedUcis?.includes(uci)) {
         playSuccessSound();
-        setChallengeFenOverride(chess.fen());
+        const postUserFen = chess.fen();
+        setChallengeFenOverride(postUserFen);
         setChallengeLastMove({ from, to });
-        setChallengeBadge({ square: to, rating: 'best' });
+        setChallengeBadge({ square: to, rating: step.solvedRating ?? 'best' });
         setChallengeWrongSan(null);
         setChallengeHintLevel(0);
         setChallengeSolved(true);
+        if (!stepDirty) {
+          setChallengeCleanCount((c) => c + 1);
+        }
+
+        // Smoothly play opponent's / line's concrete follow-up moves right after the user solves!
+        if (step.afterSolveMoves && step.afterSolveMoves.length > 0) {
+          const followUps = step.afterSolveMoves;
+          const startId = window.setTimeout(() => {
+            runSequenceAnimation(postUserFen, { from, to }, followUps, {
+              stepMs: followUps.length > 5 ? 390 : 480,
+              onFinish: () => {
+                const last = followUps[followUps.length - 1];
+                setChallengeFenOverride(last.fen);
+                setChallengeLastMove({ from: last.from, to: last.to });
+                setAnimFen(null);
+                setAnimLastMove(null);
+              },
+            });
+          }, 360);
+          timersRef.current.push(startId);
+        }
         return true;
       }
 
       playErrorSound();
-      setChallengeClean(false);
+      setStepDirty(true);
       setChallengeWrongSan(move.san);
       return false;
     },
-    [challengeSolved, step],
+    [challengeSolved, isAnimating, proofActive, runSequenceAnimation, step, stepDirty],
   );
+
+  const handleToggleProof = () => {
+    if (!step?.proofDemo) return;
+    if (proofActive) {
+      clearTimers();
+      setProofActive(false);
+      setProofDone(false);
+      setAnimFen(null);
+      setAnimLastMove(null);
+      setIsAnimating(false);
+      return;
+    }
+    setProofActive(true);
+    setProofDone(false);
+    runSequenceAnimation(
+      step.proofDemo.startFen,
+      step.proofDemo.startLastMove,
+      step.proofDemo.moves,
+      {
+        stepMs: 540,
+        onFinish: () => {
+          setProofDone(true);
+        },
+      },
+    );
+  };
+
+  const handleReplayBeat = () => {
+    if (!step) return;
+    setProofActive(false);
+    setProofDone(false);
+    if (step.kind === 'move_challenge' && challengeSolved && step.afterSolveMoves?.length) {
+      const c = new Chess(step.fen);
+      const uci = step.acceptedUcis?.[0];
+      if (uci) {
+        const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        if (m) {
+          runSequenceAnimation(c.fen(), { from: m.from, to: m.to }, step.afterSolveMoves, {
+            stepMs: 460,
+            onFinish: () => {
+              const last = step.afterSolveMoves![step.afterSolveMoves!.length - 1];
+              setChallengeFenOverride(last.fen);
+              setChallengeLastMove({ from: last.from, to: last.to });
+              setAnimFen(null);
+              setAnimLastMove(null);
+            },
+          });
+        }
+      }
+      return;
+    }
+    if (step.animStartFen && step.animMoves && step.animMoves.length > 0) {
+      runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
+        stepMs: 380,
+        onFinish: () => {
+          setAnimFen(null);
+          setAnimLastMove(null);
+        },
+      });
+    }
+  };
 
   const handleSelectQuizOption = (idx: number) => {
     if (!step || step.kind !== 'quiz' || selectedQuizIdx !== null) return;
     setSelectedQuizIdx(idx);
     const ok = idx === step.correctIndex;
-    setQuizCorrect(ok);
     if (ok) {
+      setQuizCorrectCount((c) => c + 1);
       playSuccessSound();
     } else {
       playErrorSound();
     }
   };
 
-  const finishLesson = (goToMainLines: boolean) => {
+  const finishLesson = (goToNextStage: boolean) => {
+    clearTimers();
     const quizTotal = briefing.steps.filter((s) => s.kind === 'move_challenge' || s.kind === 'quiz').length;
-    const score = (challengeClean ? 1 : 0) + (quizCorrect ? 1 : 0);
-    onComplete(Math.min(quizTotal, score), Math.max(1, quizTotal), goToMainLines);
+    const score = challengeCleanCount + quizCorrectCount;
+    onComplete(Math.min(quizTotal, score), Math.max(1, quizTotal), goToNextStage);
   };
 
   const handleNext = () => {
@@ -126,6 +314,10 @@ export function BriefingSession({
 
   const activeArrows: BoardArrow[] = useMemo(() => {
     if (!step) return [];
+    if (proofActive) {
+      return proofDone ? step.proofDemo?.arrows ?? [] : [];
+    }
+    if (isAnimating) return [];
     if (step.kind === 'move_challenge') {
       if (challengeSolved) {
         return step.solvedArrows ?? [];
@@ -137,44 +329,59 @@ export function BriefingSession({
       return [];
     }
     return step.arrows;
-  }, [challengeHintLevel, challengeSolved, step]);
+  }, [challengeHintLevel, challengeSolved, isAnimating, proofActive, proofDone, step]);
 
   const hintSquare = useMemo(() => {
-    if (!step || step.kind !== 'move_challenge' || challengeSolved || challengeHintLevel !== 1) return null;
+    if (
+      !step ||
+      step.kind !== 'move_challenge' ||
+      challengeSolved ||
+      isAnimating ||
+      proofActive ||
+      challengeHintLevel !== 1
+    ) {
+      return null;
+    }
     const uci = step.acceptedUcis?.[0];
     return uci && uci.length >= 2 ? uci.slice(0, 2) : null;
-  }, [challengeHintLevel, challengeSolved, step]);
+  }, [challengeHintLevel, challengeSolved, isAnimating, proofActive, step]);
 
   if (!step) return null;
 
   const canAdvance =
-    step.kind === 'intro' ||
-    step.kind === 'idea' ||
-    step.kind === 'plan' ||
-    step.kind === 'warning' ||
-    (step.kind === 'move_challenge' && challengeSolved) ||
-    (step.kind === 'quiz' && selectedQuizIdx !== null);
+    !isAnimating &&
+    !proofActive &&
+    (step.kind === 'intro' ||
+      step.kind === 'idea' ||
+      step.kind === 'plan' ||
+      step.kind === 'warning' ||
+      (step.kind === 'move_challenge' && challengeSolved) ||
+      (step.kind === 'quiz' && selectedQuizIdx !== null));
 
-  // Determine Mikhail's reactive facial expression
+  // Determine reactive facial expression of active coach
   let coachMood: CoachMood = step.mood ?? 'neutral';
-  if (step.kind === 'move_challenge') {
+  if (proofActive) {
+    coachMood = 'thinking';
+  } else if (step.kind === 'move_challenge') {
     if (challengeSolved) coachMood = 'happy';
     else if (challengeWrongSan || challengeHintLevel > 0) coachMood = 'thinking';
     else coachMood = 'neutral';
   } else if (step.kind === 'quiz') {
-    if (selectedQuizIdx !== null) coachMood = quizCorrect ? 'happy' : 'thinking';
+    if (selectedQuizIdx !== null) coachMood = selectedQuizIdx === step.correctIndex ? 'happy' : 'thinking';
     else coachMood = 'thinking';
   }
 
-  // Synthesize natural narrator speech for every step (handcrafted narratorText OR friendly default)
-  let bubbleText = step.narratorText ?? '';
-  if (step.kind === 'move_challenge') {
+  // Spoken text tailored to active coach persona + current state (ZERO bullet clutter on storyboards!)
+  let bubbleText = '';
+  if (proofActive && step.proofDemo) {
+    bubbleText = step.proofDemo.caption;
+  } else if (step.kind === 'move_challenge') {
     if (challengeSolved) {
-      bubbleText = step.explanation ?? '';
+      bubbleText = step.solvedVoiceByCoach?.[coachId] ?? step.explanation ?? '';
     } else if (challengeWrongSan) {
       bubbleText = getCoachWrongLessonMove(coachId, challengeWrongSan, lang);
     } else {
-      bubbleText = step.prompt ?? '';
+      bubbleText = step.voiceByCoach?.[coachId] ?? step.prompt ?? '';
     }
   } else if (step.kind === 'quiz') {
     if (selectedQuizIdx !== null && step.explanation) {
@@ -182,29 +389,33 @@ export function BriefingSession({
     } else {
       bubbleText = step.question ?? '';
     }
-  } else if (!bubbleText) {
-    if (stepIdx === 0) {
-      bubbleText = briefing.tagline;
-    } else if (step.kind === 'plan') {
-      bubbleText =
-        lang === 'ru'
-          ? 'Вот на что опирайся в миттельшпиле — держи в голове эти ключевые ориентиры:'
-          : lang === 'uk'
-            ? 'Ось на що спирайся в мітельшпілі — тримай у голові ці ключові орієнтири:'
-            : 'Keep these middlegame signposts in mind as you play the position:';
-    } else {
-      bubbleText = briefing.tagline;
-    }
+  } else {
+    bubbleText =
+      step.voiceByCoach?.[coachId] ??
+      step.narratorText ??
+      (stepIdx === 0 ? briefing.tagline : step.bullets?.join(' ') ?? briefing.tagline);
   }
 
   const displayedFen =
-    step.kind === 'move_challenge' && challengeFenOverride ? challengeFenOverride : step.fen;
+    animFen ?? (step.kind === 'move_challenge' && challengeFenOverride ? challengeFenOverride : step.fen);
   const displayedLastMove =
-    step.kind === 'move_challenge' && challengeLastMove ? challengeLastMove : step.lastMove;
-  const displayedBadge = step.kind === 'move_challenge' ? challengeBadge : null;
+    animLastMove ??
+    (step.kind === 'move_challenge' && challengeLastMove ? challengeLastMove : step.lastMove);
+  const displayedBadge =
+    !proofActive && !animFen && step.kind === 'move_challenge' ? challengeBadge : null;
+
+  const canReplay =
+    !proofActive &&
+    ((step.animMoves && step.animMoves.length > 0) ||
+      (step.kind === 'move_challenge' && challengeSolved && Boolean(step.afterSolveMoves?.length)));
+
+  const showProofBtn =
+    Boolean(step.proofDemo) &&
+    (step.kind !== 'move_challenge' || challengeSolved || proofActive);
 
   const primaryNextLabel =
-    step.ctaLabel ??
+    (isLastStep && finalCtaLabel) ||
+    step.ctaLabel ||
     (!isLastStep
       ? lang === 'ru'
         ? 'Далее'
@@ -217,9 +428,16 @@ export function BriefingSession({
           ? 'До основних ліній'
           : 'Start Main Lines');
 
+  // Show bullets ONLY for legacy Top-20 briefings that don't have narratorText (never on new storyboards!)
+  const showLegacyBullets =
+    !proofActive &&
+    !step.narratorText &&
+    !step.voiceByCoach &&
+    Boolean(step.bullets && step.bullets.length > 0);
+
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
-      {/* LEFT: Segmented Duolingo Lesson Bar + Full-Scale Interactive Board */}
+      {/* LEFT: Segmented Duolingo Progress Bar + Live Animated Chessboard */}
       <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
         <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-76px),calc(100vw-650px),740px)] lg:max-w-none">
           <div className="mb-2.5 flex items-center gap-3">
@@ -232,8 +450,10 @@ export function BriefingSession({
               <X className="h-5 w-5" />
             </button>
 
-            {/* Segmented Step Progress Bar */}
-            <div className="grid flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}>
+            <div
+              className="grid flex-1 gap-1.5"
+              style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}
+            >
               {briefing.steps.map((_, idx) => {
                 const isDone = idx < stepIdx;
                 const isCurrent = idx === stepIdx;
@@ -269,7 +489,7 @@ export function BriefingSession({
           <ChessBoard
             fen={displayedFen}
             orientation={sideOverride ?? briefing.side}
-            interactive={step.kind === 'move_challenge' && !challengeSolved}
+            interactive={step.kind === 'move_challenge' && !challengeSolved && !isAnimating && !proofActive}
             lastMove={displayedLastMove}
             moveRating={displayedBadge}
             arrows={activeArrows}
@@ -279,18 +499,26 @@ export function BriefingSession({
         </div>
       </div>
 
-      {/* RIGHT: Coach Mikhail Narrator Lesson Panel */}
+      {/* RIGHT: Focused Coach Storyboard Panel (Zero bullet clutter!) */}
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-0.5">
-          {/* Clean Header Strip */}
+          {/* Clean Header (Zero extra subtitle badges!) */}
           <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
             <h1 className="truncate text-base font-black text-white">{openingTitle}</h1>
-            <span className="shrink-0 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-black text-[#98a4b8]">
-              {lang === 'ru' ? 'Идея и план' : lang === 'uk' ? 'Ідея та план' : 'Idea & Plan'}
-            </span>
+            {canReplay && (
+              <button
+                type="button"
+                onClick={handleReplayBeat}
+                disabled={isAnimating}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] disabled:opacity-45"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-[#26c2a3]" />
+                <span>{lang === 'ru' ? 'Повторить' : lang === 'uk' ? 'Повторити' : 'Replay'}</span>
+              </button>
+            )}
           </div>
 
-          {/* Active Coach + White Duolingo Speech Bubble (click avatar to switch coach) */}
+          {/* Active Coach + White Speech Bubble */}
           <div className="flex items-start gap-3.5">
             <CoachAvatar mood={coachMood} size="lg" alt={coachName} interactive />
 
@@ -299,10 +527,7 @@ export function BriefingSession({
                 className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
                 aria-hidden="true"
               />
-              <div
-                className="mb-0.5 text-xs font-black"
-                style={{ color: coachMeta.accentColor }}
-              >
+              <div className="mb-0.5 text-xs font-black" style={{ color: coachMeta.accentColor }}>
                 {coachName}
               </div>
               <h2 className="mb-1.5 text-[17px] font-black leading-snug text-[#1b1f27]">
@@ -312,55 +537,74 @@ export function BriefingSession({
             </div>
           </div>
 
-          {/* SLIDE TAKEAWAYS (2–3 crisp points, only when present) */}
-          {(step.kind === 'intro' ||
-            step.kind === 'idea' ||
-            step.kind === 'plan' ||
-            step.kind === 'warning') &&
-            step.bullets &&
-            step.bullets.length > 0 && (
-              <ul className="flex flex-col gap-2.5">
-                {step.bullets.map((line, i) => (
-                  <li
-                    key={i}
-                    className="flex items-start gap-3 rounded-xl bg-[#1b1f27] px-4 py-3.5 text-[14.5px] font-bold leading-snug text-[#e2e8f0]"
-                  >
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#2c3342] font-mono text-xs font-black text-white">
-                      {i + 1}
-                    </span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+          {/* Concrete Side-Line Tactical Proof Toggle (1800+ Elo "WHY" demo right on the board!) */}
+          {showProofBtn && step.proofDemo && (
+            <button
+              type="button"
+              onClick={handleToggleProof}
+              className={`btn-tactile flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black ${
+                proofActive ? 'btn-teal' : 'btn-slate'
+              }`}
+            >
+              {proofActive ? (
+                <>
+                  <Undo2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {lang === 'ru'
+                      ? 'Вернуться к главной линии'
+                      : lang === 'uk'
+                        ? 'Повернутись до головної лінії'
+                        : 'Return to main line'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
+                  <span className="truncate">{step.proofDemo.label}</span>
+                </>
+              )}
+            </button>
+          )}
 
-          {/* INTERACTIVE BOARD MOVE CONTROLS */}
-          {step.kind === 'move_challenge' && (
-            <div className="flex flex-col gap-3">
+          {/* Move Challenge Compact Bar */}
+          {step.kind === 'move_challenge' && !proofActive && (
+            <div className="flex flex-col gap-2.5">
               {challengeSolved ? (
-                <div className="flex items-center gap-3 rounded-xl bg-[#223225] px-4 py-3.5">
+                <div className="flex items-center gap-3 rounded-xl bg-[#223225] px-4 py-3">
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-[#81b64c]" />
                   <span className="text-sm font-black text-[#d7f5ba]">
-                    {lang === 'ru'
-                      ? `Отлично! Сыгран ход ${step.canonicalSan}`
-                      : lang === 'uk'
-                        ? `Чудово! Зіграно хід ${step.canonicalSan}`
-                        : `Great move! Played ${step.canonicalSan}`}
+                    {step.solvedRating === 'brilliant'
+                      ? lang === 'ru'
+                        ? `Бриллиантовый удар: ${step.canonicalSan}!!`
+                        : lang === 'uk'
+                          ? `Діамантовий удар: ${step.canonicalSan}!!`
+                          : `Brilliant strike: ${step.canonicalSan}!!`
+                      : lang === 'ru'
+                        ? `Верно: ${step.canonicalSan}`
+                        : lang === 'uk'
+                          ? `Вірно: ${step.canonicalSan}`
+                          : `Correct: ${step.canonicalSan}`}
                   </span>
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-[#1b1f27] px-4 py-3">
                   <span className="text-sm font-bold text-[#aeb9cc]">
-                    {lang === 'ru'
-                      ? 'Сделай ход прямо на доске'
-                      : lang === 'uk'
-                        ? 'Зроби хід просто на дошці'
-                        : 'Play the move directly on the board'}
+                    {isAnimating
+                      ? lang === 'ru'
+                        ? 'Смотри на доску...'
+                        : lang === 'uk'
+                          ? 'Дивись на дошку...'
+                          : 'Watch the moves...'
+                      : lang === 'ru'
+                        ? 'Твой ход прямо на доске'
+                        : lang === 'uk'
+                          ? 'Твій хід просто на дошці'
+                          : 'Play your move on the board'}
                   </span>
                   <button
                     type="button"
                     onClick={() => setChallengeHintLevel((lvl) => (lvl === 0 ? 1 : 2))}
-                    disabled={challengeHintLevel === 2}
+                    disabled={challengeHintLevel === 2 || isAnimating}
                     className="btn-tactile btn-slate inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black disabled:opacity-45"
                   >
                     <Lightbulb className="h-4 w-4 text-[#f7c631]" />
@@ -383,7 +627,24 @@ export function BriefingSession({
             </div>
           )}
 
-          {/* PRINCIPLE QUIZ */}
+          {/* Legacy bullets (only shown for older non-storyboard Top-20/auto briefings) */}
+          {showLegacyBullets && step.bullets && (
+            <ul className="flex flex-col gap-2.5">
+              {step.bullets.map((line, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-3 rounded-xl bg-[#1b1f27] px-4 py-3.5 text-[14px] font-bold leading-snug text-[#e2e8f0]"
+                >
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#2c3342] font-mono text-xs font-black text-white">
+                    {i + 1}
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Principle Quiz (legacy auto-briefings) */}
           {step.kind === 'quiz' && step.options && (
             <div className="flex flex-col gap-2">
               {step.options.map((opt, idx) => {
@@ -393,9 +654,9 @@ export function BriefingSession({
                 let cls = 'bg-[#1b1f27] text-[#dce4f0] hover:bg-[#2a3140]';
                 if (answered) {
                   if (isCorrectOpt) {
-                    cls = 'bg-[#223225] text-[#c7f29d] ring-2 ring-[#81b64c]';
+                    cls = 'bg-[#223225] text-[#c7f29d] ring-inset ring-2 ring-[#81b64c]';
                   } else if (isPicked) {
-                    cls = 'bg-[#362226] text-[#ffb3aa] ring-2 ring-[#fa412d]';
+                    cls = 'bg-[#362226] text-[#ffb3aa] ring-inset ring-2 ring-[#fa412d]';
                   } else {
                     cls = 'bg-[#1b1f27] text-[#7c879b] opacity-65';
                   }

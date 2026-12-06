@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   BookmarkPlus,
@@ -51,11 +52,13 @@ import {
   type UnexpectedMoveVerdict,
 } from '../engine/trainerJudge';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
+import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
 import { CustomSelect } from '../components/ui/CustomSelect';
+import { getCoachMeta, getCoachName, getCoachTrainerSpeech } from '../data/coaches';
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
@@ -90,7 +93,9 @@ export function TrainerPage() {
   const t = useT();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { lang, lastFamilyId, setLastFamilyId } = useAppStore();
+  const { lang, coachId, lastFamilyId, setLastFamilyId } = useAppStore();
+  const coachMeta = getCoachMeta(coachId);
+  const coachName = getCoachName(coachId, lang);
 
   const initialOpening = searchParams.get('opening') || lastFamilyId || 'sicilian-defense';
   const initialVariation = searchParams.get('variation') || '';
@@ -112,6 +117,12 @@ export function TrainerPage() {
   const [mode, setMode] = useState<TrainMode>(initialMode);
   const initialVarRef = useRef(initialVariation);
   const userPickedSideRef = useRef(initialSideParam === 'white' || initialSideParam === 'black');
+
+  useEffect(() => {
+    if (rawMode === 'learn' || rawMode === 'practice' || rawMode === 'sparring') {
+      setMode(rawMode);
+    }
+  }, [rawMode]);
 
   // Learn mode state (ChessReps 3-tier scaffolding + recall confirmation)
   const [lines, setLines] = useState<OpeningStep[][]>([]);
@@ -1279,14 +1290,51 @@ export function TrainerPage() {
     });
   }, [activeVariation, family, playSide, stageParam, status, trackVarParam]);
 
-  const nextDeviationVarId = useMemo(() => {
-    if (stageParam !== 'deviations' || !family || !activeVariation) return null;
+  const deviationVariations = useMemo(() => {
+    if (stageParam !== 'deviations' || !family || !activeVariation) return [];
     const baseVar = family.variations.find((v) => v.id === trackVarParam) ?? activeVariation;
-    const devs = getOpponentDeviationsForTrack(family, baseVar, playSide);
-    if (devs.length <= 1) return null;
-    const idx = devs.findIndex((d) => d.id === activeVariation.id);
-    return devs[(idx + 1) % devs.length]?.id ?? null;
+    return getOpponentDeviationsForTrack(family, baseVar, playSide);
   }, [activeVariation, family, playSide, stageParam, trackVarParam]);
+
+  const nextDeviationVarId = useMemo(() => {
+    if (deviationVariations.length <= 1 || !activeVariation) return null;
+    const idx = deviationVariations.findIndex((d) => d.id === activeVariation.id);
+    return deviationVariations[(idx + 1) % deviationVariations.length]?.id ?? null;
+  }, [activeVariation, deviationVariations]);
+
+  const activeVariationTitle = activeVariation
+    ? localizeVariationName(activeVariation.name, lang)
+    : family
+      ? localizeOpeningName(family.id, family.name, lang)
+      : '';
+
+  const courseStageTitle = useMemo(() => {
+    if (stageParam === 'deviations') {
+      return lang === 'ru'
+        ? 'Ответы соперника'
+        : lang === 'uk'
+          ? 'Відповіді суперника'
+          : 'Opponent Deviations';
+    }
+    if (stageParam === 'sparring' || mode === 'sparring') {
+      return lang === 'ru'
+        ? 'Игра против бота'
+        : lang === 'uk'
+          ? 'Гра проти бота'
+          : 'Bot Sparring';
+    }
+    return activeVariationTitle || t.trainer.title;
+  }, [activeVariationTitle, lang, mode, stageParam, t.trainer.title]);
+
+  const courseCoachMood: CoachMood = useMemo(() => {
+    if (status === 'correct' || status === 'complete') return 'happy';
+    if (status === 'checking' || status === 'reviewing_mistake' || hintLevel > 0) return 'thinking';
+    if (mode === 'sparring') {
+      if (sparringOpponentSlipped || sparringOpponentThinking) return 'thinking';
+      if (sparringBanner?.tone === 'good') return 'happy';
+    }
+    return 'neutral';
+  }, [hintLevel, mode, sparringBanner?.tone, sparringOpponentSlipped, sparringOpponentThinking, status]);
 
   const courseBackUrl = `/opening/${encodeURIComponent(selectedFamilyId)}?side=${playSide}${
     trackVarParam || activeVariation?.id
@@ -1388,172 +1436,105 @@ export function TrainerPage() {
 
       {/* RIGHT: Tall Trainer Panel matching Board Height */}
       <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[390px] lg:max-w-[530px]">
-        {/* Header + Streak + Mastery */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffa459] shadow-[0_3px_0_#c46c22]">
-              <Flame className="h-5 w-5 fill-white text-white" />
-            </span>
-            <h1 className="text-xl font-black tracking-tight text-white">{t.trainer.title}</h1>
-          </div>
+        {/* Header + Controls: Split Clean Course Mode (fromCourse=1) vs Full Standalone Workbench (/train) */}
+        {fromCourse ? (
+          <>
+            <div className="flex flex-col gap-2.5 border-b border-white/8 pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate(courseBackUrl)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 text-[#81b64c]" />
+                  <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
+                </button>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => navigate(courseBackUrl)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
-              title={lang === 'ru' ? 'Вернуться к курсу' : lang === 'uk' ? 'Повернутись до курсу' : 'Back to Course'}
-            >
-              <BookOpen className="h-4 w-4 text-[#81b64c]" />
-              <span className="hidden sm:inline">
-                {lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowBranchMap((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
-                showBranchMap
-                  ? 'bg-[#26c2a3] text-white'
-                  : 'bg-[#1b1f27] text-[#98a4b8] hover:text-white'
-              }`}
-              title={t.explorer.branchMap}
-            >
-              <Network className="h-4 w-4" />
-              <span className="hidden sm:inline">{t.explorer.branchMap}</span>
-            </button>
-            <span
-              className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]"
-              title={lang === 'ru' ? 'Дней подряд' : lang === 'uk' ? 'Днів поспіль' : 'Day streak'}
-            >
-              <Flame className="h-4 w-4 fill-current" />
-              <span>{streakDays}</span>
-            </span>
-            <span
-              className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#dce4f0]"
-              title={
-                lang === 'ru'
-                  ? 'Освоено карточек в этой вариации'
-                  : lang === 'uk'
-                    ? 'Освоєно карток у цій варіації'
-                    : 'Mastered cards in this variation'
-              }
-            >
-              <Trophy className="h-4 w-4 text-[#f7c631]" />
-              <span>
-                {masteredCount}/{srsCards.length}
-              </span>
-            </span>
-          </div>
-        </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowBranchMap((prev) => !prev)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-black transition ${
+                      showBranchMap
+                        ? 'bg-[#26c2a3] text-white'
+                        : 'bg-[#1b1f27] text-[#98a4b8] hover:text-white'
+                    }`}
+                    title={t.explorer.branchMap}
+                  >
+                    <Network className="h-4 w-4" />
+                    <span className="hidden sm:inline">{t.explorer.branchMap}</span>
+                  </button>
+                  {mode === 'sparring' ? (
+                    <span className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 text-xs font-black text-[#b0ec74]">
+                      <Swords className="h-3.5 w-3.5 text-[#26c2a3]" />
+                      <span>
+                        {sparringScores.length}/{SPARRING_PLAYER_MOVES_TARGET}
+                      </span>
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 text-xs font-black text-[#dce4f0]"
+                      title={
+                        lang === 'ru'
+                          ? 'Освоено ходов в этой вариации'
+                          : lang === 'uk'
+                            ? 'Освоєно ходів у цій варіації'
+                            : 'Mastered moves in this variation'
+                      }
+                    >
+                      <Trophy className="h-3.5 w-3.5 text-[#f7c631]" />
+                      <span>
+                        {masteredCount}/{srsCards.length}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
 
-        {/* 3-Mode Switcher: Learn | Review (SRS) | Sparring */}
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#181b22] p-1">
-          {(
-            [
-              { id: 'learn', label: t.trainer.learn },
-              { id: 'practice', label: t.trainer.practice },
-              { id: 'sparring', label: t.trainer.sparring },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => {
-                actionEpochRef.current += 1;
-                clearFeedbackOverlays();
-                setMode(m.id);
-                setStatus('turn');
-                setHintLevel(0);
-                setLastMove(null);
-                setRatingBadge(null);
-                setStepIdx(0);
-                setCardIdx(0);
-                setRecallPass(false);
-                setLineUsedFullHintOrError(false);
-              }}
-              className={`rounded-lg py-2 text-[13.5px] font-black transition ${
-                mode === m.id ? 'bg-[#81b64c] text-white shadow-xs' : 'text-[#98a4b8] hover:text-white'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+              <div className="flex items-center gap-2">
+                <SideIcon side={playSide} size="sm" />
+                <h1 className="truncate text-lg font-black tracking-tight text-white">
+                  {courseStageTitle}
+                </h1>
+              </div>
+            </div>
 
-        {/* Mobile Compact Setup Summary Toggle (< lg) so coach feedback & controls stay above the fold */}
-        <button
-          type="button"
-          onClick={() => setMobileSetupOpen((prev) => !prev)}
-          className="flex items-center justify-between gap-2 rounded-xl bg-[#181b22] px-3 py-2 text-left text-xs font-extrabold text-[#cbd5e1] lg:hidden"
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <SideIcon side={playSide} size="sm" />
-            <span className="truncate font-black text-white">
-              {family ? localizeOpeningName(family.id, family.name, lang) : selectedFamilyId}
-            </span>
-            {mode !== 'sparring' && activeVariation && (
-              <span className="truncate text-[#8d99ae]">
-                · {localizeVariationName(activeVariation.name, lang)}
-              </span>
+            {/* Stage 4: Compact sibling opponent-deviation switcher (ONLY relevant sidelines!) */}
+            {stageParam === 'deviations' && deviationVariations.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {deviationVariations.map((dev) => {
+                  const isSelected = activeVariation?.id === dev.id;
+                  return (
+                    <button
+                      key={dev.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVarId(dev.id);
+                        setSearchParams({
+                          opening: selectedFamilyId,
+                          variation: dev.id,
+                          side: playSide,
+                          mode: 'learn',
+                          stage: 'deviations',
+                          trackVar: trackVarParam,
+                          fromCourse: '1',
+                        });
+                      }}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                        isSelected
+                          ? 'bg-[#81b64c] text-white shadow-[0_2px_0_#5c8a31]'
+                          : 'bg-[#1b1f27] text-[#98a4b8] hover:bg-[#2e3442] hover:text-white'
+                      }`}
+                    >
+                      {localizeVariationName(dev.name, lang)}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-white">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>
-              {mobileSetupOpen
-                ? lang === 'ru'
-                  ? 'Скрыть'
-                  : lang === 'uk'
-                    ? 'Сховати'
-                    : 'Hide'
-                : lang === 'ru'
-                  ? 'Выбрать'
-                  : lang === 'uk'
-                    ? 'Обрати'
-                    : 'Setup'}
-            </span>
-          </span>
-        </button>
 
-        {/* Opening, Variation / Style Pickers & Side Switcher (collapsible on mobile, always visible on desktop) */}
-        <div className={`${mobileSetupOpen ? 'flex' : 'hidden'} flex-col gap-2.5 lg:flex`}>
-          <div className="grid grid-cols-1 gap-2.5">
-            <CustomSelect
-              value={selectedFamilyId}
-              onChange={(val) => {
-                setSelectedFamilyId(val);
-                setSelectedVarId('');
-                setSearchParams({ opening: val });
-              }}
-              ariaLabel={t.trainer.pickOpening}
-              searchPlaceholder={t.library.searchPlaceholder}
-              options={families.map((f) => ({
-                value: f.id,
-                label: localizeOpeningName(f.id, f.name, lang),
-                badge: f.rootPgn,
-                searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
-              }))}
-            />
-
-            {mode !== 'sparring' ? (
-              <CustomSelect
-                value={activeVariation?.id ?? ''}
-                onChange={(val) => {
-                  setSelectedVarId(val);
-                  setSearchParams({ opening: selectedFamilyId, variation: val });
-                }}
-                ariaLabel="Variation"
-                searchable={(family?.variations.length ?? 0) > 8}
-                searchPlaceholder={t.library.searchPlaceholder}
-                options={(family?.variations ?? []).map((v) => ({
-                  value: v.id,
-                  label: localizeVariationName(v.name, lang),
-                  badge: v.trigger,
-                  searchText: v.name,
-                }))}
-              />
-            ) : (
+            {/* Stage 5: Compact Bot Style Selector */}
+            {mode === 'sparring' && (
               <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#181b22] p-1">
                 {(
                   [
@@ -1577,30 +1558,224 @@ export function TrainerPage() {
                 ))}
               </div>
             )}
-          </div>
+          </>
+        ) : (
+          <>
+            {/* Standalone Full Workbench Header + Streak + Mastery */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffa459] shadow-[0_3px_0_#c46c22]">
+                  <Flame className="h-5 w-5 fill-white text-white" />
+                </span>
+                <h1 className="text-xl font-black tracking-tight text-white">{t.trainer.title}</h1>
+              </div>
 
-          {/* Side switcher */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {(['white', 'black'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  userPickedSideRef.current = true;
-                  setPlaySide(s);
-                }}
-                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
-                  playSide === s
-                    ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
-                    : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
-                }`}
-              >
-                <SideIcon side={s} size="md" />
-                <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigate(courseBackUrl)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+                  title={lang === 'ru' ? 'Перейти к курсу' : lang === 'uk' ? 'Перейти до курсу' : 'Open Course'}
+                >
+                  <BookOpen className="h-4 w-4 text-[#81b64c]" />
+                  <span className="hidden sm:inline">
+                    {lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBranchMap((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
+                    showBranchMap
+                      ? 'bg-[#26c2a3] text-white'
+                      : 'bg-[#1b1f27] text-[#98a4b8] hover:text-white'
+                  }`}
+                  title={t.explorer.branchMap}
+                >
+                  <Network className="h-4 w-4" />
+                  <span className="hidden sm:inline">{t.explorer.branchMap}</span>
+                </button>
+                <span
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]"
+                  title={lang === 'ru' ? 'Дней подряд' : lang === 'uk' ? 'Днів поспіль' : 'Day streak'}
+                >
+                  <Flame className="h-4 w-4 fill-current" />
+                  <span>{streakDays}</span>
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#dce4f0]"
+                  title={
+                    lang === 'ru'
+                      ? 'Освоено карточек в этой вариации'
+                      : lang === 'uk'
+                        ? 'Освоєно карток у цій варіації'
+                        : 'Mastered cards in this variation'
+                  }
+                >
+                  <Trophy className="h-4 w-4 text-[#f7c631]" />
+                  <span>
+                    {masteredCount}/{srsCards.length}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* 3-Mode Switcher: Learn | Review (SRS) | Sparring */}
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#181b22] p-1">
+              {(
+                [
+                  { id: 'learn', label: t.trainer.learn },
+                  { id: 'practice', label: t.trainer.practice },
+                  { id: 'sparring', label: t.trainer.sparring },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    actionEpochRef.current += 1;
+                    clearFeedbackOverlays();
+                    setMode(m.id);
+                    setStatus('turn');
+                    setHintLevel(0);
+                    setLastMove(null);
+                    setRatingBadge(null);
+                    setStepIdx(0);
+                    setCardIdx(0);
+                    setRecallPass(false);
+                    setLineUsedFullHintOrError(false);
+                  }}
+                  className={`rounded-lg py-2 text-[13.5px] font-black transition ${
+                    mode === m.id ? 'bg-[#81b64c] text-white shadow-xs' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Mobile Compact Setup Summary Toggle (< lg) so coach feedback & controls stay above the fold */}
+            <button
+              type="button"
+              onClick={() => setMobileSetupOpen((prev) => !prev)}
+              className="flex items-center justify-between gap-2 rounded-xl bg-[#181b22] px-3 py-2 text-left text-xs font-extrabold text-[#cbd5e1] lg:hidden"
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <SideIcon side={playSide} size="sm" />
+                <span className="truncate font-black text-white">
+                  {family ? localizeOpeningName(family.id, family.name, lang) : selectedFamilyId}
+                </span>
+                {mode !== 'sparring' && activeVariation && (
+                  <span className="truncate text-[#8d99ae]">
+                    · {localizeVariationName(activeVariation.name, lang)}
+                  </span>
+                )}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-white">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>
+                  {mobileSetupOpen
+                    ? lang === 'ru'
+                      ? 'Скрыть'
+                      : lang === 'uk'
+                        ? 'Сховати'
+                        : 'Hide'
+                    : lang === 'ru'
+                      ? 'Выбрать'
+                      : lang === 'uk'
+                        ? 'Обрати'
+                        : 'Setup'}
+                </span>
+              </span>
+            </button>
+
+            {/* Opening, Variation / Style Pickers & Side Switcher (collapsible on mobile, always visible on desktop) */}
+            <div className={`${mobileSetupOpen ? 'flex' : 'hidden'} flex-col gap-2.5 lg:flex`}>
+              <div className="grid grid-cols-1 gap-2.5">
+                <CustomSelect
+                  value={selectedFamilyId}
+                  onChange={(val) => {
+                    setSelectedFamilyId(val);
+                    setSelectedVarId('');
+                    setSearchParams({ opening: val });
+                  }}
+                  ariaLabel={t.trainer.pickOpening}
+                  searchPlaceholder={t.library.searchPlaceholder}
+                  options={families.map((f) => ({
+                    value: f.id,
+                    label: localizeOpeningName(f.id, f.name, lang),
+                    badge: f.rootPgn,
+                    searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
+                  }))}
+                />
+
+                {mode !== 'sparring' ? (
+                  <CustomSelect
+                    value={activeVariation?.id ?? ''}
+                    onChange={(val) => {
+                      setSelectedVarId(val);
+                      setSearchParams({ opening: selectedFamilyId, variation: val });
+                    }}
+                    ariaLabel="Variation"
+                    searchable={(family?.variations.length ?? 0) > 8}
+                    searchPlaceholder={t.library.searchPlaceholder}
+                    options={(family?.variations ?? []).map((v) => ({
+                      value: v.id,
+                      label: localizeVariationName(v.name, lang),
+                      badge: v.trigger,
+                      searchText: v.name,
+                    }))}
+                  />
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#181b22] p-1">
+                    {(
+                      [
+                        { id: 'club', label: t.trainer.sparringClub },
+                        { id: 'traps', label: t.trainer.sparringTraps },
+                        { id: 'master', label: t.trainer.sparringMaster },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setSparringStyle(st.id)}
+                        className={`rounded-lg py-1.5 text-xs font-black transition ${
+                          sparringStyle === st.id
+                            ? 'bg-[#26c2a3] text-white'
+                            : 'text-[#98a4b8] hover:text-white'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Side switcher */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['white', 'black'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      userPickedSideRef.current = true;
+                      setPlaySide(s);
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
+                      playSide === s
+                        ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
+                        : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
+                    }`}
+                  >
+                    <SideIcon side={s} size="md" />
+                    <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Learn Mode Branch Switcher + Watch Demo + Jump to Fork Bar */}
         {mode === 'learn' && currentLine.length > 0 && (
@@ -1670,6 +1845,313 @@ export function TrainerPage() {
                 /* Visual map inside trainer keeps active drill intact */
               }}
             />
+          </div>
+        ) : fromCourse ? (
+          /* === COURSE GUIDED STAGE: LIVE COACH + WHITE SPEECH BUBBLE === */
+          <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pt-1">
+            <div className="flex items-start gap-3.5">
+              <CoachAvatar mood={courseCoachMood} size="lg" alt={coachName} interactive />
+
+              <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+                <span
+                  className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
+                  aria-hidden="true"
+                />
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-xs font-black" style={{ color: coachMeta.accentColor }}>
+                    {coachName}
+                  </span>
+                  {status === 'reviewing_mistake' && verdict && 'evalText' in verdict && (
+                    <span className="shrink-0 rounded-md bg-[#eef2f7] px-2 py-0.5 font-mono text-[11px] font-black text-[#1b1f27]">
+                      {verdict.evalText}
+                    </span>
+                  )}
+                </div>
+
+                {status === 'checking' ? (
+                  <div className="flex items-center gap-2.5 py-1">
+                    <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[#81b64c]/30 border-t-[#81b64c]" />
+                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                      {getCoachTrainerSpeech(coachId, 'checking', lang)}
+                    </p>
+                  </div>
+                ) : status === 'reviewing_mistake' && verdict ? (
+                  <div>
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <MoveRatingBadge rating={verdict.rating} size="sm" />
+                      <h3 className="text-[15.5px] font-black leading-snug text-[#1b1f27]">
+                        {verdict.headline}
+                      </h3>
+                    </div>
+                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                      {verdict.message}
+                      {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
+                        mode === 'learn' &&
+                        !recallPass &&
+                        expectedUci && (
+                          <>
+                            {' '}
+                            <InlineMovePill
+                              fen={baseFen}
+                              uci={expectedUci}
+                              lang={lang}
+                              pinned={
+                                pinnedArrow?.from === expectedUci.slice(0, 2) &&
+                                pinnedArrow?.to === expectedUci.slice(2, 4)
+                              }
+                              onHoverMove={(m) => handlePillHover(m, 'rgba(129, 182, 76, 0.92)', true)}
+                              onTogglePin={(from, to) =>
+                                handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', true)
+                              }
+                            />
+                          </>
+                        )}
+                    </p>
+                  </div>
+                ) : status === 'complete' ? (
+                  <div>
+                    <h3 className="mb-1 text-[16px] font-black leading-snug text-[#1b1f27]">
+                      {mode === 'sparring'
+                        ? t.trainer.sparringDone
+                        : !lineUsedFullHintOrError && recallPass
+                          ? t.trainer.recallClean
+                          : t.trainer.lineComplete}
+                    </h3>
+                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                      {mode === 'sparring'
+                        ? getCoachTrainerSpeech(coachId, 'complete_sparring', lang, {
+                            accuracy: sparringAccuracy,
+                            evalText: sparringEvalText,
+                          })
+                        : !lineUsedFullHintOrError && recallPass
+                          ? getCoachTrainerSpeech(coachId, 'complete_clean', lang)
+                          : getCoachTrainerSpeech(coachId, 'complete_line', lang)}
+                    </p>
+                  </div>
+                ) : status === 'correct' ? (
+                  <div className="flex items-center gap-2.5">
+                    <MoveRatingBadge rating="best" size="sm" />
+                    <p className="text-[15px] font-black text-[#2f6f18]">
+                      {getCoachTrainerSpeech(coachId, 'correct', lang)}
+                    </p>
+                  </div>
+                ) : mode === 'sparring' ? (
+                  <div>
+                    <h3 className="mb-1 text-[15.5px] font-black leading-snug text-[#1b1f27]">
+                      {sparringOpponentThinking
+                        ? t.trainer.opponentTurn
+                        : sparringOpponentSlipped
+                          ? lang === 'ru'
+                            ? 'Соперник ошибся!'
+                            : lang === 'uk'
+                              ? 'Суперник помилився!'
+                              : 'Opponent slipped!'
+                          : (sparringBanner?.title ?? t.trainer.yourTurn)}
+                    </h3>
+                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                      {sparringOpponentThinking
+                        ? getCoachTrainerSpeech(coachId, 'sparring_think', lang)
+                        : sparringOpponentSlipped
+                          ? getCoachTrainerSpeech(coachId, 'sparring_slip', lang)
+                          : (sparringBanner?.detail ??
+                            (lang === 'ru'
+                              ? `Играй по плану «${activeVariationTitle}» — я слежу за каждым ходом и подскажу, если соперник зевнёт.`
+                              : lang === 'uk'
+                                ? `Грай за планом «${activeVariationTitle}» — я стежу за кожним ходом.`
+                                : `Play your "${activeVariationTitle}" plan — I’m watching every move.`))}
+                    </p>
+                  </div>
+                ) : demoPlaying ? (
+                  <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                    {demoStep && (
+                      <>
+                        <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
+                      </>
+                    )}
+                    {demoCaption || t.trainer.opponentTurn}
+                  </p>
+                ) : mode === 'learn' && ideaHint ? (
+                  <div className="flex flex-col gap-1.5">
+                    <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
+                      {recallPass && hintLevel === 0
+                        ? getCoachTrainerSpeech(coachId, 'recall_turn', lang)
+                        : hintLevel === 0
+                          ? ideaHint.isEntryMove
+                            ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
+                                variationTitle: activeVariationTitle,
+                              })
+                            : ideaHint.idea
+                          : ideaHint.pieceNudge}
+                      {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
+                        <>
+                          {' '}
+                          <InlineMovePill
+                            fen={baseFen}
+                            uci={expectedUci}
+                            lang={lang}
+                            pinned={
+                              (pinnedArrow?.from === expectedUci.slice(0, 2) &&
+                                pinnedArrow?.to === expectedUci.slice(2, 4)) ||
+                              hintLevel === 2
+                            }
+                            onHoverMove={(m) => handlePillHover(m, 'rgba(129, 182, 76, 0.92)', false)}
+                            onTogglePin={(from, to) =>
+                              handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', false)
+                            }
+                          />
+                        </>
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
+                    {t.trainer.yourTurn}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Refutation Alert + Action Buttons on Mistake / Alternative */}
+            {status === 'reviewing_mistake' && verdict && (
+              <div className="flex flex-col gap-2.5">
+                {verdict.kind === 'mistake_refuted' && verdict.refutationUci && (
+                  <div
+                    className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-black transition ${
+                      refutationShown ? 'bg-[#362226] text-[#ffb3aa]' : 'bg-[#1b1f27] text-[#98a4b8]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-[#fa412d]" />
+                      <span>{t.trainer.opponentReplies}:</span>
+                    </span>
+                    <InlineMovePill
+                      fen={verdict.fenAfter}
+                      uci={verdict.refutationUci}
+                      lang={lang}
+                      tone="danger"
+                      pinned={
+                        pinnedArrow?.from === verdict.refutationUci.slice(0, 2) &&
+                        pinnedArrow?.to === verdict.refutationUci.slice(2, 4)
+                      }
+                      onHoverMove={(m) => handlePillHover(m, 'rgba(250, 65, 45, 0.92)', false)}
+                      onTogglePin={(from, to) =>
+                        handlePillTogglePin(from, to, 'rgba(250, 65, 45, 0.92)', false)
+                      }
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRetryAfterMistake}
+                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
+                  >
+                    <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.6} />
+                    <span>{t.trainer.retryMove}</span>
+                  </button>
+
+                  {verdict.kind === 'mistake_refuted' && mode !== 'sparring' && (
+                    <button
+                      type="button"
+                      onClick={handleShowAnswerAfterMistake}
+                      className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
+                    >
+                      <Eye className="h-4 w-4 shrink-0 text-[#f7c631]" />
+                      <span>{t.trainer.showAnswer}</span>
+                    </button>
+                  )}
+
+                  {verdict.kind === 'mistake_refuted' && mode === 'sparring' && (
+                    <button
+                      type="button"
+                      onClick={handleContinueSparringAfterMistake}
+                      className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
+                    >
+                      <ArrowRight className="h-4 w-4 shrink-0" />
+                      <span>{t.trainer.sparringContinue}</span>
+                    </button>
+                  )}
+
+                  {verdict.kind === 'mistake_refuted' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveMistakeToPuzzles()}
+                      className={`btn-tactile flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-black ${
+                        puzzleSaved ? 'btn-green' : 'btn-slate'
+                      }`}
+                      title={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
+                    >
+                      {puzzleSaved ? (
+                        <Check className="h-4 w-4 shrink-0 text-white" strokeWidth={2.8} />
+                      ) : (
+                        <BookmarkPlus className="h-4 w-4 shrink-0 text-[#ffa459]" strokeWidth={2.5} />
+                      )}
+                      <span>
+                        {puzzleSaved
+                          ? lang === 'ru'
+                            ? 'В моих'
+                            : lang === 'uk'
+                              ? 'У моїх'
+                              : 'Saved'
+                          : lang === 'ru'
+                            ? 'В мои'
+                            : lang === 'uk'
+                              ? 'У мої'
+                              : 'Save'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Sparring Completion Badges */}
+            {status === 'complete' && mode === 'sparring' && (
+              <div className="flex items-center gap-2">
+                <span className="rounded-xl bg-[#1b1f27] px-3.5 py-2 text-sm font-black text-[#b0ec74]">
+                  {t.trainer.sparringAccuracy}: {sparringAccuracy}%
+                </span>
+                <span className="rounded-xl bg-[#1b1f27] px-3.5 py-2 font-mono text-sm font-black text-white">
+                  {sparringEvalText}
+                </span>
+              </div>
+            )}
+
+            {/* Compact Move Trail Strip */}
+            {mode === 'sparring' && sparringHistory.length > 0 && (
+              <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {sparringHistory.slice(-10).map((m) => (
+                    <span
+                      key={`${m.ply}-${m.uci}`}
+                      className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${
+                        m.isOpponentMistake
+                          ? 'bg-[#ffa459]/25 text-[#ffc58f]'
+                          : 'bg-[#2e3442] text-[#d5deed]'
+                      }`}
+                    >
+                      {formatPlySan(m.ply, m.san)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {mode === 'learn' && playedStepsInLearn.length > 0 && (
+              <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {playedStepsInLearn.slice(-12).map((s) => (
+                    <span
+                      key={`${s.ply}-${s.uci}`}
+                      className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
+                    >
+                      {formatPlySan(s.ply, s.san)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-5">

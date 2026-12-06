@@ -313,6 +313,287 @@ export function getCoachWrongLessonMove(coachId: CoachId, wrongSan: string, lang
       : `${wrongSan} isn’t the key move here — think which move launches our main idea, or tap a hint!`;
 }
 
+export type TrainerCoachEvent =
+  | 'checking'
+  | 'correct'
+  | 'complete_clean'
+  | 'complete_line'
+  | 'complete_sparring'
+  | 'recall_turn'
+  | 'sparring_think'
+  | 'sparring_slip'
+  | 'entry_skip_tip';
+
+export function getCoachTrainerSpeech(
+  coachId: CoachId,
+  event: TrainerCoachEvent,
+  lang: Lang,
+  extra?: { variationTitle?: string; accuracy?: number; evalText?: string },
+): string {
+  const varName = extra?.variationTitle ?? '';
+  const acc = extra?.accuracy ?? 100;
+
+  switch (event) {
+    case 'checking':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'Хмм… Борг смотреть камень! Секунда, думать голова…'
+          : lang === 'uk'
+            ? 'Хмм… Борг дивиться на хід! Секунду, думаю…'
+            : 'Hmm… Borg look at rock! Hold on, thinking…';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Ого, интересненько — дай-ка прогоню это через движок…'
+          : lang === 'uk'
+            ? 'Ого, цікавенько — дай прожену через движок…'
+            : 'Ooh spicy choice — checking this with the engine…';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Это ещё что за самодеятельность? Проверяю…'
+          : lang === 'uk'
+            ? 'Це ще що за самодіяльність? Перевіряю…'
+            : 'What kind of improvisation is that? Checking…';
+      }
+      return lang === 'ru'
+        ? 'Интересная идея — секунду, проверяю позицию…'
+        : lang === 'uk'
+          ? 'Цікава ідея — секунду, перевіряю позицію…'
+          : 'Interesting idea — checking the position…';
+
+    case 'correct':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'БАМ! Точно в цель! Борг хлопать ладоши!'
+          : lang === 'uk'
+            ? 'БАМ! Точно в ціль! Борг плескає!'
+            : 'BAM! Right on target! Borg clap hands!';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Чётко! Прямо по теории, как по нотам!'
+          : lang === 'uk'
+            ? 'Чітко! Прямо за теорією, як по нотах!'
+            : 'Clean! Straight out of theory!';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'В темп. Не расслабляйся — дальше.'
+          : lang === 'uk'
+            ? 'У темп. Не розслабляйся — далі.'
+            : 'On tempo. Don’t relax — keep going.';
+      }
+      return lang === 'ru'
+        ? 'Отлично — точно по плану ветки!'
+        : lang === 'uk'
+          ? 'Чудово — точно за планом гілки!'
+          : 'Great — right on the main plan!';
+
+    case 'complete_clean':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'ООО! Без единый ошибка! Рука сама знать дорога! Идём дальше!'
+          : lang === 'uk'
+            ? 'ООО! Без жодної помилки! Рука сама знає дорогу!'
+            : 'OOO! Zero mistakes! Hand know path by itself!';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Ни единой осечки! Слушай, да ты эту ветку реально выучил — погнали к следующей!'
+          : lang === 'uk'
+            ? 'Жодної осічки! Ти цю гілку реально вивчив — до наступної!'
+            : 'Zero misses! You actually locked this branch down — next one!';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Чисто и в темп. Наконец-то похоже на шахматы. Следующая ветка.'
+          : lang === 'uk'
+            ? 'Чисто і в темп. Нарешті схоже на шахи. Наступна гілка.'
+            : 'Clean and on tempo. Finally looks like chess. Next branch.';
+      }
+      return lang === 'ru'
+        ? 'Безупречное повторение по памяти! Ветка закреплена — переходим дальше.'
+        : lang === 'uk'
+          ? 'Бездоганне повторення з пам’яті! Гілку закріплено — рухаємось далі.'
+          : 'Flawless recall from memory! Branch locked in — ready for the next one.';
+
+    case 'complete_line':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'Ветка пройден! Можно повторить без подсказка, чтобы голова запомнить навсегда!'
+          : lang === 'uk'
+            ? 'Гілку пройдено! Можна повторити без підказок, щоб запам’ятати назавжди!'
+            : 'Branch done! Repeat with no hints so brain keep forever!';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Ветку разобрали! Прогони разок по памяти без подсказок или переходи к следующей.'
+          : lang === 'uk'
+            ? 'Гілку розібрали! Прожени раз по пам’яті або переходь до наступної.'
+            : 'Branch done! Run it once from memory or hop to the next line.';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Прошёл с подсказками — это ещё не мастерство. Повтори по памяти чисто или бери следующую ветку.'
+          : lang === 'uk'
+            ? 'Пройшов із підказками — це ще не майстерність. Повтори чисто або бери наступну.'
+            : 'Passing with hints isn’t mastery. Run it clean from memory or take the next branch.';
+      }
+      return lang === 'ru'
+        ? 'Ветка пройдена! Рекомендую прогнать её ещё раз по памяти — так ходы закрепятся намертво.'
+        : lang === 'uk'
+          ? 'Гілку пройдено! Раджу прогнати її ще раз з пам’яті — так ходи закріпляться назавжди.'
+          : 'Branch complete! Run a clean recall pass to lock the moves into long-term memory.';
+
+    case 'complete_sparring':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? `Бой кончился! Точность ${acc}%! Железный мозг чесать железный лоб!`
+          : lang === 'uk'
+            ? `Бій закінчився! Точність ${acc}%! Залізний мозок здивований!`
+            : `Fight over! ${acc}% accuracy! Metal brain confused!`;
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? `Спарринг завершён — ${acc}% точности! Неплохо так размяли бота, можно возвращаться к курсу.`
+          : lang === 'uk'
+            ? `Спаринг завершено — ${acc}% точності! Гарно розім’яли бота.`
+            : `Sparring done — ${acc}% accuracy! Solid battle, ready to head back to the course.`;
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? acc >= 85
+            ? `${acc}% точности. Сносно. Можешь идти дальше или сыграть ещё одну партию на чистый темп.`
+            : `${acc}% точности — слабовато. Переиграй и не отдавай инициативу на ровном месте.`
+          : lang === 'uk'
+            ? acc >= 85
+              ? `${acc}% точності. Непогано. Можеш іти далі або зіграти ще.`
+              : `${acc}% точності — слабко. Переграй і тримай темп.`
+            : acc >= 85
+              ? `${acc}% accuracy. Passable. Move on or play another clean round.`
+              : `${acc}% accuracy — sloppy. Play again and hold the tempo.`;
+      }
+      return lang === 'ru'
+        ? `Спарринг завершён с точностью ${acc}%! Отличная проверка дебюта в живой игре.`
+        : lang === 'uk'
+          ? `Спаринг завершено з точністю ${acc}%! Чудова перевірка дебюту в живій грі.`
+          : `Sparring complete at ${acc}% accuracy! Solid live test of your opening.`;
+
+    case 'recall_turn':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'Теперь сам! Без подсказка — покажи, что голова запомнить!'
+          : lang === 'uk'
+            ? 'Тепер сам! Без підказок — покажи, що запам’ятав!'
+            : 'Now by yourself! No hints — show what brain remember!';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Контрольный прогон по памяти! Я молчу, твой ход.'
+          : lang === 'uk'
+            ? 'Контрольний прогін з пам’яті! Я мовчу, твій хід.'
+            : 'Memory check! I’m staying quiet — your move.';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Без подсказок. Покажи, что ты реально знаешь порядок ходов.'
+          : lang === 'uk'
+            ? 'Без підказок. Покажи, що реально знаєш порядок ходів.'
+            : 'No training wheels. Prove you actually know the move order.';
+      }
+      return lang === 'ru'
+        ? 'Контрольное повторение по памяти — сделай следующий ход ветки самостоятельно.'
+        : lang === 'uk'
+          ? 'Контрольне повторення з пам’яті — зроби наступний хід самостійно.'
+          : 'Active recall pass — play the next branch move from memory.';
+
+    case 'sparring_think':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'Бот думать… скрипеть шестерёнка…'
+          : lang === 'uk'
+            ? 'Бот думає… скрипить шестернями…'
+            : 'Bot thinking… metal gears squeaking…';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Бот призадумался — посмотрим, что выкинет.'
+          : lang === 'uk'
+            ? 'Бот замислився — подивимось, що викине.'
+            : 'Bot is thinking — let’s see what it tries.';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Соперник считает ответ. Готовься реагировать мгновенно.'
+          : lang === 'uk'
+            ? 'Суперник рахує відповідь. Готуйся реагувати миттєво.'
+            : 'Opponent calculating. Be ready to punish on sight.';
+      }
+      return lang === 'ru'
+        ? 'Ход соперника — смотрим, какую линию он выберет…'
+        : lang === 'uk'
+          ? 'Хід суперника — дивимось, яку лінію він обере…'
+          : 'Opponent’s turn — seeing which line they pick…';
+
+    case 'sparring_slip':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? 'ОЙ-ОЙ! Бот уронить дубина! Бей его прямо сейчас!'
+          : lang === 'uk'
+            ? 'ОЙ-ОЙ! Бот зробив неточність! Бий його просто зараз!'
+            : 'OOH! Bot dropped club! Bonk him right now!';
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? 'Опа, соперник только что зевнул! Лови момент и накажи его!'
+          : lang === 'uk'
+            ? 'Опа, суперник щойно схибив! Лови момент і карай!'
+            : 'Ooh, the opponent just slipped! Catch the tactic and punish it!';
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? 'Он ошибся! Кровь в воде — найди точное наказание, не спусти шанс!'
+          : lang === 'uk'
+            ? 'Він помилився! Знайди точне покарання, не проґав шанс!'
+            : 'He slipped! Blood in the water — find the exact punishment right now!';
+      }
+      return lang === 'ru'
+        ? 'Соперник допустил неточность — отличный момент перехватить инициативу!'
+        : lang === 'uk'
+          ? 'Суперник припустився неточності — чудовий момент перехопити ініціативу!'
+          : 'Opponent slipped — sharp moment to seize the initiative!';
+
+    case 'entry_skip_tip':
+      if (coachId === 'borg') {
+        return lang === 'ru'
+          ? `Входим в «${varName}». Если начало знать на зубок — жми «К развилке»!`
+          : lang === 'uk'
+            ? `Входимо в «${varName}». Знаєш початок — тисни «До розвилки»!`
+            : `Entering "${varName}". Already know the start? Tap "Skip to fork"!`;
+      }
+      if (coachId === 'lera') {
+        return lang === 'ru'
+          ? `Выставляем старт «${varName}». Если первые ходы уже на автомате — смело жми «К развилке».`
+          : lang === 'uk'
+            ? `Виставляємо старт «${varName}». Якщо перші ходи на автоматі — тисни «До розвилки».`
+            : `Setting up "${varName}". If the move order is muscle memory, tap "Skip to fork".`;
+      }
+      if (coachId === 'flencher') {
+        return lang === 'ru'
+          ? `Стартовый порядок «${varName}». Знаешь его без запинки — жми «К развилке», не трать моё время.`
+          : lang === 'uk'
+            ? `Стартовий порядок «${varName}». Знаєш без запинки — тисни «До розвилки».`
+            : `Setup order for "${varName}". Already know it cold? Tap "Skip to fork" and stop wasting tempo.`;
+      }
+      return lang === 'ru'
+        ? `Выходим на табию «${varName}». Если стартовый порядок уже знаешь — жми «К развилке».`
+        : lang === 'uk'
+          ? `Виходимо на табію «${varName}». Якщо стартовий порядок уже знаєш — тисни «До розвилки».`
+          : `Stepping into "${varName}". Already know the setup order? Tap "Skip to fork".`;
+  }
+}
+
 export function getCoachSystemPrompt(coachId: CoachId, lang: Lang): string {
   const langName = lang === 'ru' ? 'Russian' : lang === 'uk' ? 'Ukrainian' : 'English';
   if (coachId === 'borg') {

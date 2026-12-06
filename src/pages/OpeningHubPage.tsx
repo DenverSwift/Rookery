@@ -13,8 +13,15 @@ import {
 import { loadFamilyTree } from '../data/openingsLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
 import { buildOpeningBriefing } from '../data/openingBriefings';
+import { buildOpeningTrapLesson, getTrapLessonIds } from '../data/openingTrapLessons';
 import { computeTrackMastery } from '../engine/trackMastery';
-import { db, getPuzzleStats, makeTrackKey, saveTrackIdeaDone } from '../db/database';
+import {
+  db,
+  getPuzzleStats,
+  makeTrackKey,
+  saveTrackIdeaDone,
+  saveTrackTrapsCompleted,
+} from '../db/database';
 import { ChessBoard } from '../components/chess/ChessBoard';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
@@ -61,7 +68,7 @@ export function OpeningHubPage() {
   const [savedPuzzles, setSavedPuzzles] = useState<CustomPuzzle[]>([]);
   const [analyzedGames, setAnalyzedGames] = useState<AnalyzedGameRecord[]>([]);
 
-  const [ideaOpen, setIdeaOpen] = useState(false);
+  const [activeLessonMode, setActiveLessonMode] = useState<'idea' | 'traps' | null>(null);
 
   const loadHubData = useCallback(
     async (id: string) => {
@@ -132,7 +139,7 @@ export function OpeningHubPage() {
   );
 
   useEffect(() => {
-    setIdeaOpen(false);
+    setActiveLessonMode(null);
     void loadHubData(familyId);
   }, [familyId, loadHubData]);
 
@@ -183,6 +190,11 @@ export function OpeningHubPage() {
     });
   }, [activeVariation?.id, family, lang, selectedSide]);
 
+  const trapLesson = useMemo(() => {
+    if (!family || !activeVariation) return null;
+    return buildOpeningTrapLesson(family.id, activeVariation.id, selectedSide, lang);
+  }, [activeVariation, family, lang, selectedSide]);
+
   const trackMastery = useMemo(() => {
     if (!family || !activeVariation) return null;
     const key = makeTrackKey(family.id, selectedSide, activeVariation.id);
@@ -224,11 +236,15 @@ export function OpeningHubPage() {
     )}&side=${selectedSide}&fromCourse=1`;
 
     if (stageId === 'idea') {
-      setIdeaOpen(true);
+      setActiveLessonMode('idea');
     } else if (stageId === 'lines') {
       navigate(`/train?${baseQuery}&mode=learn&stage=lines`);
     } else if (stageId === 'tactics') {
-      navigate(`/puzzles?${baseQuery}`);
+      if (trapLesson) {
+        setActiveLessonMode('traps');
+      } else {
+        navigate(`/puzzles?${baseQuery}`);
+      }
     } else if (stageId === 'deviations') {
       const firstDev = trackMastery.deviationVariationIds[0] ?? activeVariation.id;
       navigate(
@@ -260,12 +276,36 @@ export function OpeningHubPage() {
     });
     setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
     setSelectedStageId(null);
-    setIdeaOpen(false);
+    setActiveLessonMode(null);
     if (goToMainLines) {
       const baseQuery = `opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
         activeVariation.id,
       )}&side=${selectedSide}&fromCourse=1`;
       navigate(`/train?${baseQuery}&mode=learn&stage=lines`);
+    }
+  };
+
+  const handleCompleteTrapLesson = async (goToDeviations?: boolean) => {
+    if (!family || !activeVariation || !trackMastery) return;
+    const trapIds = getTrapLessonIds(family.id, activeVariation.id, selectedSide);
+    const saved = await saveTrackTrapsCompleted({
+      familyId: family.id,
+      side: selectedSide,
+      variationId: activeVariation.id,
+      trapIds,
+    });
+    setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
+    setSelectedStageId(null);
+    setActiveLessonMode(null);
+    if (goToDeviations) {
+      const firstDev = trackMastery.deviationVariationIds[0] ?? activeVariation.id;
+      navigate(
+        `/train?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
+          firstDev,
+        )}&side=${selectedSide}&mode=learn&stage=deviations&trackVar=${encodeURIComponent(
+          activeVariation.id,
+        )}&fromCourse=1`,
+      );
     }
   };
 
@@ -296,7 +336,7 @@ export function OpeningHubPage() {
   const openingTitle = localizeOpeningName(family.id, family.name, lang);
   const variationTitle = localizeVariationName(activeVariation.name, lang);
 
-  if (ideaOpen) {
+  if (activeLessonMode === 'idea') {
     return (
       <BriefingSession
         briefing={briefing}
@@ -304,7 +344,27 @@ export function OpeningHubPage() {
         sideOverride={selectedSide}
         lang={lang}
         onComplete={(score, total, goNext) => void handleCompleteIdeaLesson(score, total, goNext)}
-        onClose={() => setIdeaOpen(false)}
+        onClose={() => setActiveLessonMode(null)}
+      />
+    );
+  }
+
+  if (activeLessonMode === 'traps' && trapLesson) {
+    return (
+      <BriefingSession
+        briefing={trapLesson}
+        openingTitle={`${openingTitle} · ${variationTitle}`}
+        sideOverride={selectedSide}
+        lang={lang}
+        finalCtaLabel={
+          lang === 'ru'
+            ? 'К ответам соперника'
+            : lang === 'uk'
+              ? 'До відповідей суперника'
+              : 'Next: Opponent Deviations'
+        }
+        onComplete={(_score, _total, goNext) => void handleCompleteTrapLesson(goNext)}
+        onClose={() => setActiveLessonMode(null)}
       />
     );
   }

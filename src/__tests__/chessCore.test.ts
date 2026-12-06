@@ -24,6 +24,12 @@ import {
   HANDCRAFTED_BRIEFINGS,
   HANDCRAFTED_VARIATION_LESSONS,
 } from '../data/openingBriefings';
+import {
+  buildOpeningTrapLesson,
+  getTrapLessonIds,
+  HANDCRAFTED_TRAP_LESSONS,
+} from '../data/openingTrapLessons';
+import { getCoachTrainerSpeech } from '../data/coaches';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
@@ -686,7 +692,7 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
       }
     }
 
-    // Validate all variation- and side-specific Duolingo-style narrator lessons (e.g. Sicilian Dragon Black & White)
+    // Validate all variation- and side-specific animated interactive storyboards (e.g. Sicilian Dragon Black & White)
     expect(Object.keys(HANDCRAFTED_VARIATION_LESSONS).length).toBeGreaterThanOrEqual(2);
     for (const [key, spec] of Object.entries(HANDCRAFTED_VARIATION_LESSONS)) {
       const treePath = path.resolve(process.cwd(), `public/data/trees/${spec.familyId}.json`);
@@ -696,11 +702,27 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
           variationId: spec.variationId,
           side: spec.side,
         });
-        expect(resolved.steps.length, `Too few steps in ${key}`).toBeGreaterThanOrEqual(5);
+        expect(resolved.steps.length, `Too few steps in ${key}`).toBeGreaterThanOrEqual(4);
         expect(resolved.steps[0].kind).toBe('intro');
         expect((resolved.steps[0].narratorText ?? '').length).toBeGreaterThan(20);
         for (const step of resolved.steps) {
           const chess = new Chess(step.fen);
+          if (step.animMoves && step.animStartFen) {
+            const animC = new Chess(step.animStartFen);
+            for (const am of step.animMoves) {
+              const m = animC.move({ from: am.from, to: am.to });
+              expect(m, `Illegal animMove ${am.san} in ${key}`).not.toBeNull();
+              expect(animC.fen()).toBe(am.fen);
+            }
+          }
+          if (step.proofDemo) {
+            const proofC = new Chess(step.proofDemo.startFen);
+            for (const pm of step.proofDemo.moves) {
+              const m = proofC.move({ from: pm.from, to: pm.to });
+              expect(m, `Illegal proofDemo move ${pm.san} in ${key}`).not.toBeNull();
+              expect(proofC.fen()).toBe(pm.fen);
+            }
+          }
           if (step.kind === 'move_challenge') {
             expect(chess.turn() === 'w' ? 'white' : 'black', `Wrong turn in ${key}`).toBe(spec.side);
             for (const uci of step.acceptedUcis ?? []) {
@@ -712,8 +734,74 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
               });
               expect(m, `Illegal move ${uci} in ${key}`).not.toBeNull();
             }
+            if (step.afterSolveMoves?.length && step.acceptedUcis?.[0]) {
+              const afterC = new Chess(step.fen);
+              const first = step.acceptedUcis[0];
+              afterC.move({
+                from: first.slice(0, 2),
+                to: first.slice(2, 4),
+                promotion: first.length >= 5 ? first[4] : undefined,
+              });
+              for (const am of step.afterSolveMoves) {
+                const m = afterC.move({ from: am.from, to: am.to });
+                expect(m, `Illegal afterSolveMove ${am.san} in ${key}`).not.toBeNull();
+                expect(afterC.fen()).toBe(am.fen);
+              }
+            }
           }
         }
+      }
+    }
+
+    // Validate all dedicated Coach-guided Opening Trap Lessons (Stage 3: e.g. Sicilian Dragon 5 Traps)
+    expect(Object.keys(HANDCRAFTED_TRAP_LESSONS).length).toBeGreaterThanOrEqual(1);
+    for (const [key, spec] of Object.entries(HANDCRAFTED_TRAP_LESSONS)) {
+      const ids = getTrapLessonIds(spec.familyId, spec.variationId, spec.side);
+      expect(ids.length, `Expected 5 trap IDs in ${key}`).toBe(5);
+      for (const lang of ['en', 'uk', 'ru'] as const) {
+        const lesson = buildOpeningTrapLesson(spec.familyId, spec.variationId, spec.side, lang);
+        expect(lesson, `Trap lesson missing for ${key}`).not.toBeNull();
+        expect(lesson!.steps.length).toBe(5);
+        for (const step of lesson!.steps) {
+          expect(step.kind).toBe('move_challenge');
+          const c = new Chess(step.fen);
+          expect(c.turn() === 'w' ? 'white' : 'black', `Wrong trap turn in ${key}`).toBe(spec.side);
+          expect(step.acceptedUcis?.length ?? 0).toBeGreaterThan(0);
+          for (const uci of step.acceptedUcis ?? []) {
+            const testC = new Chess(step.fen);
+            expect(
+              testC.move({
+                from: uci.slice(0, 2),
+                to: uci.slice(2, 4),
+                promotion: uci.length >= 5 ? uci[4] : undefined,
+              }),
+              `Illegal trap solution ${uci} in ${key}`,
+            ).not.toBeNull();
+          }
+          if (step.proofDemo) {
+            const proofC = new Chess(step.proofDemo.startFen);
+            for (const pm of step.proofDemo.moves) {
+              expect(
+                proofC.move({ from: pm.from, to: pm.to }),
+                `Illegal trap proof move ${pm.san} in ${key}`,
+              ).not.toBeNull();
+            }
+          }
+        }
+      }
+    }
+
+    // Validate coach trainer speech helper across all 4 coaches and 3 languages
+    for (const cid of ['mikhail', 'borg', 'lera', 'flencher'] as const) {
+      for (const lang of ['en', 'uk', 'ru'] as const) {
+        expect(
+          getCoachTrainerSpeech(cid, 'correct', lang).length,
+          `Missing correct speech for ${cid}/${lang}`,
+        ).toBeGreaterThan(5);
+        expect(
+          getCoachTrainerSpeech(cid, 'sparring_slip', lang).length,
+          `Missing sparring_slip speech for ${cid}/${lang}`,
+        ).toBeGreaterThan(5);
       }
     }
   });

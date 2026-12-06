@@ -280,6 +280,31 @@ export async function recordTrackTacticSolved(params: {
   return record;
 }
 
+export async function saveTrackTrapsCompleted(params: {
+  familyId: string;
+  side: Side;
+  variationId: string;
+  trapIds: string[];
+}): Promise<TrackProgressRecord> {
+  const key = makeTrackKey(params.familyId, params.side, params.variationId);
+  const existing = await db.trackProgress.get(key);
+  const prev = new Set(existing?.solvedTacticIds ?? []);
+  for (const id of params.trapIds) prev.add(id);
+  const record: TrackProgressRecord = {
+    key,
+    familyId: params.familyId,
+    side: params.side,
+    variationId: params.variationId,
+    ideaDone: existing?.ideaDone ?? false,
+    completedDeviationIds: existing?.completedDeviationIds ?? [],
+    solvedTacticIds: Array.from(prev),
+    updatedAt: Date.now(),
+  };
+  await db.trackProgress.put(record);
+  await recordActivity('puzzle');
+  return record;
+}
+
 export async function saveSparringResult(params: {
   familyId: string;
   variationId?: string;

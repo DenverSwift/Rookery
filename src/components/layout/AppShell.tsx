@@ -25,14 +25,20 @@ export function AppShell() {
     setCoachModalOpen,
     setCoachPickerOpen,
     lastFamilyId,
-    activeTrack,
   } = useAppStore();
   const coachName = getCoachName(coachId, lang);
-  const isCourseRoute =
-    location.pathname.startsWith('/opening/') || location.pathname.startsWith('/train');
-  const activeCourseUrl = `/opening/${encodeURIComponent(
-    activeTrack?.familyId || lastFamilyId || 'sicilian-defense',
-  )}`;
+  const isFromCourse = new URLSearchParams(location.search).get('fromCourse') === '1';
+  const isCourseRoute = location.pathname.startsWith('/opening/') || isFromCourse;
+  const isTrainRoute = location.pathname.startsWith('/train') && !isFromCourse;
+
+  const isNavItemActive = (
+    matchKind: 'openings' | 'train' | 'default',
+    isActive: boolean,
+  ): boolean => {
+    if (matchKind === 'openings') return isActive || isCourseRoute;
+    if (matchKind === 'train') return isTrainRoute;
+    return isActive && !isFromCourse;
+  };
 
   useEffect(() => {
     document.title =
@@ -44,11 +50,11 @@ export function AppShell() {
   }, [lang]);
 
   const navItems = [
-    { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true, matchCourse: false },
-    { to: `/explore/${lastFamilyId || 'sicilian-defense'}`, label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchCourse: false },
-    { to: activeCourseUrl, label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchCourse: true },
-    { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchCourse: false },
-    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchCourse: false },
+    { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true, matchKind: 'openings' as const },
+    { to: `/explore/${lastFamilyId || 'sicilian-defense'}`, label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchKind: 'default' as const },
+    { to: '/train', label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchKind: 'train' as const },
+    { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchKind: 'default' as const },
+    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchKind: 'default' as const },
   ];
 
   return (
@@ -73,7 +79,7 @@ export function AppShell() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) => {
-                  const active = item.matchCourse ? isCourseRoute : isActive;
+                  const active = isNavItemActive(item.matchKind, isActive);
                   return `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-extrabold transition ${
                     active
                       ? 'bg-[#2e3442] text-white shadow-[0_3px_0_rgba(0,0,0,0.28)]'
@@ -187,14 +193,14 @@ export function AppShell() {
               to={item.to}
               end={item.end}
               className={({ isActive }) => {
-                const active = item.matchCourse ? isCourseRoute : isActive;
+                const active = isNavItemActive(item.matchKind, isActive);
                 return `flex flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-extrabold ${
                   active ? 'text-white' : 'text-[#98a4b8]'
                 }`;
               }}
             >
               {({ isActive }) => {
-                const active = item.matchCourse ? isCourseRoute : isActive;
+                const active = isNavItemActive(item.matchKind, isActive);
                 return (
                   <>
                     <Icon
