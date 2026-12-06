@@ -88,7 +88,7 @@ export interface BriefingMoveChallengeStep {
   /** Automatically glide to the next beat once afterSolveSans completes (eliminates unnecessary "Next" clicks!) */
   autoAdvance?: boolean;
   /** Move rating badge shown on solve (e.g. 'brilliant' for Rxc3!!) */
-  solvedRating?: 'best' | 'brilliant';
+  solvedRating?: 'best' | 'great' | 'brilliant';
   /** Arrows displayed on the board after the user plays the right move */
   solvedArrows?: Array<{ from: string; to: string; tone: 'green' | 'blue' | 'orange' }>;
   /** Optional concrete side-line proof unlocked after solving */
@@ -147,7 +147,7 @@ export interface ResolvedBriefingStep {
   afterSolveMoves?: LessonAnimStep[];
   /** Smoothly advance directly into the next beat right after afterSolveMoves finishes */
   autoAdvance?: boolean;
-  solvedRating?: 'best' | 'brilliant';
+  solvedRating?: 'best' | 'great' | 'brilliant';
   proofDemo?: ResolvedProofDemo;
   deepDives?: ResolvedDeepDive[];
   takeaway?: string;

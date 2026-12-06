@@ -16,6 +16,7 @@ import { ChessBoard, type BoardArrow } from '../chess/ChessBoard';
 import {
   getMovePreviewArrowColor,
   MoveTokenBadge,
+  normalizeSanForLookup,
   RichChessText,
   type InteractiveMoveRef,
 } from '../chess/RichChessText';
@@ -1029,37 +1030,62 @@ export function BriefingSession({
           {step.kind === 'move_challenge' && !proofActive && (
             <div className="flex flex-col gap-2.5">
               {challengeSolved ? (
-                <div className="flex items-center gap-2.5 rounded-xl bg-[#223225] px-4 py-3">
-                  <CheckCircle2 className="h-5 w-5 shrink-0 text-[#81b64c]" />
-                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-black text-[#d7f5ba]">
-                    <span>
-                      {step.solvedRating === 'brilliant'
-                        ? lang === 'ru'
-                          ? 'Бриллиантовый удар:'
-                          : lang === 'uk'
-                            ? 'Діамантовий удар:'
-                            : 'Brilliant strike:'
-                        : lang === 'ru'
-                          ? 'Верно:'
-                          : lang === 'uk'
-                            ? 'Вірно:'
-                            : 'Correct:'}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#223225] px-4 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#81b64c]" />
+                    <span className="flex flex-wrap items-center gap-1.5 text-sm font-black text-[#d7f5ba]">
+                      <span>
+                        {step.solvedRating === 'brilliant'
+                          ? lang === 'ru'
+                            ? 'Бриллиантовый удар:'
+                            : lang === 'uk'
+                              ? 'Діамантовий удар:'
+                              : 'Brilliant strike:'
+                          : step.solvedRating === 'great'
+                            ? lang === 'ru'
+                              ? 'Сильный ход:'
+                              : lang === 'uk'
+                                ? 'Сильний хід:'
+                                : 'Great move:'
+                            : lang === 'ru'
+                              ? 'Верно:'
+                              : lang === 'uk'
+                                ? 'Вірно:'
+                                : 'Correct:'}
+                      </span>
+                      {step.canonicalSan && (
+                        <MoveTokenBadge
+                          san={
+                            step.solvedRating === 'brilliant'
+                              ? `${step.canonicalSan}!!`
+                              : step.solvedRating === 'great'
+                                ? `${step.canonicalSan}!`
+                                : step.canonicalSan
+                          }
+                          side={sideOverride ?? briefing.side}
+                          theme="dark"
+                          interactiveRef={
+                            interactiveMoves.find(
+                              (m) =>
+                                normalizeSanForLookup(m.san) ===
+                                normalizeSanForLookup(step.canonicalSan ?? ''),
+                            ) ?? interactiveMoves[0]
+                          }
+                          onHoverMove={setHoverMoveRef}
+                          onClickMove={handleTogglePinMove}
+                        />
+                      )}
                     </span>
-                    {step.canonicalSan && (
-                      <MoveTokenBadge
-                        san={
-                          step.solvedRating === 'brilliant'
-                            ? `${step.canonicalSan}!!`
-                            : step.canonicalSan
-                        }
-                        side={sideOverride ?? briefing.side}
-                        theme="dark"
-                        interactiveRef={interactiveMoves[0]}
-                        onHoverMove={setHoverMoveRef}
-                        onClickMove={handleTogglePinMove}
-                      />
-                    )}
-                  </span>
+                  </div>
+                  {canPlayThroughNext && (
+                    <span className="rounded-lg bg-[#1a271d] px-2.5 py-1 text-[11px] font-black text-[#a8e66d]">
+                      {lang === 'ru'
+                        ? 'Делай следующий ход на доске'
+                        : lang === 'uk'
+                          ? 'Роби наступний хід на дошці'
+                          : 'Play next move on the board'}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-[#1b1f27] px-4 py-3">

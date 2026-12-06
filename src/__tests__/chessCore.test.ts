@@ -779,7 +779,7 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
       }
     }
 
-    // Validate all dedicated Coach-guided Opening Trap Lessons (Stage 3: e.g. Sicilian Dragon 5 Traps)
+    // Validate all dedicated Coach-guided Opening Trap Lessons (Stage 3: e.g. Sicilian Dragon 5 Multi-Move Traps)
     expect(Object.keys(HANDCRAFTED_TRAP_LESSONS).length).toBeGreaterThanOrEqual(1);
     for (const [key, spec] of Object.entries(HANDCRAFTED_TRAP_LESSONS)) {
       const ids = getTrapLessonIds(spec.familyId, spec.variationId, spec.side);
@@ -787,22 +787,45 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
       for (const lang of ['en', 'uk', 'ru'] as const) {
         const lesson = buildOpeningTrapLesson(spec.familyId, spec.variationId, spec.side, lang);
         expect(lesson, `Trap lesson missing for ${key}`).not.toBeNull();
-        expect(lesson!.steps.length).toBe(5);
-        for (const step of lesson!.steps) {
+        expect(lesson!.steps.length).toBeGreaterThanOrEqual(10);
+        const chapters = new Set(lesson!.steps.map((s) => s.chapter).filter(Boolean));
+        expect(chapters.size, `Expected 5 distinct trap chapters in ${key}`).toBe(5);
+
+        for (let idx = 0; idx < lesson!.steps.length; idx++) {
+          const step = lesson!.steps[idx];
           expect(step.kind).toBe('move_challenge');
           const c = new Chess(step.fen);
           expect(c.turn() === 'w' ? 'white' : 'black', `Wrong trap turn in ${key}`).toBe(spec.side);
           expect(step.acceptedUcis?.length ?? 0).toBeGreaterThan(0);
+          let fenAfterChain = step.fen;
           for (const uci of step.acceptedUcis ?? []) {
             const testC = new Chess(step.fen);
+            const mv = testC.move({
+              from: uci.slice(0, 2),
+              to: uci.slice(2, 4),
+              promotion: uci.length >= 5 ? uci[4] : undefined,
+            });
+            expect(mv, `Illegal trap solution ${uci} in ${key}`).not.toBeNull();
+            fenAfterChain = testC.fen();
+          }
+          if (step.afterSolveMoves && step.afterSolveMoves.length > 0) {
+            const afterC = new Chess(fenAfterChain);
+            for (const am of step.afterSolveMoves) {
+              expect(
+                afterC.move({ from: am.from, to: am.to }),
+                `Illegal trap afterSolve move ${am.san} in ${key}`,
+              ).not.toBeNull();
+              expect(afterC.fen()).toBe(am.fen);
+            }
+            fenAfterChain = afterC.fen();
+          }
+          // Verify seamless FEN handoff within each multi-move trap chapter!
+          const next = lesson!.steps[idx + 1];
+          if (next && next.chapter && next.chapter === step.chapter) {
             expect(
-              testC.move({
-                from: uci.slice(0, 2),
-                to: uci.slice(2, 4),
-                promotion: uci.length >= 5 ? uci[4] : undefined,
-              }),
-              `Illegal trap solution ${uci} in ${key}`,
-            ).not.toBeNull();
+              next.fen,
+              `Seamless FEN mismatch inside "${step.chapter}" between step ${idx + 1} and ${idx + 2}`,
+            ).toBe(fenAfterChain);
           }
           if (step.proofDemo) {
             const proofC = new Chess(step.proofDemo.startFen);
