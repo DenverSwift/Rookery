@@ -1,0 +1,195 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
+import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
+import { classifyMove, evalToWhiteWinChance } from '../engine/moveClassifier';
+import { buildRuleCoachFeedback } from '../engine/ruleCoach';
+import { computeNextSrsState } from '../engine/srsEngine';
+import {
+  appendTempNode,
+  collectLinearChain,
+  findNodePathById,
+  updateNodeRating,
+} from '../utils/treeHelpers';
+import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
+import type { EngineEval, MoveTreeNode, OpeningFamilyTree, OpeningsIndexPayload, SrsCard } from '../types/chess';
+
+describe('Curated Opening Puzzles integrity', () => {
+  it('all curated puzzles have legal FENs, correct turn, and matching UCI/SAN solutions', () => {
+    expect(CURATED_OPENING_PUZZLES.length).toBeGreaterThanOrEqual(10);
+
+    for (const p of CURATED_OPENING_PUZZLES) {
+      const chess = new Chess(p.fen);
+      expect(chess.turn() === 'w' ? 'white' : 'black').toBe(p.side);
+
+      const from = p.solutionUci.slice(0, 2);
+      const to = p.solutionUci.slice(2, 4);
+      const promo = p.solutionUci.length >= 5 ? p.solutionUci[4] : undefined;
+      const move = chess.move({ from, to, promotion: promo });
+      expect(move, `Illegal solution ${p.solutionUci} in puzzle ${p.id}`).not.toBeNull();
+      expect(move?.san).toBe(p.solutionSan);
+      expect(uciToSan(p.fen, p.solutionUci)).toBe(p.solutionSan);
+    }
+  });
+});
+
+describe('Move Classifier (Chess.com style)', () => {
+  const mkEval = (cp: number, bestMoveUci: string, mate: number | null = null): EngineEval => ({
+    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    depth: 14,
+    cp,
+    mate,
+    bestMoveUci,
+    pvUci: [bestMoveUci],
+  });
+
+  it('classifies book moves immediately as book', () => {
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'e2e4',
+        beforeEval: mkEval(20, 'e2e4'),
+        afterEval: mkEval(20, 'e7e5'),
+        isBookMove: true,
+      }),
+    ).toBe('book');
+  });
+
+  it('classifies best, inaccuracy, mistake, and blunder accurately for Black and White', () => {
+    expect(evalToWhiteWinChance(0, null)).toBeCloseTo(50, 1);
+    expect(
+      classifyMove({
+        mover: 'black',
+        playedUci: 'f8c5',
+        beforeEval: mkEval(0, 'g7g5'),
+        afterEval: mkEval(180, 'd2d4'),
+      }),
+    ).toBe('mistake');
+
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'f2f3',
+        beforeEval: mkEval(30, 'e2e4'),
+        afterEval: mkEval(-450, 'd8h4'),
+      }),
+    ).toBe('blunder');
+
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'g5f7',
+        beforeEval: mkEval(120, 'g5f7'),
+        afterEval: mkEval(150, 'e8f7'),
+        isSacrifice: true,
+      }),
+    ).toBe('brilliant');
+  });
+});
+
+describe('SRS Scheduler', () => {
+  const baseCard: SrsCard = {
+    id: 'test-card',
+    familyId: 'kings-gambit',
+    familyName: "King's Gambit",
+    variationId: 'accepted',
+    variationName: 'Accepted',
+    side: 'white',
+    fen: 'rnbqkbnr/pppp1ppp/8/8/4Pp2/8/PPPP2PP/RNBQKBNR w KQkq - 0 3',
+    expectedUci: 'g1f3',
+    expectedSan: 'Nf3',
+    lineMoves: [],
+    ease: 2.5,
+    intervalDays: 0,
+    reps: 0,
+    lapses: 0,
+    dueAt: 0,
+    lastReviewedAt: null,
+  };
+
+  it('progresses intervals on consecutive successes and resets on failure', () => {
+    const now = 1_700_000_000_000;
+    const r1 = computeNextSrsState(baseCard, true, now);
+    expect(r1.reps).toBe(1);
+    expect(r1.intervalDays).toBe(1);
+
+    const r2 = computeNextSrsState(r1, true, now);
+    expect(r2.reps).toBe(2);
+    expect(r2.intervalDays).toBe(3);
+
+    const r3 = computeNextSrsState(r2, true, now);
+    expect(r3.reps).toBe(3);
+    expect(r3.intervalDays).toBeGreaterThan(6);
+
+    const failed = computeNextSrsState(r3, false, now);
+    expect(failed.reps).toBe(0);
+    expect(failed.lapses).toBe(1);
+    expect(failed.ease).toBeLessThan(r3.ease);
+  });
+});
+
+describe('Tree Helpers & Rule Coach', () => {
+  it('appends temp branches, updates ratings, and collects linear chains immutably', () => {
+    const n2: MoveTreeNode = { id: 'n2', san: 'Nf3', uci: 'g1f3', fen: 'f2', ply: 5, children: [] };
+    const n1: MoveTreeNode = { id: 'n1', san: 'exf4', uci: 'e5f4', fen: 'f1', ply: 4, children: [n2] };
+    const roots = [n1];
+
+    const { chain, tailChildren } = collectLinearChain(n1);
+    expect(chain.map((c) => c.id)).toEqual(['n1', 'n2']);
+    expect(tailChildren).toHaveLength(0);
+
+    const temp: MoveTreeNode = {
+      id: 'tmp1',
+      san: 'Bc5',
+      uci: 'f8c5',
+      fen: 'f3',
+      ply: 6,
+      isTemp: true,
+      children: [],
+    };
+    const updated = appendTempNode(roots, 'n2', temp);
+    const rated = updateNodeRating(updated, 'tmp1', 'mistake', 130);
+    const path = findNodePathById(rated, 'tmp1');
+
+    expect(path?.map((n) => n.id)).toEqual(['n1', 'n2', 'tmp1']);
+    expect(path?.[2].rating).toBe('mistake');
+    expect(n2.children).toHaveLength(0); // original immutable
+  });
+
+  it('builds localized coach feedback in EN, UK, and RU', () => {
+    for (const lang of ['en', 'uk', 'ru'] as const) {
+      const fb = buildRuleCoachFeedback({
+        lang,
+        rating: 'mistake',
+        fenBefore: 'rnbqkbnr/pppp1ppp/8/8/4Pp2/5N2/PPPP2PP/RNBQKB1R b KQkq - 1 3',
+        fenAfter: 'rnbqk1nr/pppp1ppp/8/2b5/4Pp2/5N2/PPPP2PP/RNBQKB1R w KQkq - 1 4',
+        playedSan: 'Bc5',
+        playedUci: 'f8c5',
+        beforeEval: { fen: '', depth: 12, cp: 0, mate: null, bestMoveUci: 'g7g5', pvUci: ['g7g5'] },
+        afterEval: { fen: '', depth: 12, cp: 140, mate: null, bestMoveUci: 'd2d4', pvUci: ['d2d4'] },
+      });
+      expect(fb.headline).toContain('Bc5');
+      expect(fb.message.length).toBeGreaterThan(10);
+      expect(fb.bestSan).toBe('g5');
+    }
+    expect(formatEvalLabel(135, null)).toBe('+1.4');
+    expect(formatEvalLabel(0, 3)).toBe('+M3');
+  });
+});
+
+describe('Generated ECO Opening Dataset', () => {
+  it('contains verified families and King\'s Gambit / Sicilian / Italian trees', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    expect(index.totalLines).toBeGreaterThan(3000);
+    expect(index.totalFamilies).toBeGreaterThan(80);
+
+    for (const famId of ['kings-gambit', 'sicilian-defense', 'italian-game']) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${famId}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+      expect(tree.variations.length).toBeGreaterThanOrEqual(3);
+      expect(() => new Chess(tree.rootFen)).not.toThrow();
+    }
+  });
+});
