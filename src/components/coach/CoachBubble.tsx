@@ -58,15 +58,15 @@ export function CoachBubble({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-start gap-3">
-        {/* Coach Mikhail Mascot Avatar with dynamic mood */}
-        <CoachAvatar mood={coachMood} size="md" />
+      <div className="flex items-start gap-3.5">
+        {/* Coach Mikhail Mascot Avatar with dynamic mood (consistent 80px size across the app) */}
+        <CoachAvatar mood={coachMood} size="lg" />
 
         {/* High-Contrast Chess.com White Speech Bubble */}
         <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
           {/* Speech tail */}
           <span
-            className="pointer-events-none absolute top-4 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
+            className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
             aria-hidden="true"
           />
 

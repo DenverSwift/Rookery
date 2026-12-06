@@ -10,14 +10,14 @@ interface CoachAvatarProps {
 }
 
 const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'h-11 w-11 rounded-xl',
-  md: 'h-14 w-14 rounded-2xl',
+  sm: 'h-12 w-12 rounded-xl',
+  md: 'h-16 w-16 rounded-2xl',
   lg: 'h-20 w-20 rounded-2xl',
 };
 
 export function CoachAvatar({
   mood = 'neutral',
-  size = 'md',
+  size = 'lg',
   className = '',
   alt = 'Михаил',
 }: CoachAvatarProps) {
@@ -33,7 +33,7 @@ export function CoachAvatar({
         src={src}
         alt={alt}
         onError={() => setFailedSrc(preferredSrc)}
-        className="h-full w-full object-cover"
+        className="h-full w-full scale-[1.2] object-cover object-[50%_24%]"
         draggable={false}
       />
     </div>

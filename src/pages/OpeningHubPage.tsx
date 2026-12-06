@@ -550,12 +550,12 @@ export function OpeningHubPage() {
           />
         </div>
 
-        {/* Coach Mikhail + Signature Chess.com White Speech Bubble */}
-        <div className="flex items-start gap-3">
-          <CoachAvatar mood={coachMood} size="md" />
-          <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+        {/* Coach Mikhail + Signature Chess.com White Speech Bubble (uniform 80px size) */}
+        <div className="flex items-start gap-3.5">
+          <CoachAvatar mood={coachMood} size="lg" />
+          <div className="relative min-h-[80px] min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
             <span
-              className="pointer-events-none absolute top-4 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
+              className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
               aria-hidden="true"
             />
             <p className="text-[13.5px] font-bold leading-snug text-[#2c3444]">{coachTip}</p>
@@ -563,7 +563,7 @@ export function OpeningHubPage() {
         </div>
 
         {/* 6 SELECTABLE FILLABLE PROGRESS STAGES (Click selects & previews; bottom CTA launches!) */}
-        <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto pr-0.5">
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto p-0.5">
           {trackMastery.stages.map((st) => {
             const isSelected = st.id === focusedStage.id;
             const fillPct = st.done
@@ -583,9 +583,9 @@ export function OpeningHubPage() {
                 aria-pressed={isSelected}
                 onClick={() => setSelectedStageId(st.id)}
                 onDoubleClick={() => launchStage(st.id)}
-                className={`relative flex min-h-[48px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2 text-left transition ${
+                className={`relative flex min-h-[46px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2 text-left transition ${
                   isSelected
-                    ? 'bg-[#202d24] ring-2 ring-[#81b64c]'
+                    ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
                     : 'bg-[#191d26] hover:bg-[#232937]'
                 }`}
               >
