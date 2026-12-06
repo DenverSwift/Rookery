@@ -125,15 +125,39 @@ export interface Translations {
   puzzles: {
     title: string;
     curated: string;
+    rush: string;
     saved: string;
+    solvePromptWhite: string;
+    solvePromptBlack: string;
     solvePrompt: string;
     solved: string;
     wrongMove: string;
+    checkingMove: string;
     showHint: string;
+    hintPiece: string;
+    hintMove: string;
+    showSolution: string;
+    retryMove: string;
     nextPuzzle: string;
+    openInExplorer: string;
     emptySaved: string;
+    emptyFilter: string;
     deletePuzzle: string;
     filterAll: string;
+    filterAllThemes: string;
+    ratingLabel: string;
+    stepLabel: string;
+    opponentBlunder: string;
+    opponentReplies: string;
+    rushTitle: string;
+    rushDesc: string;
+    rushStart: string;
+    rushBest: string;
+    rushOver: string;
+    rushScore: string;
+    rushMissed: string;
+    rushPlayAgain: string;
+    themes: Record<'opening' | 'positional' | 'fork' | 'pin' | 'mate' | 'tactics', string>;
   };
   review: {
     title: string;
@@ -254,16 +278,47 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     },
     puzzles: {
       title: 'Задачки',
-      curated: 'По дебютам',
+      curated: 'Задачи',
+      rush: 'Штурм',
       saved: 'Мои',
+      solvePromptWhite: 'Ход белых — найди лучший ход',
+      solvePromptBlack: 'Ход чёрных — найди лучший ход',
       solvePrompt: 'Найди лучший ход',
       solved: 'Решено!',
-      wrongMove: 'Попробуй другой ход',
+      wrongMove: 'Не сработало',
+      checkingMove: 'Проверяю ход...',
       showHint: 'Подсказка',
+      hintPiece: 'Какой фигурой?',
+      hintMove: 'Показать ход',
+      showSolution: 'Показать решение',
+      retryMove: 'Попробовать снова',
       nextPuzzle: 'Следующая',
-      emptySaved: 'Сохраняй позиции из Дерева кнопкой «В задачки»',
+      openInExplorer: 'В Дерево',
+      emptySaved: 'Сохраняй позиции из Дерева или Тренировки кнопкой «В задачки»',
+      emptyFilter: 'По этому фильтру задач нет — сбрось тему или дебют',
       deletePuzzle: 'Удалить',
       filterAll: 'Все дебюты',
+      filterAllThemes: 'Все темы',
+      ratingLabel: 'Рейтинг',
+      stepLabel: 'Ход',
+      opponentBlunder: 'Соперник ошибся — накажи!',
+      opponentReplies: 'Ответ соперника',
+      rushTitle: 'Штурм задач',
+      rushDesc: '3 минуты и 3 жизни. Сложность растёт с каждой решённой задачей!',
+      rushStart: 'Начать Штурм (3:00)',
+      rushBest: 'Рекорд',
+      rushOver: 'Штурм завершён!',
+      rushScore: 'Решено',
+      rushMissed: 'Разобрать ошибки',
+      rushPlayAgain: 'Ещё раз',
+      themes: {
+        opening: 'Дебютная ловушка',
+        positional: 'Позиционное наказание',
+        fork: 'Вилка',
+        pin: 'Связка',
+        mate: 'Мат',
+        tactics: 'Тактика / Жертва',
+      },
     },
     review: {
       title: 'Разбор партий',
@@ -391,16 +446,47 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     },
     puzzles: {
       title: 'Задачі',
-      curated: 'За дебютами',
+      curated: 'Задачі',
+      rush: 'Штурм',
       saved: 'Мої',
+      solvePromptWhite: 'Хід білих — знайди найкращий хід',
+      solvePromptBlack: 'Хід чорних — знайди найкращий хід',
       solvePrompt: 'Знайди найкращий хід',
       solved: 'Розвʼязано!',
-      wrongMove: 'Спробуй інший хід',
+      wrongMove: 'Не спрацювало',
+      checkingMove: 'Перевіряю хід...',
       showHint: 'Підказка',
+      hintPiece: 'Якою фігурою?',
+      hintMove: 'Показати хід',
+      showSolution: 'Показати розвʼязок',
+      retryMove: 'Спробувати ще раз',
       nextPuzzle: 'Наступна',
-      emptySaved: 'Зберігай позиції з Дерева кнопкою «У задачі»',
+      openInExplorer: 'У Дерево',
+      emptySaved: 'Зберігай позиції з Дерева або Тренування кнопкою «У задачі»',
+      emptyFilter: 'За цим фільтром задач немає — скинь тему або дебют',
       deletePuzzle: 'Видалити',
       filterAll: 'Усі дебюти',
+      filterAllThemes: 'Усі теми',
+      ratingLabel: 'Рейтинг',
+      stepLabel: 'Хід',
+      opponentBlunder: 'Суперник помилився — покарай!',
+      opponentReplies: 'Відповідь суперника',
+      rushTitle: 'Штурм задач',
+      rushDesc: '3 хвилини та 3 життя. Складність зростає з кожною розвʼязаною задачею!',
+      rushStart: 'Почати Штурм (3:00)',
+      rushBest: 'Рекорд',
+      rushOver: 'Штурм завершено!',
+      rushScore: 'Розвʼязано',
+      rushMissed: 'Розібрати помилки',
+      rushPlayAgain: 'Ще раз',
+      themes: {
+        opening: 'Дебютна пастка',
+        positional: 'Позиційне покарання',
+        fork: 'Вилка',
+        pin: 'Звʼязка',
+        mate: 'Мат',
+        tactics: 'Тактика / Жертва',
+      },
     },
     review: {
       title: 'Розбір партій',
@@ -528,16 +614,47 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
     },
     puzzles: {
       title: 'Puzzles',
-      curated: 'By Opening',
+      curated: 'Puzzles',
+      rush: 'Rush',
       saved: 'Saved',
+      solvePromptWhite: 'White to move — find the best move',
+      solvePromptBlack: 'Black to move — find the best move',
       solvePrompt: 'Find the best move',
       solved: 'Solved!',
-      wrongMove: 'Try another move',
+      wrongMove: 'Not quite',
+      checkingMove: 'Checking move...',
       showHint: 'Hint',
+      hintPiece: 'Which piece?',
+      hintMove: 'Show move',
+      showSolution: 'Show solution',
+      retryMove: 'Try again',
       nextPuzzle: 'Next',
-      emptySaved: 'Save any position from the Tree using "To Puzzles"',
+      openInExplorer: 'Open Tree',
+      emptySaved: 'Save any position from Tree or Trainer using "To Puzzles"',
+      emptyFilter: 'No puzzles match this filter — reset opening or theme',
       deletePuzzle: 'Delete',
       filterAll: 'All openings',
+      filterAllThemes: 'All themes',
+      ratingLabel: 'Rating',
+      stepLabel: 'Move',
+      opponentBlunder: 'Opponent slipped — punish it!',
+      opponentReplies: 'Opponent replies',
+      rushTitle: 'Puzzle Rush',
+      rushDesc: '3 minutes and 3 lives. Difficulty climbs with every puzzle you solve!',
+      rushStart: 'Start Rush (3:00)',
+      rushBest: 'Best',
+      rushOver: 'Rush Complete!',
+      rushScore: 'Solved',
+      rushMissed: 'Review missed puzzles',
+      rushPlayAgain: 'Play Again',
+      themes: {
+        opening: 'Opening Trap',
+        positional: 'Positional Punishment',
+        fork: 'Fork',
+        pin: 'Pin / Skewer',
+        mate: 'Checkmate',
+        tactics: 'Tactics / Sacrifice',
+      },
     },
     review: {
       title: 'Game Review',

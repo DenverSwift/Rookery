@@ -122,16 +122,50 @@ export interface SrsCard {
   lastReviewedAt: number | null;
 }
 
+export type PuzzleTheme = 'opening' | 'positional' | 'fork' | 'pin' | 'mate' | 'tactics';
+
+export interface PuzzlePackItem {
+  id: string;
+  familyId: string;
+  familyName: string;
+  side: Side;
+  /** FEN right BEFORE opponent's blunder move */
+  setupFen: string;
+  /** Opponent's blunder UCI animated at puzzle start */
+  blunderUci: string;
+  /** FEN right AFTER opponent's blunder (player to move) */
+  fen: string;
+  /** Full forced sequence: even indices = player moves, odd indices = opponent replies */
+  solutionMoves: string[];
+  solutionUci: string;
+  solutionSan: string;
+  rating: number;
+  themes: PuzzleTheme[];
+}
+
+export interface PuzzlePackPayload {
+  version: number;
+  source: string;
+  generatedAt: string;
+  totalPuzzles: number;
+  puzzles: PuzzlePackItem[];
+}
+
 export interface CustomPuzzle {
   id: string;
   title: string;
   familyId: string;
   familyName: string;
   side: Side;
+  setupFen?: string;
+  blunderUci?: string;
   fen: string;
+  solutionMoves?: string[];
   solutionUci: string;
   solutionSan: string;
-  source: 'curated' | 'explorer';
+  rating?: number;
+  themes?: PuzzleTheme[];
+  source: 'curated' | 'explorer' | 'lichess-pack' | 'game-review';
   solvedCount: number;
   attempts: number;
   createdAt: number;

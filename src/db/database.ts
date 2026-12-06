@@ -17,6 +17,10 @@ export interface UserStatsRecord {
   lastActiveDate: string;
   totalDrillsCompleted: number;
   totalPuzzlesSolved: number;
+  puzzleRating?: number;
+  puzzleStreak?: number;
+  bestRushScore?: number;
+  solvedPuzzleIds?: string[];
 }
 
 class RookeryDatabase extends Dexie {
@@ -75,4 +79,72 @@ export async function recordActivity(kind: 'drill' | 'puzzle'): Promise<UserStat
   };
   await db.userStats.put(updated);
   return updated;
+}
+
+export async function getPuzzleStats(): Promise<{
+  rating: number;
+  streak: number;
+  bestRushScore: number;
+  solvedIds: string[];
+}> {
+  const rec = await db.userStats.get('global');
+  return {
+    rating: rec?.puzzleRating ?? 1200,
+    streak: rec?.puzzleStreak ?? 0,
+    bestRushScore: rec?.bestRushScore ?? 0,
+    solvedIds: rec?.solvedPuzzleIds ?? [],
+  };
+}
+
+export async function savePuzzleOutcome(params: {
+  puzzleId: string;
+  solvedCleanly: boolean;
+  newRating: number;
+}): Promise<{ rating: number; streak: number; bestRushScore: number; solvedIds: string[] }> {
+  const today = new Date().toISOString().slice(0, 10);
+  const existing = await db.userStats.get('global');
+  const prevSolved = new Set(existing?.solvedPuzzleIds ?? []);
+  if (params.solvedCleanly) {
+    prevSolved.add(params.puzzleId);
+  }
+  const solvedIds = Array.from(prevSolved);
+  const nextStreak = params.solvedCleanly ? (existing?.puzzleStreak ?? 0) + 1 : 0;
+
+  const updated: UserStatsRecord = {
+    key: 'global',
+    streakDays: existing?.streakDays ?? 1,
+    lastActiveDate: today,
+    totalDrillsCompleted: existing?.totalDrillsCompleted ?? 0,
+    totalPuzzlesSolved: (existing?.totalPuzzlesSolved ?? 0) + (params.solvedCleanly ? 1 : 0),
+    puzzleRating: params.newRating,
+    puzzleStreak: nextStreak,
+    bestRushScore: existing?.bestRushScore ?? 0,
+    solvedPuzzleIds: solvedIds,
+  };
+  await db.userStats.put(updated);
+  return {
+    rating: params.newRating,
+    streak: nextStreak,
+    bestRushScore: updated.bestRushScore ?? 0,
+    solvedIds,
+  };
+}
+
+export async function saveRushBestScore(score: number): Promise<number> {
+  const today = new Date().toISOString().slice(0, 10);
+  const existing = await db.userStats.get('global');
+  const best = Math.max(score, existing?.bestRushScore ?? 0);
+  const updated: UserStatsRecord = {
+    key: 'global',
+    streakDays: existing?.streakDays ?? 1,
+    lastActiveDate: today,
+    totalDrillsCompleted: existing?.totalDrillsCompleted ?? 0,
+    totalPuzzlesSolved: existing?.totalPuzzlesSolved ?? 0,
+    puzzleRating: existing?.puzzleRating ?? 1200,
+    puzzleStreak: existing?.puzzleStreak ?? 0,
+    bestRushScore: best,
+    solvedPuzzleIds: existing?.solvedPuzzleIds ?? [],
+  };
+  await db.userStats.put(updated);
+  return best;
 }

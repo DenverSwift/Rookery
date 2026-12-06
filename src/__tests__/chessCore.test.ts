@@ -8,6 +8,7 @@ import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { computeNextSrsState } from '../engine/srsEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
+import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import {
   appendTempNode,
   collectLinearChain,
@@ -22,7 +23,14 @@ import {
   localizeVariationName,
   OPENING_FAMILY_NAMES,
 } from '../i18n/openingNames';
-import type { EngineEval, MoveTreeNode, OpeningFamilyTree, OpeningsIndexPayload, SrsCard } from '../types/chess';
+import type {
+  EngineEval,
+  MoveTreeNode,
+  OpeningFamilyTree,
+  OpeningsIndexPayload,
+  PuzzlePackPayload,
+  SrsCard,
+} from '../types/chess';
 
 describe('Curated Opening Puzzles integrity', () => {
   it('all curated puzzles have legal FENs, correct turn, and matching UCI/SAN solutions', () => {
@@ -275,5 +283,78 @@ describe('Trainer Hints & Book Alternative Detection', () => {
       const continuations = findBookContinuationsInFamily(kg, acceptedNode.fen);
       expect(continuations.length).toBeGreaterThanOrEqual(5);
     }
+  });
+});
+
+describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => {
+  it('validates all 500 puzzles in public/data/puzzles-pack.json for full move-chain legality', () => {
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    expect(pack.puzzles.length).toBe(500);
+    let multiMove = 0;
+    let positional = 0;
+
+    for (const p of pack.puzzles) {
+      expect(p.rating).toBeGreaterThanOrEqual(800);
+      expect(p.rating).toBeLessThanOrEqual(2400);
+      expect(p.themes.length).toBeGreaterThanOrEqual(1);
+
+      const chess = new Chess(p.setupFen);
+      const blunder = chess.move({
+        from: p.blunderUci.slice(0, 2),
+        to: p.blunderUci.slice(2, 4),
+        promotion: p.blunderUci.length >= 5 ? p.blunderUci[4] : undefined,
+      });
+      expect(blunder, `Illegal blunder ${p.blunderUci} in ${p.id}`).not.toBeNull();
+      expect(chess.fen()).toBe(p.fen);
+      expect(chess.turn() === 'w' ? 'white' : 'black').toBe(p.side);
+
+      expect(p.solutionMoves.length).toBeGreaterThanOrEqual(1);
+      if (p.solutionMoves.length >= 3) multiMove++;
+      if (p.themes.includes('positional')) positional++;
+
+      for (const uci of p.solutionMoves) {
+        const m = chess.move({
+          from: uci.slice(0, 2),
+          to: uci.slice(2, 4),
+          promotion: uci.length >= 5 ? uci[4] : undefined,
+        });
+        expect(m, `Illegal solution move ${uci} in ${p.id}`).not.toBeNull();
+      }
+    }
+
+    expect(multiMove).toBeGreaterThanOrEqual(450);
+    expect(positional).toBeGreaterThanOrEqual(180);
+  });
+
+  it('computes bounded Elo deltas and escalates Rush puzzle difficulty smoothly', () => {
+    const win = computePuzzleElo(1200, 1400, true);
+    expect(win.delta).toBeGreaterThan(10);
+    expect(win.newRating).toBe(1200 + win.delta);
+
+    const loss = computePuzzleElo(1200, 1000, false);
+    expect(loss.delta).toBeLessThan(-10);
+    expect(loss.newRating).toBeGreaterThanOrEqual(800);
+
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    const adaptive = pickAdaptivePuzzle({
+      pool: pack.puzzles,
+      targetRating: 1500,
+      solvedIds: new Set(),
+      recentIds: new Set(),
+      familyFilter: 'all',
+      themeFilter: 'positional',
+    });
+    expect(adaptive).not.toBeNull();
+    expect(adaptive?.themes).toContain('positional');
+
+    const rushEasy = pickRushPuzzle(pack.puzzles, 0, new Set());
+    const rushHard = pickRushPuzzle(pack.puzzles, 20, new Set());
+    expect(rushEasy).not.toBeNull();
+    expect(rushHard).not.toBeNull();
+    expect((rushHard?.rating ?? 0)).toBeGreaterThan((rushEasy?.rating ?? 0) + 600);
   });
 });
