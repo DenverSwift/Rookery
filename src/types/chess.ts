@@ -16,7 +16,7 @@ export type MoveRating =
 
 export type CoachMode = 'builtin' | 'byok' | 'chat';
 
-export type TreeViewMode = 'cards' | 'inline';
+export type TreeViewMode = 'graph' | 'cards' | 'inline';
 
 export interface OpeningStep {
   san: string;

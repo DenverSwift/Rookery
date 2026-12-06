@@ -13,6 +13,7 @@ import {
   Flame,
   GitBranch,
   Lightbulb,
+  Network,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -36,6 +37,7 @@ import {
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
+import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
@@ -122,6 +124,7 @@ export function TrainerPage() {
   const [refutationShown, setRefutationShown] = useState(false);
   const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
   const [puzzleSaved, setPuzzleSaved] = useState(false);
+  const [showBranchMap, setShowBranchMap] = useState(false);
 
   // Guard stale async callbacks & timers
   const actionEpochRef = useRef(0);
@@ -917,6 +920,68 @@ export function TrainerPage() {
     [currentLine, mode, stepIdx],
   );
 
+  // Build non-spoiler vertical top-down graph of moves played so far in Learn / Review / Sparring
+  const { trainerGraphRoot, trainerGraphActiveId, trainerGraphPathIds } = useMemo(() => {
+    const start: GraphTreeNode = {
+      id: 'tr-start',
+      san: 'Start',
+      fen: INITIAL_FEN,
+      ply: 0,
+      label: t.explorer.startPosition,
+      isMainLine: true,
+      children: [],
+    };
+    const pathIds = new Set<string>(['tr-start']);
+    let cursor = start;
+
+    if (mode === 'sparring') {
+      for (const m of sparringHistory) {
+        const id = `tr-sp-${m.ply}-${m.uci}`;
+        const node: GraphTreeNode = {
+          id,
+          san: m.san,
+          uci: m.uci,
+          fen: m.fen,
+          ply: m.ply,
+          rating: m.rating,
+          isTemp: m.isOpponentMistake,
+          isMainLine: m.rating === 'book',
+          isCompleted: !m.isOpponentMistake,
+          children: [],
+        };
+        cursor.children = [node];
+        pathIds.add(id);
+        cursor = node;
+      }
+    } else {
+      const steps =
+        mode === 'learn' ? playedStepsInLearn : (currentCard?.lineMoves ?? []);
+      for (const s of steps) {
+        const id = `tr-st-${s.ply}-${s.uci}`;
+        const node: GraphTreeNode = {
+          id,
+          san: s.san,
+          uci: s.uci,
+          fen: s.fen,
+          ply: s.ply,
+          rating: 'book',
+          isMainLine: true,
+          isCompleted: true,
+          children: [],
+        };
+        cursor.children = [node];
+        pathIds.add(id);
+        cursor = node;
+      }
+    }
+
+    return {
+      trainerGraphRoot: start,
+      trainerGraphActiveId: cursor.id,
+      trainerGraphPathIds: pathIds,
+    };
+  }, [currentCard?.lineMoves, mode, playedStepsInLearn, sparringHistory, t.explorer.startPosition]);
+
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com Animated Board + Duolingo Progress Bar */}
@@ -953,12 +1018,25 @@ export function TrainerPage() {
             <h1 className="text-xl font-black tracking-tight text-white">{t.trainer.title}</h1>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-sm font-black text-[#ffa459]">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowBranchMap((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
+                showBranchMap
+                  ? 'bg-[#26c2a3] text-white'
+                  : 'bg-[#1b1f27] text-[#98a4b8] hover:text-white'
+              }`}
+              title={t.explorer.branchMap}
+            >
+              <Network className="h-4 w-4" />
+              <span className="hidden sm:inline">{t.explorer.branchMap}</span>
+            </button>
+            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]">
               <Flame className="h-4 w-4 fill-current" />
               <span>{streakDays}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-sm font-black text-[#81b64c]">
+            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#81b64c]">
               <Trophy className="h-4 w-4" />
               <span>
                 {masteredCount}/{srsCards.length}
@@ -1112,7 +1190,21 @@ export function TrainerPage() {
           </div>
         )}
 
-        {/* Main Interactive Coach / Status Card */}
+        {/* Main Interactive Coach / Status Card OR Vertical Branch Map Graph */}
+        {showBranchMap && status === 'turn' ? (
+          <div className="min-h-0 flex-1">
+            <OpeningGraphTree
+              root={trainerGraphRoot}
+              activeNodeId={trainerGraphActiveId}
+              activePathIds={trainerGraphPathIds}
+              perspective={playSide}
+              compact
+              onSelectNode={() => {
+                /* Visual map inside trainer keeps active drill intact */
+              }}
+            />
+          </div>
+        ) : (
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-5">
           {status === 'checking' ? (
             <div className="flex flex-col items-center gap-3 py-4 text-center">
@@ -1359,6 +1451,7 @@ export function TrainerPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Bottom Action Buttons */}
         <div className="flex gap-2.5">

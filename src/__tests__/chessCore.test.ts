@@ -9,6 +9,7 @@ import { computeNextSrsState } from '../engine/srsEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
+import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import {
   appendTempNode,
   collectLinearChain,
@@ -356,5 +357,23 @@ describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => 
     expect(rushEasy).not.toBeNull();
     expect(rushHard).not.toBeNull();
     expect((rushHard?.rating ?? 0)).toBeGreaterThan((rushEasy?.rating ?? 0) + 600);
+  });
+
+  it('routes first moves played directly on the board to the right opening family via Root Opening Trie', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    const { trie } = getRootOpeningData(index.families);
+
+    expect(trie.length).toBeGreaterThanOrEqual(4);
+    expect(trie[0].san).toBe('e4');
+
+    // Intermediate generic prefix 1. e4 e5 should stay in trie so player can continue to Ruy Lopez / Italian / King's Gambit
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5'])).toBeNull();
+
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'c7c5'])?.id).toBe('sicilian-defense');
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'f2f4'])?.id).toBe('kings-gambit');
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'd7d5', 'c2c4'])?.id).toBe('queens-gambit');
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'])?.id).toBe('ruy-lopez');
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'])?.id).toBe('italian-game');
   });
 });

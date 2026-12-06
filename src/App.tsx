@@ -13,7 +13,7 @@ export function App() {
         <Route element={<AppShell />}>
           <Route path="/" element={<LibraryPage />} />
           <Route path="/explore/:familyId" element={<ExplorerPage />} />
-          <Route path="/explore" element={<Navigate to="/explore/kings-gambit" replace />} />
+          <Route path="/explore" element={<Navigate to="/explore/start" replace />} />
           <Route path="/train" element={<TrainerPage />} />
           <Route path="/puzzles" element={<PuzzlesPage />} />
           <Route path="/review" element={<ReviewPage />} />

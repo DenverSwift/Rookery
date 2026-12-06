@@ -5,7 +5,7 @@ const LANG_KEY = 'rookery_lang';
 const COACH_MODE_KEY = 'rookery_coach_mode';
 const BYOK_PROVIDER_KEY = 'rookery_byok_provider';
 const BYOK_KEY_STORAGE = 'rookery_byok_key';
-const TREE_MODE_KEY = 'rookery_tree_mode';
+const TREE_MODE_KEY = 'rookery_tree_mode_v2';
 
 function readStorage<T extends string>(key: string, fallback: T, allowed?: readonly T[]): T {
   try {
@@ -53,7 +53,7 @@ export const useAppStore = create<AppState>((set) => ({
   coachMode: readStorage<CoachMode>(COACH_MODE_KEY, 'builtin', ['builtin', 'byok', 'chat']),
   byokProvider: readStorage<ByokProvider>(BYOK_PROVIDER_KEY, 'gemini', ['gemini', 'openai', 'claude', 'ollama']),
   byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
-  treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'cards', ['cards', 'inline']),
+  treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'graph', ['graph', 'cards', 'inline']),
   coachModalOpen: false,
   lastFamilyId: readStorage<string>('rookery_last_family', 'kings-gambit'),
   promptContext: null,

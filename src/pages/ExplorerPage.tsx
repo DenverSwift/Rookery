@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft,
@@ -9,8 +9,10 @@ import {
   ChevronRight,
   FlipVertical2,
   Flame,
+  GitBranch,
   LayoutGrid,
   ListTree,
+  Network,
   RotateCcw,
 } from 'lucide-react';
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
@@ -21,6 +23,7 @@ import { MiniBoard } from '../components/chess/MiniBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { CoachBubble } from '../components/coach/CoachBubble';
 import { MoveTreeRenderer } from '../components/explorer/MoveTreeRenderer';
+import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { stockfish } from '../engine/stockfishClient';
 import { classifyMove } from '../engine/moveClassifier';
@@ -30,6 +33,13 @@ import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
+import {
+  findOpeningFamilyByMoves,
+  findRootTrieNodeByMoves,
+  getRootOpeningData,
+  replayMovesFromStart,
+  type RootTrieNode,
+} from '../utils/openingRouter';
 import {
   appendTempNode,
   findChildByUci,
@@ -50,19 +60,45 @@ import type {
   Side,
 } from '../types/chess';
 
+interface FreeLocationState {
+  freeMoves?: string[];
+}
+
 export function ExplorerPage() {
   const { familyId = 'kings-gambit' } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const t = useT();
   const { lang, treeViewMode, setTreeViewMode, setLastFamilyId, setPromptContext } = useAppStore();
 
+  const isFreeStartMode = familyId === 'start';
+
   const [allFamilies, setAllFamilies] = useState<OpeningFamilySummary[]>([]);
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isFreeStartMode);
+  const [graphExpanded, setGraphExpanded] = useState(false);
+
+  // Free start-from-move-1 state (choose 1st move directly on board!)
+  const [freeMoves, setFreeMoves] = useState<string[]>(() => {
+    const st = location.state as FreeLocationState | null;
+    return st?.freeMoves ?? [];
+  });
+
+  // Sync freeMoves if navigated into /explore/start with state (e.g., stepping back from a family root)
+  useEffect(() => {
+    if (!isFreeStartMode) return;
+    const st = location.state as FreeLocationState | null;
+    if (st?.freeMoves) {
+      setFreeMoves(st.freeMoves);
+    } else {
+      setFreeMoves([]);
+    }
+    setFeedback(null);
+    setShowBestArrow(false);
+    setOrientation('white');
+  }, [isFreeStartMode, location.key, location.state]);
 
   // Hybrid navigation state:
-  // In 'cards' mode: selectedVarId === null shows Level 1 Variation Cards; non-null shows Level 2 Move Tree.
-  // In 'inline' mode: expandedVarIds controls which variation clusters are open in place.
   const [selectedVarId, setSelectedVarId] = useState<string | null>(null);
   const [expandedVarIds, setExpandedVarIds] = useState<Set<string>>(new Set());
 
@@ -85,13 +121,22 @@ export function ExplorerPage() {
   const evalCacheMem = useRef<Map<string, EngineEval>>(new Map());
   const skipAutoEvalFenRef = useRef<string | null>(null);
 
-  // Load opening index for quick switcher
+  // Load opening index for quick switcher & root opening trie
   useEffect(() => {
     void loadOpeningsIndex().then((idx) => setAllFamilies(idx.families));
   }, []);
 
   // Load family tree when familyId changes
   useEffect(() => {
+    if (isFreeStartMode) {
+      setFamily(null);
+      setLoading(false);
+      setSelectedVarId(null);
+      setActiveNodeId(null);
+      setPreviewFen(null);
+      return;
+    }
+
     let alive = true;
     setLoading(true);
     setLastFamilyId(familyId);
@@ -126,7 +171,7 @@ export function ExplorerPage() {
       alive = false;
       stockfish.stop();
     };
-  }, [familyId, setLastFamilyId]);
+  }, [familyId, isFreeStartMode, setLastFamilyId]);
 
   const activeVariation: OpeningVariation | null = useMemo(() => {
     if (!family) return null;
@@ -146,10 +191,25 @@ export function ExplorerPage() {
 
   const activePathIds = useMemo(() => new Set(activeNodePath.map((n) => n.id)), [activeNodePath]);
 
+  const freeReplay = useMemo(() => replayMovesFromStart(freeMoves), [freeMoves]);
+
   const currentNode = activeNodePath.length ? activeNodePath[activeNodePath.length - 1] : null;
-  const currentFen = previewFen ?? currentNode?.fen ?? family?.rootFen ?? INITIAL_FEN;
+  const currentFen = isFreeStartMode
+    ? freeReplay.fen
+    : (previewFen ?? currentNode?.fen ?? family?.rootFen ?? INITIAL_FEN);
 
   const fullLineSteps = useMemo(() => {
+    if (isFreeStartMode) {
+      return freeReplay.steps.map((s) => ({
+        id: `free-${s.ply}`,
+        san: s.san,
+        uci: s.uci,
+        fen: s.fen,
+        ply: s.ply,
+        rating: 'book' as MoveRating,
+        isTemp: false,
+      }));
+    }
     if (!family) return [];
     const base = family.rootMoves.map((m) => ({
       id: `root-${m.ply}`,
@@ -170,23 +230,30 @@ export function ExplorerPage() {
       isTemp: Boolean(n.isTemp),
     }));
     return [...base, ...branch];
-  }, [activeNodePath, family]);
+  }, [activeNodePath, family, freeReplay.steps, isFreeStartMode]);
 
   const lastMove = useMemo(() => {
     if (previewFen) return null;
+    if (isFreeStartMode) {
+      const last = freeReplay.steps[freeReplay.steps.length - 1];
+      return last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null;
+    }
     const step = currentNode ?? (family?.rootMoves.length ? family.rootMoves[family.rootMoves.length - 1] : null);
     if (!step?.uci || step.uci.length < 4) return null;
     return { from: step.uci.slice(0, 2), to: step.uci.slice(2, 4) };
-  }, [currentNode, family, previewFen]);
+  }, [currentNode, family, freeReplay.steps, isFreeStartMode, previewFen]);
 
   const moveRatingBadge = useMemo(() => {
     if (previewFen || !lastMove) return null;
+    if (isFreeStartMode) {
+      return freeReplay.steps.length ? { square: lastMove.to, rating: (feedback?.rating ?? 'book') as MoveRating } : null;
+    }
     if (currentNode) {
       const rating = currentNode.rating ?? (currentNode.isTemp ? undefined : 'book');
       return rating ? { square: lastMove.to, rating } : null;
     }
     return family?.rootMoves.length ? { square: lastMove.to, rating: 'book' as MoveRating } : null;
-  }, [currentNode, family, lastMove, previewFen]);
+  }, [currentNode, family, feedback?.rating, freeReplay.steps.length, isFreeStartMode, lastMove, previewFen]);
 
   const boardArrows: BoardArrow[] = useMemo(() => {
     if (showBestArrow && feedback?.bestUci && feedback.bestUci.length >= 4) {
@@ -201,44 +268,223 @@ export function ExplorerPage() {
     return [];
   }, [feedback, showBestArrow]);
 
-  // Evaluate active position in background with Stockfish 19 WASM
-  const runPositionEvaluation = useCallback(
-    async (fen: string) => {
-      const reqId = ++evalReqRef.current;
-      const cached = evalCacheMem.current.get(fen);
-      if (cached) {
-        setCurrentEval(cached);
-        setThinking(false);
-        return cached;
+  // === BUILD TOP-DOWN VISUAL GRAPH DATA ===
+  const { graphRoot, graphActiveId, graphActivePathIds } = useMemo(() => {
+    const pathSet = new Set<string>(['graph-start']);
+
+    // Mode 1: Free start from move 1 -> unified Root Opening Trie of all 108 openings!
+    if (isFreeStartMode) {
+      const { trie } = getRootOpeningData(allFamilies);
+
+      const convertTrie = (n: RootTrieNode, pathUcis: string[], isMain: boolean): GraphTreeNode => {
+        const nextUcis = [...pathUcis, n.uci];
+        return {
+          id: n.id,
+          san: n.san,
+          uci: n.uci,
+          fen: n.fen,
+          ply: n.ply,
+          label: n.familyId && n.familyName ? localizeOpeningName(n.familyId, n.familyName, lang) : undefined,
+          rating: 'book',
+          isMainLine: isMain,
+          meta: { kind: 'trie', ucis: nextUcis, familyId: n.familyId },
+          children: n.children.map((ch, idx) => convertTrie(ch, nextUcis, isMain && idx === 0)),
+        };
+      };
+
+      const rootNode: GraphTreeNode = {
+        id: 'graph-start',
+        san: 'Start',
+        fen: INITIAL_FEN,
+        ply: 0,
+        label: t.explorer.startPosition,
+        isMainLine: true,
+        meta: { kind: 'start' },
+        children: trie.map((ch, idx) => convertTrie(ch, [], idx === 0)),
+      };
+
+      // Trace freeMoves along the trie; if user went off-book from start, attach custom dashed chain!
+      let activeId = 'graph-start';
+      let cursor: GraphTreeNode = rootNode;
+      for (let i = 0; i < freeReplay.steps.length; i++) {
+        const step = freeReplay.steps[i];
+        const existing = cursor.children.find((c) => c.uci === step.uci);
+        if (existing) {
+          pathSet.add(existing.id);
+          activeId = existing.id;
+          cursor = existing;
+        } else {
+          const tempId = `free-temp-${i + 1}-${step.uci}`;
+          const tempNode: GraphTreeNode = {
+            id: tempId,
+            san: step.san,
+            uci: step.uci,
+            fen: step.fen,
+            ply: step.ply,
+            isTemp: true,
+            rating: i === freeReplay.steps.length - 1 ? feedback?.rating : undefined,
+            meta: { kind: 'free-step', ucis: freeMoves.slice(0, i + 1) },
+            children: [],
+          };
+          cursor.children = [tempNode, ...cursor.children];
+          pathSet.add(tempId);
+          activeId = tempId;
+          cursor = tempNode;
+        }
       }
 
-      setThinking(true);
-      try {
-        const res = await stockfish.evaluate(fen, {
-          depth: 12,
-          onProgress: (partial) => {
-            if (reqId === evalReqRef.current) {
-              setCurrentEval(partial);
-            }
-          },
-        });
-        if (res.depth > 0) evalCacheMem.current.set(fen, res);
-        if (reqId === evalReqRef.current) {
-          setCurrentEval(res);
-          setThinking(false);
-        }
-        return res;
-      } catch {
-        if (reqId === evalReqRef.current) setThinking(false);
-        return null;
+      return { graphRoot: rootNode, graphActiveId: activeId, graphActivePathIds: pathSet };
+    }
+
+    // Mode 2: Opening Family Graph (Start -> rootMoves -> all variations with Main Line highlighted!)
+    const startNode: GraphTreeNode = {
+      id: 'graph-start',
+      san: 'Start',
+      fen: INITIAL_FEN,
+      ply: 0,
+      label: t.explorer.startPosition,
+      isMainLine: true,
+      meta: { kind: 'start' },
+      children: [],
+    };
+
+    if (!family) {
+      return { graphRoot: startNode, graphActiveId: 'graph-start', graphActivePathIds: pathSet };
+    }
+
+    // Build rootMoves trunk (Start -> 1. e4 -> 1...c5 ...)
+    let trunkTail = startNode;
+    const rootUcis: string[] = [];
+    for (let i = 0; i < family.rootMoves.length; i++) {
+      const rm = family.rootMoves[i];
+      rootUcis.push(rm.uci);
+      const isLastRoot = i === family.rootMoves.length - 1;
+      const trunkId = `root-${rm.ply}`;
+      pathSet.add(trunkId);
+
+      const node: GraphTreeNode = {
+        id: trunkId,
+        san: rm.san,
+        uci: rm.uci,
+        fen: rm.fen,
+        ply: rm.ply,
+        label: isLastRoot ? localizeOpeningName(family.id, family.name, lang) : undefined,
+        rating: 'book',
+        isMainLine: true,
+        meta: { kind: 'root-move', ucis: [...rootUcis], isLastRoot },
+        children: [],
+      };
+      trunkTail.children = [node];
+      trunkTail = node;
+    }
+
+    // Determine main variation (highest lineCount)
+    const mainVarId = family.variations[0]?.id ?? null;
+
+    const convertBranch = (
+      n: MoveTreeNode,
+      variationId: string,
+      variationName: string,
+      isTopVarNode: boolean,
+      isMain: boolean,
+    ): GraphTreeNode => ({
+      id: n.id,
+      san: n.san,
+      uci: n.uci,
+      fen: n.fen,
+      ply: n.ply,
+      label: n.label
+        ? localizeVariationName(n.label, lang)
+        : isTopVarNode
+          ? localizeVariationName(variationName, lang)
+          : undefined,
+      rating: n.rating ?? (n.isTemp ? undefined : 'book'),
+      isTemp: n.isTemp,
+      isMainLine: isMain && !n.isTemp,
+      meta: { kind: 'branch', variationId, node: n },
+      children: n.children.map((ch, idx) =>
+        convertBranch(ch, variationId, variationName, false, isMain && !ch.isTemp && idx === 0),
+      ),
+    });
+
+    // Merge all variation trees cleanly under trunkTail (or focused variation if drilled from Cards)
+    const varsToShow =
+      treeViewMode === 'cards' && selectedVarId
+        ? family.variations.filter((v) => v.id === selectedVarId)
+        : family.variations;
+
+    const variationGraphNodes: GraphTreeNode[] = [];
+    for (const v of varsToShow) {
+      const roots = workingTrees[v.id] ?? v.tree;
+      const isMainVar = v.id === mainVarId;
+      roots.forEach((rn, idx) => {
+        variationGraphNodes.push(
+          convertBranch(rn, v.id, v.name, true, isMainVar && !rn.isTemp && idx === 0),
+        );
+      });
+    }
+    trunkTail.children = variationGraphNodes;
+
+    // Active path through variation nodes
+    for (const n of activeNodePath) {
+      pathSet.add(n.id);
+    }
+
+    const activeId = activeNodeId ?? trunkTail.id;
+    return { graphRoot: startNode, graphActiveId: activeId, graphActivePathIds: pathSet };
+  }, [
+    activeNodeId,
+    activeNodePath,
+    allFamilies,
+    family,
+    feedback?.rating,
+    freeMoves,
+    freeReplay.steps,
+    isFreeStartMode,
+    lang,
+    selectedVarId,
+    t.explorer.startPosition,
+    treeViewMode,
+    workingTrees,
+  ]);
+
+  // Evaluate active position in background with Stockfish 19 WASM
+  const runPositionEvaluation = useCallback(async (fen: string) => {
+    const reqId = ++evalReqRef.current;
+    const cached = evalCacheMem.current.get(fen);
+    if (cached) {
+      setCurrentEval(cached);
+      setThinking(false);
+      return cached;
+    }
+
+    setThinking(true);
+    try {
+      const res = await stockfish.evaluate(fen, {
+        depth: 12,
+        onProgress: (partial) => {
+          if (reqId === evalReqRef.current) {
+            setCurrentEval(partial);
+          }
+        },
+      });
+      if (res.depth > 0) evalCacheMem.current.set(fen, res);
+      if (reqId === evalReqRef.current) {
+        setCurrentEval(res);
+        setThinking(false);
       }
-    },
-    [],
-  );
+      return res;
+    } catch {
+      if (reqId === evalReqRef.current) setThinking(false);
+      return null;
+    }
+  }, []);
 
   // Sync prompt context for AI Coach Modal & trigger background eval on FEN change
   useEffect(() => {
-    if (!family || previewFen) return;
+    if (previewFen) return;
+    if (!isFreeStartMode && !family) return;
+
     setPuzzleSaved(false);
     if (skipAutoEvalFenRef.current === currentFen) {
       skipAutoEvalFenRef.current = null;
@@ -246,17 +492,34 @@ export function ExplorerPage() {
     }
     void runPositionEvaluation(currentFen).then((ev) => {
       const bestSan = ev?.bestMoveUci ? uciToSan(currentFen, ev.bestMoveUci) ?? undefined : undefined;
-      const familyDisplay = localizeOpeningName(family.id, family.name, lang);
-      const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
+      const openingName = family
+        ? (() => {
+            const famDisplay = localizeOpeningName(family.id, family.name, lang);
+            const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
+            return varDisplay ? `${famDisplay}: ${varDisplay}` : famDisplay;
+          })()
+        : t.explorer.startPosition;
+
       setPromptContext({
-        openingName: varDisplay ? `${familyDisplay}: ${varDisplay}` : familyDisplay,
+        openingName,
         fen: currentFen,
         pgn: stepsToPgn(fullLineSteps),
         bestSan,
         evalText: ev ? formatEvalLabel(ev.cp, ev.mate) : undefined,
       });
     });
-  }, [activeVariation, currentFen, family, fullLineSteps, lang, previewFen, runPositionEvaluation, setPromptContext]);
+  }, [
+    activeVariation,
+    currentFen,
+    family,
+    fullLineSteps,
+    isFreeStartMode,
+    lang,
+    previewFen,
+    runPositionEvaluation,
+    setPromptContext,
+    t.explorer.startPosition,
+  ]);
 
   const handleSelectTreeNode = useCallback(
     (variationId: string, node: MoveTreeNode) => {
@@ -269,8 +532,7 @@ export function ExplorerPage() {
       if (!family) return;
       const roots = workingTrees[variationId] ?? [];
       const path = findNodePathById(roots, node.id) ?? [];
-      const prevFen =
-        path.length >= 2 ? path[path.length - 2].fen : family.rootFen;
+      const prevFen = path.length >= 2 ? path[path.length - 2].fen : family.rootFen;
       const rating = node.rating ?? (node.isTemp ? 'good' : 'book');
 
       setFeedback(
@@ -290,9 +552,70 @@ export function ExplorerPage() {
     [family, lang, workingTrees],
   );
 
+  // Handle clicking any node in the top-down Visual Graph
+  const handleSelectGraphNode = useCallback(
+    (gNode: GraphTreeNode) => {
+      const meta = gNode.meta as
+        | { kind: 'start' }
+        | { kind: 'root-move'; ucis: string[]; isLastRoot: boolean }
+        | { kind: 'trie'; ucis: string[]; familyId?: string }
+        | { kind: 'free-step'; ucis: string[] }
+        | { kind: 'branch'; variationId: string; node: MoveTreeNode }
+        | undefined;
+
+      if (!meta) return;
+
+      if (meta.kind === 'start') {
+        playMoveSound(false);
+        navigate('/explore/start', { state: { freeMoves: [] } });
+        return;
+      }
+
+      if (meta.kind === 'root-move') {
+        if (meta.isLastRoot) {
+          setPreviewFen(null);
+          setShowBestArrow(false);
+          setActiveNodeId(null);
+          setFeedback(null);
+          playMoveSound(false);
+        } else {
+          // Clicking an earlier root move jumps into free-board mode at that ply so user can branch!
+          playMoveSound(false);
+          navigate('/explore/start', { state: { freeMoves: meta.ucis } });
+        }
+        return;
+      }
+
+      if (meta.kind === 'trie') {
+        playMoveSound(gNode.san.includes('x'));
+        const matched = findOpeningFamilyByMoves(allFamilies, meta.ucis);
+        if (matched) {
+          navigate(`/explore/${matched.id}`);
+        } else {
+          setFreeMoves(meta.ucis);
+          setFeedback(null);
+          setShowBestArrow(false);
+        }
+        return;
+      }
+
+      if (meta.kind === 'free-step') {
+        playMoveSound(false);
+        setFreeMoves(meta.ucis);
+        return;
+      }
+
+      if (meta.kind === 'branch') {
+        setSelectedVarId(meta.variationId);
+        setExpandedVarIds((prev) => new Set(prev).add(meta.variationId));
+        handleSelectTreeNode(meta.variationId, meta.node);
+      }
+    },
+    [allFamilies, handleSelectTreeNode, navigate],
+  );
+
   const handleBoardMove = useCallback(
     (from: string, to: string, promotion?: string) => {
-      if (!family) return false;
       const fenBefore = currentFen;
       const chess = new Chess(fenBefore);
       const move = chess.move({ from, to, promotion: promotion || 'q' });
@@ -306,10 +629,86 @@ export function ExplorerPage() {
       const fenAfter = chess.fen();
       const mover: Side = move.color === 'w' ? 'white' : 'black';
 
+      // === FREE START MODE: Pick opening directly on the board from Move 1! ===
+      if (isFreeStartMode) {
+        const nextMoves = [...freeMoves, uci];
+        const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
+        if (matched) {
+          navigate(`/explore/${matched.id}`);
+          return true;
+        }
+
+        const { trie } = getRootOpeningData(allFamilies);
+        const trieHit = findRootTrieNodeByMoves(trie, nextMoves);
+        setFreeMoves(nextMoves);
+
+        if (trieHit) {
+          setFeedback(
+            buildRuleCoachFeedback({
+              lang,
+              rating: 'book',
+              fenBefore,
+              fenAfter,
+              playedSan: move.san,
+              playedUci: uci,
+              beforeEval: evalCacheMem.current.get(fenBefore) ?? null,
+              afterEval: evalCacheMem.current.get(fenAfter) ?? null,
+              variationLabel:
+                trieHit.familyId && trieHit.familyName
+                  ? localizeOpeningName(trieHit.familyId, trieHit.familyName, lang)
+                  : undefined,
+            }),
+          );
+          return true;
+        }
+
+        // Off-book move played from start -> evaluate live with Stockfish!
+        skipAutoEvalFenRef.current = fenAfter;
+        void (async () => {
+          let beforeEv = evalCacheMem.current.get(fenBefore) ?? null;
+          if (!beforeEv) {
+            try {
+              beforeEv = await stockfish.evaluate(fenBefore, { depth: 10 });
+              if (beforeEv.depth > 0) evalCacheMem.current.set(fenBefore, beforeEv);
+            } catch {
+              return;
+            }
+          }
+          const afterEv = await runPositionEvaluation(fenAfter);
+          if (!beforeEv || !afterEv || beforeEv.depth === 0 || afterEv.depth === 0) return;
+
+          const rating = classifyMove({
+            mover,
+            playedUci: uci,
+            beforeEval: beforeEv,
+            afterEval: afterEv,
+            isBookMove: false,
+          });
+          const fb = buildRuleCoachFeedback({
+            lang,
+            rating,
+            fenBefore,
+            fenAfter,
+            playedSan: move.san,
+            playedUci: uci,
+            beforeEval: beforeEv,
+            afterEval: afterEv,
+          });
+          setFeedback(fb);
+          if (rating === 'inaccuracy' || rating === 'mistake' || rating === 'blunder') {
+            setShowBestArrow(true);
+          }
+        })();
+
+        return true;
+      }
+
+      if (!family) return false;
+
       // Ensure we are inside a variation when playing off-book
       let targetVarId = selectedVarId ?? activeVarId ?? family.variations[0]?.id ?? null;
 
-      // If user is on Level 1 (root), check if the played move matches ANY variation's first move!
+      // If user is on family root, check if the played move matches ANY variation's first move!
       if (!activeNodeId) {
         for (const v of family.variations) {
           const roots = workingTrees[v.id] ?? v.tree;
@@ -360,7 +759,6 @@ export function ExplorerPage() {
       setExpandedVarIds((prev) => new Set(prev).add(targetVarId));
       setActiveNodeId(tempId);
 
-      // Evaluate before + after sequentially to produce accurate Chess.com rating & Coach explanation
       void (async () => {
         let beforeEv = evalCacheMem.current.get(fenBefore) ?? null;
         if (!beforeEv) {
@@ -410,11 +808,15 @@ export function ExplorerPage() {
     [
       activeNodeId,
       activeVarId,
+      allFamilies,
       currentFen,
       currentNode,
       family,
+      freeMoves,
       handleSelectTreeNode,
+      isFreeStartMode,
       lang,
+      navigate,
       runPositionEvaluation,
       selectedVarId,
       workingTrees,
@@ -424,17 +826,51 @@ export function ExplorerPage() {
   const handleStepBack = () => {
     setPreviewFen(null);
     setShowBestArrow(false);
+
+    if (isFreeStartMode) {
+      if (freeMoves.length > 0) {
+        playMoveSound(false);
+        setFreeMoves((prev) => prev.slice(0, -1));
+        setFeedback(null);
+      }
+      return;
+    }
+
     if (activeNodePath.length >= 2 && activeVariation) {
       handleSelectTreeNode(activeVariation.id, activeNodePath[activeNodePath.length - 2]);
-    } else {
+    } else if (activeNodeId) {
       setActiveNodeId(null);
       setFeedback(null);
+      playMoveSound(false);
+    } else if (family && family.rootMoves.length > 0) {
+      // Stepping back past the opening's root moves drops into free start mode right before the last root move!
+      playMoveSound(false);
+      const prevRootUcis = family.rootMoves.slice(0, -1).map((m) => m.uci);
+      navigate('/explore/start', { state: { freeMoves: prevRootUcis } });
     }
   };
 
   const handleStepForward = () => {
     setPreviewFen(null);
     setShowBestArrow(false);
+
+    if (isFreeStartMode) {
+      const { trie } = getRootOpeningData(allFamilies);
+      const cur = freeMoves.length ? findRootTrieNodeByMoves(trie, freeMoves) : null;
+      const nextChild = cur ? cur.children[0] : trie[0];
+      if (nextChild) {
+        const nextUcis = [...freeMoves, nextChild.uci];
+        const matched = findOpeningFamilyByMoves(allFamilies, nextUcis);
+        playMoveSound(nextChild.san.includes('x'));
+        if (matched) {
+          navigate(`/explore/${matched.id}`);
+        } else {
+          setFreeMoves(nextUcis);
+        }
+      }
+      return;
+    }
+
     if (!activeVariation) return;
     if (currentNode?.children.length) {
       handleSelectTreeNode(activeVariation.id, currentNode.children[0]);
@@ -447,20 +883,48 @@ export function ExplorerPage() {
   const handleReset = () => {
     setPreviewFen(null);
     setShowBestArrow(false);
-    setActiveNodeId(null);
     setFeedback(null);
+    playMoveSound(false);
+
+    if (isFreeStartMode) {
+      setFreeMoves([]);
+      return;
+    }
+
+    if (activeNodeId) {
+      // First press resets to opening root; pressing Reset again goes to Move 1 (Start)!
+      setActiveNodeId(null);
+    } else {
+      navigate('/explore/start', { state: { freeMoves: [] } });
+    }
   };
 
   const handleShowBestOnBoard = () => {
-    if (!feedback?.bestUci || !family) return;
-    // Step back to position before mistake and play best move!
+    if (!feedback?.bestUci) return;
+
+    if (isFreeStartMode) {
+      const prevMoves = freeMoves.slice(0, -1);
+      const bestUci = feedback.bestUci;
+      setShowBestArrow(false);
+      const nextMoves = [...prevMoves, bestUci];
+      const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
+      if (matched) {
+        navigate(`/explore/${matched.id}`);
+      } else {
+        setFreeMoves(nextMoves);
+        setFeedback(null);
+      }
+      playMoveSound(false);
+      return;
+    }
+
+    if (!family) return;
     const prevNode = activeNodePath.length >= 2 ? activeNodePath[activeNodePath.length - 2] : null;
     const prevFen = prevNode?.fen ?? family.rootFen;
     const from = feedback.bestUci.slice(0, 2);
     const to = feedback.bestUci.slice(2, 4);
     const promo = feedback.bestUci.length >= 5 ? feedback.bestUci[4] : undefined;
 
-    // Move cursor to parent first, then apply best move cleanly
     setActiveNodeId(prevNode?.id ?? null);
     setShowBestArrow(false);
     window.setTimeout(() => {
@@ -506,12 +970,18 @@ export function ExplorerPage() {
   };
 
   const handleSavePuzzle = async () => {
-    if (!family) return;
     const prevNode = activeNodePath.length >= 2 ? activeNodePath[activeNodePath.length - 2] : null;
     const isError =
       feedback && (feedback.rating === 'inaccuracy' || feedback.rating === 'mistake' || feedback.rating === 'blunder');
 
-    const puzzleFen = isError ? (prevNode?.fen ?? family.rootFen) : currentFen;
+    const puzzleFen = isFreeStartMode
+      ? isError
+        ? replayMovesFromStart(freeMoves.slice(0, -1)).fen
+        : currentFen
+      : isError
+        ? (prevNode?.fen ?? family?.rootFen ?? INITIAL_FEN)
+        : currentFen;
+
     const solutionUci =
       (isError ? feedback?.bestUci : currentEval?.bestMoveUci) ||
       activeTreeRoots[0]?.uci ||
@@ -519,16 +989,20 @@ export function ExplorerPage() {
     const solutionSan = solutionUci ? uciToSan(puzzleFen, solutionUci) ?? solutionUci : '';
     if (!solutionUci || !solutionSan) return;
 
-    const familyDisplay = localizeOpeningName(family.id, family.name, lang);
+    const famId = family?.id ?? 'kings-gambit';
+    const famName = family?.name ?? t.explorer.startPosition;
+    const familyDisplay = family ? localizeOpeningName(family.id, family.name, lang) : t.explorer.startPosition;
     const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
     const side: Side = puzzleFen.split(' ')[1] === 'b' ? 'black' : 'white';
+
     await db.puzzles.put({
       id: `user-${Date.now()}`,
       title: varDisplay ? `${familyDisplay}: ${varDisplay}` : familyDisplay,
-      familyId: family.id,
-      familyName: family.name,
+      familyId: famId,
+      familyName: famName,
       side,
       fen: puzzleFen,
+      solutionMoves: [solutionUci],
       solutionUci,
       solutionSan,
       source: 'explorer',
@@ -560,7 +1034,7 @@ export function ExplorerPage() {
     );
   }
 
-  if (!family) {
+  if (!isFreeStartMode && !family) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-4 px-4 py-20 text-center">
         <p className="text-xl font-black">{t.library.empty}</p>
@@ -576,13 +1050,35 @@ export function ExplorerPage() {
   }
 
   const evalBadgeText = currentEval ? formatEvalLabel(currentEval.cp, currentEval.mate) : undefined;
+  const canStepBack = isFreeStartMode ? freeMoves.length > 0 : Boolean(activeNodeId || (family && family.rootMoves.length > 0));
+
+  const selectOptions = [
+    {
+      value: 'start',
+      label: t.explorer.startFromMove1,
+      badge: '1. ?',
+      searchText: 'start initial move 1 старт с первого хода з першого ходу',
+    },
+    ...allFamilies.map((f) => ({
+      value: f.id,
+      label: localizeOpeningName(f.id, f.name, lang),
+      badge: f.rootPgn,
+      searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
+    })),
+  ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
-      {/* LEFT: Full-Scale Chess.com EvalBar + Board */}
+    <div className="mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
+      {/* LEFT: Full-Scale Chess.com EvalBar + Animated Board */}
       <div className="flex w-full shrink-0 items-stretch justify-center gap-2.5 lg:w-auto">
         <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none">
+        <div
+          className={
+            graphExpanded
+              ? 'w-full max-w-[520px] lg:w-[min(calc(100vh-36px),calc(100vw-860px),560px)] lg:max-w-none'
+              : 'w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none'
+          }
+        >
           <ChessBoard
             fen={currentFen}
             orientation={orientation}
@@ -594,89 +1090,120 @@ export function ExplorerPage() {
         </div>
       </div>
 
-      {/* RIGHT: Tall Unified Chess.com-style Inspector Panel */}
-      <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[540px]">
-        {/* Panel Header: Opening Switcher + Train CTA + View Mode Toggle */}
-        <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-4 py-3.5">
+      {/* RIGHT: Tall Unified Chess.com-style Inspector Panel with Top-Down Opening Graph */}
+      <section
+        className={`flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] ${
+          graphExpanded ? 'lg:min-w-[560px] lg:max-w-[780px]' : 'lg:min-w-[390px] lg:max-w-[560px]'
+        }`}
+      >
+        {/* Panel Header: Opening Switcher (incl. Free Move 1!) + Train CTA + View Mode Toggle */}
+        <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-4 py-3">
           <div className="flex items-center gap-2">
             <CustomSelect
-              value={family.id}
-              onChange={(val) => navigate(`/explore/${val}`)}
+              value={isFreeStartMode ? 'start' : (family?.id ?? 'start')}
+              onChange={(val) => {
+                if (val === 'start') {
+                  navigate('/explore/start', { state: { freeMoves: [] } });
+                } else {
+                  navigate(`/explore/${val}`);
+                }
+              }}
               ariaLabel="Opening"
               searchPlaceholder={t.library.searchPlaceholder}
               className="min-w-0 flex-1"
-              options={allFamilies.map((f) => ({
-                value: f.id,
-                label: localizeOpeningName(f.id, f.name, lang),
-                badge: f.rootPgn,
-                searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
-              }))}
+              options={selectOptions}
             />
 
-            <button
-              type="button"
-              onClick={() =>
-                navigate(
-                  `/train?opening=${encodeURIComponent(family.id)}${
-                    activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
-                  }`,
-                )
-              }
-              className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
-            >
-              <Flame className="h-4 w-4 fill-current" />
-              <span>{t.explorer.trainBtn}</span>
-            </button>
+            {family && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/train?opening=${encodeURIComponent(family.id)}${
+                      activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
+                    }`,
+                  )
+                }
+                className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+              >
+                <Flame className="h-4 w-4 fill-current" />
+                <span>{t.explorer.trainBtn}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-xs font-extrabold text-[#b0ec74]">
-              {family.rootPgn}
-            </span>
+            {isFreeStartMode ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#26c2a3]/18 px-2.5 py-1 text-xs font-black text-[#58ebd0]">
+                <GitBranch className="h-3.5 w-3.5" />
+                <span>
+                  {freeReplay.steps.length ? stepsToPgn(fullLineSteps) : t.explorer.startPosition}
+                </span>
+              </span>
+            ) : (
+              <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-xs font-extrabold text-[#b0ec74]">
+                {family?.rootPgn}
+              </span>
+            )}
 
-            {/* Hybrid Tree Mode Toggle */}
-            <div className="inline-flex rounded-xl bg-[#181b22] p-1">
-              <button
-                type="button"
-                onClick={() => setTreeViewMode('cards')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                  treeViewMode === 'cards' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                <span>{t.explorer.variationsMode}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTreeViewMode('inline')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                  treeViewMode === 'inline' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-                }`}
-              >
-                <ListTree className="h-3.5 w-3.5" />
-                <span>{t.explorer.inlineMode}</span>
-              </button>
-            </div>
+            {/* 3-Mode View Switcher: Graph (Top-Down) | Cards | List */}
+            {!isFreeStartMode && (
+              <div className="inline-flex rounded-xl bg-[#181b22] p-1">
+                {(
+                  [
+                    { id: 'graph', label: t.explorer.graphMode, icon: Network },
+                    { id: 'cards', label: t.explorer.variationsMode, icon: LayoutGrid },
+                    { id: 'inline', label: t.explorer.inlineMode, icon: ListTree },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setTreeViewMode(m.id)}
+                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                        treeViewMode === m.id ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Coach Bubble right at top of Inspector (like Chess.com Game Review) */}
-        <div className="shrink-0 border-b border-white/8 px-4 py-3.5">
+        {/* Coach Speech Bubble */}
+        <div className="shrink-0 border-b border-white/8 px-4 py-3">
           <CoachBubble
             feedback={feedback}
             evalLabel={evalBadgeText}
             thinking={thinking}
+            emptyPrompt={isFreeStartMode ? t.explorer.playFirstMovePrompt : t.explorer.playOnBoard}
             onShowBest={handleShowBestOnBoard}
             onSavePuzzle={() => void handleSavePuzzle()}
             puzzleSaved={puzzleSaved}
           />
         </div>
 
-        {/* Center Scrollable Hybrid Opening Tree / Variation Cards */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
-          {treeViewMode === 'cards' && !selectedVarId ? (
+        {/* Center Main Workspace: Vertical Top-Down Graph | Cards | List */}
+        <div className="min-h-0 flex-1 overflow-hidden p-3">
+          {isFreeStartMode || treeViewMode === 'graph' ? (
+            <OpeningGraphTree
+              root={graphRoot}
+              activeNodeId={graphActiveId}
+              activePathIds={graphActivePathIds}
+              perspective={orientation}
+              onSelectNode={handleSelectGraphNode}
+              expanded={graphExpanded}
+              onToggleExpand={() => setGraphExpanded((prev) => !prev)}
+            />
+          ) : treeViewMode === 'cards' && !selectedVarId && family ? (
             /* LEVEL 1: BIG VISUAL VARIATION CARDS */
-            <div className="flex flex-col gap-3">
+            <div className="flex h-full flex-col gap-3 overflow-y-auto px-1">
               <div className="flex items-center justify-between">
                 <h2 className="text-[16px] font-black text-white">{t.explorer.pickVariation}</h2>
                 <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
@@ -717,7 +1244,6 @@ export function ExplorerPage() {
                         </span>
                       </div>
 
-                      {/* Visual richness bar */}
                       <div className="mt-2.5 flex items-center gap-2.5">
                         <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
                           <div
@@ -741,9 +1267,9 @@ export function ExplorerPage() {
               </div>
             </div>
           ) : treeViewMode === 'cards' && activeVariation ? (
-            /* LEVEL 2: MOVE TREE INSIDE SELECTED VARIATION */
-            <div className="flex flex-col gap-3.5">
-              <div className="flex flex-wrap items-center gap-2.5 border-b border-white/8 pb-3">
+            /* LEVEL 2 FROM CARDS: VERTICAL GRAPH FOCUSED ON SELECTED VARIATION */
+            <div className="flex h-full flex-col gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 px-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -752,12 +1278,12 @@ export function ExplorerPage() {
                     setFeedback(null);
                     setShowBestArrow(false);
                   }}
-                  className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black"
+                  className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black"
                 >
                   <ArrowLeft className="h-4 w-4" strokeWidth={2.8} />
                   <span>{t.explorer.backToVariations}</span>
                 </button>
-                <h2 className="text-[16px] font-black text-white">
+                <h2 className="text-[15px] font-black text-white">
                   {localizeVariationName(activeVariation.name, lang)}
                 </h2>
                 <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
@@ -765,17 +1291,22 @@ export function ExplorerPage() {
                 </span>
               </div>
 
-              <MoveTreeRenderer
-                nodes={activeTreeRoots}
-                activeNodeId={activeNodeId}
-                activePathIds={activePathIds}
-                onSelectNode={(node) => handleSelectTreeNode(activeVariation.id, node)}
-              />
+              <div className="min-h-0 flex-1">
+                <OpeningGraphTree
+                  root={graphRoot}
+                  activeNodeId={graphActiveId}
+                  activePathIds={graphActivePathIds}
+                  perspective={orientation}
+                  onSelectNode={handleSelectGraphNode}
+                  expanded={graphExpanded}
+                  onToggleExpand={() => setGraphExpanded((prev) => !prev)}
+                />
+              </div>
             </div>
           ) : (
-            /* HYBRID MODE B: UNIFIED INLINE COLLAPSIBLE VARIATION TREE */
-            <div className="flex flex-col gap-2.5">
-              {family.variations.map((v) => {
+            /* MODE 3: COMPACT COLLAPSIBLE LIST TREE */
+            <div className="flex h-full flex-col gap-2.5 overflow-y-auto px-1">
+              {(family?.variations ?? []).map((v) => {
                 const isOpen = expandedVarIds.has(v.id);
                 const roots = workingTrees[v.id] ?? v.tree;
                 const isCurrentVar = activeVariation?.id === v.id;
@@ -790,14 +1321,14 @@ export function ExplorerPage() {
                     <button
                       type="button"
                       onClick={() => toggleInlineCluster(v.id)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[#384052]"
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#384052]"
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
                         <ChevronRight
                           className={`h-5 w-5 text-[#81b64c] transition-transform ${isOpen ? 'rotate-90' : ''}`}
                           strokeWidth={2.8}
                         />
-                        <span className="text-[16px] font-black text-white">
+                        <span className="text-[15px] font-black text-white">
                           {localizeVariationName(v.name, lang)}
                         </span>
                         <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
@@ -827,26 +1358,41 @@ export function ExplorerPage() {
         </div>
 
         {/* Bottom Docked Move Tape + Big Chess.com Navigation Controls */}
-        <div className="flex shrink-0 flex-col gap-2.5 rounded-b-2xl border-t border-white/8 bg-[#20252f] px-4 py-3">
+        <div className="flex shrink-0 flex-col gap-2 rounded-b-2xl border-t border-white/8 bg-[#20252f] px-4 py-2.5">
           {fullLineSteps.length > 0 && (
-            <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
-              {fullLineSteps.map((step) => {
-                const isNode = !step.id.startsWith('root-');
-                const isActive = step.id === activeNodeId;
+            <div className="flex max-h-16 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
+              {fullLineSteps.map((step, idx) => {
+                const isRootMove = step.id.startsWith('root-');
+                const isFreeStep = step.id.startsWith('free-');
+                const isActive = isFreeStep
+                  ? idx === fullLineSteps.length - 1
+                  : isRootMove
+                    ? !activeNodeId && idx === fullLineSteps.length - 1
+                    : step.id === activeNodeId;
+
                 return (
                   <button
                     key={step.id}
                     type="button"
                     onClick={() => {
-                      if (!isNode) {
-                        handleReset();
+                      if (isFreeStep) {
+                        setFreeMoves(freeMoves.slice(0, idx + 1));
+                      } else if (isRootMove && family) {
+                        if (idx === family.rootMoves.length - 1) {
+                          setActiveNodeId(null);
+                          setFeedback(null);
+                        } else {
+                          navigate('/explore/start', {
+                            state: { freeMoves: family.rootMoves.slice(0, idx + 1).map((m) => m.uci) },
+                          });
+                        }
                       } else if (activeVariation) {
                         const path = findNodePathById(activeTreeRoots, step.id);
                         const target = path?.[path.length - 1];
                         if (target) handleSelectTreeNode(activeVariation.id, target);
                       }
                     }}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[13px] font-extrabold transition ${
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[12.5px] font-extrabold transition ${
                       isActive
                         ? 'bg-[#81b64c] text-white'
                         : step.isTemp
@@ -867,16 +1413,16 @@ export function ExplorerPage() {
               type="button"
               onClick={handleReset}
               title={t.explorer.reset}
-              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+              className="btn-tactile btn-slate flex h-11 items-center justify-center rounded-xl"
             >
               <RotateCcw className="h-5 w-5" strokeWidth={2.6} />
             </button>
             <button
               type="button"
               onClick={handleStepBack}
-              disabled={!activeNodeId}
+              disabled={!canStepBack}
               title={t.explorer.prev}
-              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl disabled:opacity-40"
+              className="btn-tactile btn-slate flex h-11 items-center justify-center rounded-xl disabled:opacity-40"
             >
               <ChevronLeft className="h-6 w-6" strokeWidth={2.8} />
             </button>
@@ -884,7 +1430,7 @@ export function ExplorerPage() {
               type="button"
               onClick={handleStepForward}
               title={t.explorer.next}
-              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+              className="btn-tactile btn-slate flex h-11 items-center justify-center rounded-xl"
             >
               <ChevronRight className="h-6 w-6" strokeWidth={2.8} />
             </button>
@@ -892,7 +1438,7 @@ export function ExplorerPage() {
               type="button"
               onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
               title={t.explorer.flip}
-              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+              className="btn-tactile btn-slate flex h-11 items-center justify-center rounded-xl"
             >
               <FlipVertical2 className="h-5 w-5" strokeWidth={2.6} />
             </button>
@@ -900,7 +1446,7 @@ export function ExplorerPage() {
               type="button"
               onClick={() => void handleSavePuzzle()}
               title={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
-              className={`btn-tactile flex h-12 items-center justify-center rounded-xl ${
+              className={`btn-tactile flex h-11 items-center justify-center rounded-xl ${
                 puzzleSaved ? 'btn-green' : 'btn-slate'
               }`}
             >

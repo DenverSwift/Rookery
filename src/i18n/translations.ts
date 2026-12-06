@@ -61,6 +61,7 @@ export interface Translations {
     showAll: string;
   };
   explorer: {
+    graphMode: string;
     variationsMode: string;
     inlineMode: string;
     backToVariations: string;
@@ -73,11 +74,20 @@ export interface Translations {
     prev: string;
     next: string;
     yourMove: string;
+    opponentMove: string;
+    mainLine: string;
     tempBranch: string;
     thinking: string;
     playOnBoard: string;
+    playFirstMovePrompt: string;
+    startFromMove1: string;
+    startPosition: string;
+    focusActive: string;
+    expandGraph: string;
+    collapseGraph: string;
     allLines: string;
     pickVariation: string;
+    branchMap: string;
   };
   trainer: {
     title: string;
@@ -215,8 +225,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       showAll: 'Показать все дебюты',
     },
     explorer: {
+      graphMode: 'Граф',
       variationsMode: 'Карточки',
-      inlineMode: 'Единое дерево',
+      inlineMode: 'Список',
       backToVariations: 'Вариации',
       trainBtn: 'Тренировать',
       showBest: 'Показать лучший',
@@ -226,12 +237,21 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       flip: 'Перевернуть',
       prev: 'Назад',
       next: 'Вперёд',
-      yourMove: 'Твой ход',
+      yourMove: 'Мой ход',
+      opponentMove: 'Соперник',
+      mainLine: 'Основная',
       tempBranch: 'Свой вариант',
       thinking: 'Оценка...',
-      playOnBoard: 'Двигай фигуры на доске или кликай по веткам',
+      playOnBoard: 'Двигай фигуры на доске или кликай по узлам дерева',
+      playFirstMovePrompt: 'Сделай первый ход прямо на доске — дебют определится сам!',
+      startFromMove1: 'С 1-го хода (на доске)',
+      startPosition: 'Старт',
+      focusActive: 'Фокус',
+      expandGraph: 'Шире',
+      collapseGraph: 'Обычно',
       allLines: 'линий',
       pickVariation: 'Выбери ветку',
+      branchMap: 'Карта ветки',
     },
     trainer: {
       title: 'Тренировка',
@@ -383,8 +403,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       showAll: 'Показати всі дебюти',
     },
     explorer: {
+      graphMode: 'Граф',
       variationsMode: 'Картки',
-      inlineMode: 'Єдине дерево',
+      inlineMode: 'Список',
       backToVariations: 'Варіації',
       trainBtn: 'Тренувати',
       showBest: 'Показати кращий',
@@ -394,12 +415,21 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       flip: 'Перевернути',
       prev: 'Назад',
       next: 'Вперед',
-      yourMove: 'Твій хід',
+      yourMove: 'Мій хід',
+      opponentMove: 'Суперник',
+      mainLine: 'Основна',
       tempBranch: 'Свій варіант',
       thinking: 'Оцінка...',
-      playOnBoard: 'Рухай фігури на дошці або клікай по гілках',
+      playOnBoard: 'Рухай фігури на дошці або клікай по вузлах дерева',
+      playFirstMovePrompt: 'Зроби перший хід прямо на дошці — дебют визначиться сам!',
+      startFromMove1: 'З 1-го ходу (на дошці)',
+      startPosition: 'Старт',
+      focusActive: 'Фокус',
+      expandGraph: 'Ширше',
+      collapseGraph: 'Звичайно',
       allLines: 'ліній',
       pickVariation: 'Обери гілку',
+      branchMap: 'Карта гілки',
     },
     trainer: {
       title: 'Тренування',
@@ -551,8 +581,9 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       showAll: 'Show all openings',
     },
     explorer: {
+      graphMode: 'Graph',
       variationsMode: 'Cards',
-      inlineMode: 'Unified Tree',
+      inlineMode: 'List',
       backToVariations: 'Variations',
       trainBtn: 'Train',
       showBest: 'Show Best',
@@ -562,12 +593,21 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       flip: 'Flip',
       prev: 'Back',
       next: 'Forward',
-      yourMove: 'Your move',
+      yourMove: 'My move',
+      opponentMove: 'Opponent',
+      mainLine: 'Main line',
       tempBranch: 'Custom line',
       thinking: 'Evaluating...',
-      playOnBoard: 'Move pieces on the board or click branches',
+      playOnBoard: 'Move pieces on the board or click tree nodes',
+      playFirstMovePrompt: 'Play the first move right on the board — the opening detects automatically!',
+      startFromMove1: 'From move 1 (on board)',
+      startPosition: 'Start',
+      focusActive: 'Focus',
+      expandGraph: 'Expand',
+      collapseGraph: 'Normal',
       allLines: 'lines',
       pickVariation: 'Pick a branch',
+      branchMap: 'Branch map',
     },
     trainer: {
       title: 'Trainer',

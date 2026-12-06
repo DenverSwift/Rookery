@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Flame, GitBranch, Search, Star, X } from 'lucide-react';
+import { Flame, GitBranch, Network, Search, Star, X } from 'lucide-react';
 import { loadOpeningsIndex } from '../data/openingsLoader';
 import { db } from '../db/database';
 import { MiniBoard } from '../components/chess/MiniBoard';
@@ -101,9 +101,19 @@ export function LibraryPage() {
 
   return (
     <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-7">
-      {/* Header + Search */}
+      {/* Header + Search + Start From Move 1 CTA */}
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{t.library.title}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{t.library.title}</h1>
+          <button
+            type="button"
+            onClick={() => navigate('/explore/start', { state: { freeMoves: [] } })}
+            className="btn-tactile btn-teal inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-black"
+          >
+            <Network className="h-4.5 w-4.5" strokeWidth={2.5} />
+            <span>{t.explorer.startFromMove1}</span>
+          </button>
+        </div>
 
         <div className="relative w-full sm:max-w-md">
           <Search className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[#98a4b8]" />
