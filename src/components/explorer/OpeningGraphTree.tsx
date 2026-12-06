@@ -60,7 +60,7 @@ interface LayoutEdge {
   isMore: boolean;
 }
 
-const NODE_W = 122;
+const NODE_W = 140;
 const NODE_H = 58;
 const ROOT_W = 112;
 const ROOT_H = 40;
@@ -69,7 +69,7 @@ const MORE_H = 34;
 const COL_GAP = 18;
 const ROW_GAP = 36;
 
-interface VisibleWrapper {
+export interface VisibleWrapper {
   kind: 'move' | 'more';
   id: string;
   node?: GraphTreeNode;
@@ -83,7 +83,7 @@ interface VisibleWrapper {
   isTemp: boolean;
 }
 
-function buildVisibleHierarchy(
+export function buildVisibleHierarchy(
   root: GraphTreeNode,
   activeNodeId: string,
   activePathIds: Set<string>,
@@ -91,20 +91,16 @@ function buildVisibleHierarchy(
   expandedDepthNodes: Set<string>,
   compact: boolean,
 ): VisibleWrapper {
-  // Compute active node depth so we always expand generously below where the user currently stands
-  let activeDepth = 0;
-  const findActiveDepth = (n: GraphTreeNode, d: number) => {
-    if (n.id === activeNodeId) activeDepth = d;
-    for (const c of n.children) findActiveDepth(c, d + 1);
-  };
-  findActiveDepth(root, 0);
-
-  const maxSiblingsDefault = compact ? 3 : 4;
-
-  const visit = (node: GraphTreeNode, depth: number, parentOnMainLine: boolean): VisibleWrapper => {
+  const visit = (
+    node: GraphTreeNode,
+    depth: number,
+    parentOnMainLine: boolean,
+    parentIsActive: boolean,
+  ): VisibleWrapper => {
     const isActive = node.id === activeNodeId;
     const isOnPath = activePathIds.has(node.id) || isActive;
-    const isMainLine = depth === 0 || Boolean(node.isMainLine) || (parentOnMainLine && Boolean(node.isMainLine));
+    const isMainLine =
+      depth === 0 || Boolean(node.isMainLine) || (parentOnMainLine && Boolean(node.isMainLine));
 
     const w: VisibleWrapper = {
       kind: 'move',
@@ -120,62 +116,74 @@ function buildVisibleHierarchy(
 
     if (!node.children.length) return w;
 
-    // Decide whether to expand children of this node:
-    // Always expand along the active path, up to 2 levels below the active node,
-    // first 2 levels from root, or if manually expanded by clicking "+N".
-    const shouldExpandDepth =
+    // Focus-Path expansion (ChessTree-style):
+    // 1. Always expand along the user's active move spine (`isOnPath`)
+    // 2. Always expand any node that contains active or custom temp descendants
+    // 3. Optionally show 1 clean lookahead ply under the active node's Main Line child (on desktop)
+    // 4. Never recursively explode unrelated non-active sibling subtrees!
+    const hasImportantDescendant = node.children.some(
+      (c) => c.isTemp || activePathIds.has(c.id) || c.id === activeNodeId,
+    );
+    const shouldExpand =
       isOnPath ||
-      depth <= Math.max(2, activeDepth + 1) ||
+      hasImportantDescendant ||
       expandedDepthNodes.has(node.id) ||
-      node.children.some((c) => c.isTemp || activePathIds.has(c.id));
+      (!compact && parentIsActive && isMainLine && node.children.length > 0);
 
-    if (!shouldExpandDepth) {
-      w.children.push({
-        kind: 'more',
-        id: `more-depth-${node.id}`,
-        parentId: node.id,
-        hiddenCount: node.children.length,
-        depth: depth + 1,
-        children: [],
-        isMainLine: false,
-        isOnPath: false,
-        isActive: false,
-        isTemp: false,
-      });
+    if (!shouldExpand) {
+      // Keep non-active sibling cleanly folded as a clickable card (clicking jumps there & unfolds it!)
       return w;
     }
 
     const showAllSiblings = expandedParents.has(node.id);
-    const limit = depth === 0 ? (compact ? 4 : 5) : maxSiblingsDefault;
+    // Active node gets full next-move fanout; ancestor forks stay lean so the spine stays readable
+    const limit = isActive
+      ? compact
+        ? 3
+        : 4
+      : depth === 0
+        ? compact
+          ? 3
+          : 4
+        : compact
+          ? 2
+          : 3;
 
-    const tempChildren = node.children.filter((c) => c.isTemp);
-    const bookChildren = node.children.filter((c) => !c.isTemp);
+    // Preview lookahead under a non-active main-line child shows at most 2 top replies
+    const effectiveLimit = !isOnPath && !hasImportantDescendant ? 2 : limit;
+
+    const activeChild = node.children.find((c) => activePathIds.has(c.id) || c.id === activeNodeId);
+    const tempChildren = node.children.filter((c) => c.isTemp && c.id !== activeChild?.id);
+    const bookChildren = node.children.filter((c) => !c.isTemp && c.id !== activeChild?.id);
 
     let chosen: GraphTreeNode[];
-    if (showAllSiblings || bookChildren.length <= limit) {
-      chosen = [...tempChildren, ...bookChildren];
+    if (showAllSiblings || node.children.length <= effectiveLimit) {
+      chosen = [...node.children];
     } else {
-      const base = bookChildren.slice(0, limit);
-      const baseIds = new Set(base.map((c) => c.id));
-      const activeExtras = bookChildren.filter((c) => !baseIds.has(c.id) && activePathIds.has(c.id));
-      chosen = [...tempChildren, ...activeExtras, ...base];
+      const mustKeep: GraphTreeNode[] = [];
+      if (activeChild) mustKeep.push(activeChild);
+      for (const tc of tempChildren) mustKeep.push(tc);
+      const remainingSlots = Math.max(1, effectiveLimit - mustKeep.length);
+      const topBook = bookChildren.slice(0, remainingSlots);
+      // Preserve natural order (main-line book left, active/temp clearly visible without hiding them)
+      const keepIds = new Set([...mustKeep.map((c) => c.id), ...topBook.map((c) => c.id)]);
+      chosen = node.children.filter((c) => keepIds.has(c.id));
     }
 
     const hiddenSiblings = node.children.length - chosen.length;
 
     chosen.forEach((child, idx) => {
-      // Mark first non-temp child of a main-line parent as main line if not explicitly annotated
       const childWithMain: GraphTreeNode =
         child.isMainLine !== undefined
           ? child
           : {
               ...child,
-              isMainLine: isMainLine && !child.isTemp && idx === tempChildren.length,
+              isMainLine: isMainLine && !child.isTemp && idx === 0,
             };
-      w.children.push(visit(childWithMain, depth + 1, isMainLine));
+      w.children.push(visit(childWithMain, depth + 1, isMainLine, isActive));
     });
 
-    if (hiddenSiblings > 0) {
+    if (hiddenSiblings > 0 && isOnPath) {
       w.children.push({
         kind: 'more',
         id: `more-sib-${node.id}`,
@@ -193,38 +201,69 @@ function buildVisibleHierarchy(
     return w;
   };
 
-  return visit(root, 0, true);
+  return visit(root, 0, true, false);
 }
 
-function computeTopDownLayout(rootWrapper: VisibleWrapper): {
+export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
   nodes: LayoutNode[];
   edges: LayoutEdge[];
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
 } {
   const nodes: LayoutNode[] = [];
   const edges: LayoutEdge[] = [];
-  const slotWidth = NODE_W + COL_GAP;
   const rowStep = NODE_H + ROW_GAP;
-  let leafCursor = 0;
 
-  const layout = (w: VisibleWrapper): LayoutNode => {
+  const getOwnSize = (w: VisibleWrapper) => {
     const isRoot = w.depth === 0 && w.kind === 'move';
-    const width = w.kind === 'more' ? MORE_W : isRoot ? ROOT_W : NODE_W;
-    const height = w.kind === 'more' ? MORE_H : isRoot ? ROOT_H : NODE_H;
+    return {
+      width: w.kind === 'more' ? MORE_W : isRoot ? ROOT_W : NODE_W,
+      height: w.kind === 'more' ? MORE_H : isRoot ? ROOT_H : NODE_H,
+    };
+  };
+
+  // Pass 1 (bottom-up): compute exact non-overlapping subtree widths
+  const subtreeWidths = new Map<VisibleWrapper, number>();
+  const measure = (w: VisibleWrapper): number => {
+    const { width } = getOwnSize(w);
+    if (!w.children.length) {
+      subtreeWidths.set(w, width);
+      return width;
+    }
+    let childrenSum = 0;
+    for (let i = 0; i < w.children.length; i++) {
+      childrenSum += measure(w.children[i]);
+      if (i > 0) childrenSum += COL_GAP;
+    }
+    const total = Math.max(width, childrenSum);
+    subtreeWidths.set(w, total);
+    return total;
+  };
+  measure(rootWrapper);
+
+  // Pass 2 (top-down): place every subtree inside its disjoint horizontal slice
+  const place = (w: VisibleWrapper, leftX: number): LayoutNode => {
+    const { width, height } = getOwnSize(w);
+    const totalW = subtreeWidths.get(w) ?? width;
     const y = w.depth * rowStep;
 
-    let centerX: number;
     const childLayouts: LayoutNode[] = [];
+    let centerX = leftX + totalW / 2;
 
-    if (!w.children.length) {
-      centerX = leafCursor * slotWidth + NODE_W / 2;
-      leafCursor += 1;
-    } else {
+    if (w.children.length > 0) {
+      let childrenTotal = 0;
+      for (let i = 0; i < w.children.length; i++) {
+        childrenTotal += subtreeWidths.get(w.children[i]) ?? NODE_W;
+        if (i > 0) childrenTotal += COL_GAP;
+      }
+      let cursorX = leftX + (totalW - childrenTotal) / 2;
       for (const ch of w.children) {
-        childLayouts.push(layout(ch));
+        const chW = subtreeWidths.get(ch) ?? NODE_W;
+        childLayouts.push(place(ch, cursorX));
+        cursorX += chW + COL_GAP;
       }
       const firstCenter = childLayouts[0].x + childLayouts[0].w / 2;
-      const lastCenter = childLayouts[childLayouts.length - 1].x + childLayouts[childLayouts.length - 1].w / 2;
+      const lastCenter =
+        childLayouts[childLayouts.length - 1].x + childLayouts[childLayouts.length - 1].w / 2;
       centerX = (firstCenter + lastCenter) / 2;
     }
 
@@ -262,7 +301,7 @@ function computeTopDownLayout(rootWrapper: VisibleWrapper): {
     return ln;
   };
 
-  layout(rootWrapper);
+  place(rootWrapper, 0);
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -331,7 +370,7 @@ export function OpeningGraphTree({
     return computeTopDownLayout(hierarchy);
   }, [activeNodeId, activePathIds, compact, expandedDepthNodes, expandedParents, root]);
 
-  // Smoothly center camera on active node (horizontal center, upper-middle vertically)
+  // Smoothly center camera on active node (frames children below when present, or recent chain above when leaf)
   const focusActiveNode = useCallback(
     (scaleOverride?: number) => {
       const vp = viewportRef.current;
@@ -343,22 +382,24 @@ export function OpeningGraphTree({
       const s = scaleOverride ?? camera.scale;
       const targetCenterX = target.x + target.w / 2;
       const targetCenterY = target.y + target.h / 2;
+      const hasVisibleChildren = edges.some((e) => e.from.id === target.id);
       const nextX = rect.width / 2 - targetCenterX * s;
-      // Place active node near upper 34% so child branches below are immediately visible!
-      const nextY = Math.min(rect.height * 0.36 - targetCenterY * s, 28);
+      // Place active node higher (38%) when showing candidate replies below, or lower (66%) at tip of a custom line
+      const anchorRatio = hasVisibleChildren ? 0.38 : 0.66;
+      const nextY = Math.min(rect.height * anchorRatio - targetCenterY * s, 28);
       setCamera({ x: nextX, y: nextY, scale: s });
     },
-    [camera.scale, nodes],
+    [camera.scale, edges, nodes],
   );
 
-  // Auto-focus whenever activeNodeId or layout expands/collapses
+  // Auto-focus whenever activeNodeId, opening root, expand toggle, or visible node count changes
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
       focusActiveNode();
     });
     return () => window.cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeNodeId, root.id, expanded]);
+  }, [activeNodeId, root.id, expanded, nodes.length]);
 
   // Non-passive wheel zoom around cursor
   useEffect(() => {
@@ -627,7 +668,7 @@ export function OpeningGraphTree({
                 if (!isPanning) onSelectNode(node);
               }}
               style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-              className={`group absolute flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border-2 px-2.5 pt-2 pb-1.5 text-left transition ${
+              className={`group absolute flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border-2 px-2 pt-2 pb-1.5 text-left transition ${
                 ln.isActive
                   ? 'z-10 border-[#81b64c] bg-[#2f3d2a] text-white shadow-[0_6px_18px_rgba(129,182,76,0.32)]'
                   : node.isTemp
@@ -670,9 +711,9 @@ export function OpeningGraphTree({
 
               {/* Center row: SideIcon + SAN move + Rating badge */}
               <div className="flex w-full items-center justify-between gap-1">
-                <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-1">
                   <SideIcon side={moverSide} size="sm" className="!h-3.5 !w-3.5" />
-                  <span className="truncate font-mono text-[13.5px] font-black leading-none text-white">
+                  <span className="truncate font-mono text-[13px] font-black leading-none text-white">
                     {formatPlySan(node.ply, node.san)}
                   </span>
                 </div>

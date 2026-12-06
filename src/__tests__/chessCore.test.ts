@@ -10,9 +10,12 @@ import { buildMoveIdeaHint } from '../engine/moveHints';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
+import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
+import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
 import {
   appendTempNode,
   collectLinearChain,
+  findNodeByUciPath,
   findNodePathById,
   updateNodeRating,
 } from '../utils/treeHelpers';
@@ -412,5 +415,96 @@ describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => 
     expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'd7d5', 'c2c4'])?.id).toBe('queens-gambit');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'])?.id).toBe('ruy-lopez');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'])?.id).toBe('italian-game');
+  });
+
+  it('merges Sicilian variations without duplicate moves, tracks deep off-book branches cleanly, and guarantees zero card overlaps', () => {
+    const sicPath = path.resolve(process.cwd(), 'public/data/trees/sicilian-defense.json');
+    const sic = JSON.parse(fs.readFileSync(sicPath, 'utf8')) as OpeningFamilyTree;
+
+    const workingTrees: Record<string, MoveTreeNode[]> = {};
+    for (const v of sic.variations) {
+      workingTrees[v.id] = v.tree;
+    }
+
+    // Find a variation starting with 2. d4 and append an off-book 5-ply user chain:
+    // 1. e4 c5 2. d4 d5 3. dxc5 e5 4. exd5 Bxc5
+    const d4Var = sic.variations.find((v) => findNodeByUciPath(v.tree, ['d2d4']));
+    expect(d4Var).toBeDefined();
+    const d4Node = d4Var ? findNodeByUciPath(d4Var.tree, ['d2d4']) : null;
+    expect(d4Node).not.toBeNull();
+
+    const chess = new Chess(d4Node!.fen);
+    const offBookSans = ['d5', 'dxc5', 'e5', 'exd5', 'Bxc5'];
+    let parentId = d4Node!.id;
+    const activePath: MoveTreeNode[] = [d4Node!];
+    let updatedRoots = workingTrees[d4Var!.id];
+
+    for (let i = 0; i < offBookSans.length; i++) {
+      const m = chess.move(offBookSans[i]);
+      expect(m).not.toBeNull();
+      const tempNode: MoveTreeNode = {
+        id: `temp_${i}`,
+        san: m!.san,
+        uci: `${m!.from}${m!.to}`,
+        fen: chess.fen(),
+        ply: d4Node!.ply + i + 1,
+        isTemp: true,
+        rating: i === offBookSans.length - 1 ? 'best' : 'good',
+        children: [],
+      };
+      updatedRoots = appendTempNode(updatedRoots, parentId, tempNode);
+      parentId = tempNode.id;
+      activePath.push(tempNode);
+    }
+    workingTrees[d4Var!.id] = updatedRoots;
+
+    const { graphRoot, graphActiveId, graphActivePathIds } = buildMergedFamilyGraph({
+      family: sic,
+      workingTrees,
+      activeVarId: d4Var!.id,
+      activeNodePath: activePath,
+      lang: 'ru',
+      startLabel: 'Старт',
+    });
+
+    // 1. Under 1...c5, every move UCI (2. Nf3, 2. Nc3, 2. d4, ...) must appear AT MOST ONCE!
+    const c5Node = graphRoot.children[0]?.children[0];
+    expect(c5Node?.san).toBe('c5');
+    const secondMoveUcis = c5Node!.children.map((c) => c.uci);
+    expect(new Set(secondMoveUcis).size).toBe(secondMoveUcis.length);
+    expect(secondMoveUcis.filter((u) => u === 'g1f3')).toHaveLength(1);
+    expect(secondMoveUcis.filter((u) => u === 'b1c3')).toHaveLength(1);
+    expect(secondMoveUcis).toContain('d2d4');
+
+    // 2. Active ID must point to the exact tip (4...Bxc5), and layout must stay readable (< 35 visible nodes)
+    expect(graphActiveId).toBe('g:e2e4>c7c5>d2d4>d7d5>d4c5>e7e5>e4d5>f8c5');
+
+    const hierarchy = buildVisibleHierarchy(
+      graphRoot,
+      graphActiveId,
+      graphActivePathIds,
+      new Set(),
+      new Set(),
+      false,
+    );
+    const { nodes } = computeTopDownLayout(hierarchy);
+
+    // Every single move of the active off-book chain must be visible!
+    const visibleIds = new Set(nodes.map((n) => n.id));
+    expect(visibleIds.size).toBe(nodes.length); // 100% unique IDs!
+    expect(visibleIds.has(graphActiveId)).toBe(true);
+    expect(nodes.find((n) => n.id === graphActiveId)?.isActive).toBe(true);
+    expect(nodes.length).toBeLessThan(35);
+
+    // 3. Mathematical invariant: ZERO overlapping bounding boxes at ANY depth!
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        const overlapX = a.x < b.x + b.w && a.x + a.w > b.x;
+        const overlapY = a.y < b.y + b.h && a.y + a.h > b.y;
+        expect(overlapX && overlapY, `Overlap between ${a.id} and ${b.id}`).toBe(false);
+      }
+    }
   });
 });

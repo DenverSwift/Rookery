@@ -44,6 +44,23 @@ export function findChildByUci(
 }
 
 /**
+ * Walks a MoveTreeNode forest following an exact sequence of UCI moves.
+ * Returns the final matched node, or null if any move in the prefix is missing.
+ */
+export function findNodeByUciPath(roots: MoveTreeNode[], uciPath: string[]): MoveTreeNode | null {
+  if (!uciPath.length) return null;
+  let list = roots;
+  let current: MoveTreeNode | null = null;
+  for (const uci of uciPath) {
+    const found = list.find((n) => n.uci === uci);
+    if (!found) return null;
+    current = found;
+    list = found.children;
+  }
+  return current;
+}
+
+/**
  * Immutably appends a temporary (off-book) child node under `parentId` (or to `roots` if null).
  */
 export function appendTempNode(

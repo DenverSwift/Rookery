@@ -43,11 +43,13 @@ import {
 import {
   appendTempNode,
   findChildByUci,
+  findNodeByUciPath,
   findNodePathById,
   formatPlySan,
   stepsToPgn,
   updateNodeRating,
 } from '../utils/treeHelpers';
+import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { playMoveSound } from '../utils/sound';
 import type {
   CoachFeedback,
@@ -336,105 +338,33 @@ export function ExplorerPage() {
       return { graphRoot: rootNode, graphActiveId: activeId, graphActivePathIds: pathSet };
     }
 
-    // Mode 2: Opening Family Graph (Start -> rootMoves -> all variations with Main Line highlighted!)
-    const startNode: GraphTreeNode = {
-      id: 'graph-start',
-      san: 'Start',
-      fen: INITIAL_FEN,
-      ply: 0,
-      label: t.explorer.startPosition,
-      isMainLine: true,
-      meta: { kind: 'start' },
-      children: [],
-    };
-
+    // Mode 2: Opening Family Graph (Deduplicated merged Move Trie with canonical unique IDs!)
     if (!family) {
+      const startNode: GraphTreeNode = {
+        id: 'graph-start',
+        san: 'Start',
+        fen: INITIAL_FEN,
+        ply: 0,
+        label: t.explorer.startPosition,
+        isMainLine: true,
+        meta: { kind: 'start' },
+        children: [],
+      };
       return { graphRoot: startNode, graphActiveId: 'graph-start', graphActivePathIds: pathSet };
     }
 
-    // Build rootMoves trunk (Start -> 1. e4 -> 1...c5 ...)
-    let trunkTail = startNode;
-    const rootUcis: string[] = [];
-    for (let i = 0; i < family.rootMoves.length; i++) {
-      const rm = family.rootMoves[i];
-      rootUcis.push(rm.uci);
-      const isLastRoot = i === family.rootMoves.length - 1;
-      const trunkId = `root-${rm.ply}`;
-      pathSet.add(trunkId);
-
-      const node: GraphTreeNode = {
-        id: trunkId,
-        san: rm.san,
-        uci: rm.uci,
-        fen: rm.fen,
-        ply: rm.ply,
-        label: isLastRoot ? localizeOpeningName(family.id, family.name, lang) : undefined,
-        rating: 'book',
-        isMainLine: true,
-        meta: { kind: 'root-move', ucis: [...rootUcis], isLastRoot },
-        children: [],
-      };
-      trunkTail.children = [node];
-      trunkTail = node;
-    }
-
-    // Determine main variation (highest lineCount)
-    const mainVarId = family.variations[0]?.id ?? null;
-
-    const convertBranch = (
-      n: MoveTreeNode,
-      variationId: string,
-      variationName: string,
-      isTopVarNode: boolean,
-      isMain: boolean,
-    ): GraphTreeNode => ({
-      id: n.id,
-      san: n.san,
-      uci: n.uci,
-      fen: n.fen,
-      ply: n.ply,
-      label: n.label
-        ? localizeVariationName(n.label, lang)
-        : isTopVarNode
-          ? localizeVariationName(variationName, lang)
-          : undefined,
-      rating: n.rating ?? (n.isTemp ? undefined : 'book'),
-      isTemp: n.isTemp,
-      isMainLine: isMain && !n.isTemp,
-      meta: { kind: 'branch', variationId, node: n },
-      children: n.children.map((ch, idx) =>
-        convertBranch(ch, variationId, variationName, false, isMain && !ch.isTemp && idx === 0),
-      ),
+    return buildMergedFamilyGraph({
+      family,
+      workingTrees,
+      activeVarId: selectedVarId ?? activeVarId,
+      activeNodePath,
+      restrictToVarId: treeViewMode === 'cards' ? selectedVarId : null,
+      lang,
+      startLabel: t.explorer.startPosition,
     });
-
-    // Merge all variation trees cleanly under trunkTail (or focused variation if drilled from Cards)
-    const varsToShow =
-      treeViewMode === 'cards' && selectedVarId
-        ? family.variations.filter((v) => v.id === selectedVarId)
-        : family.variations;
-
-    const variationGraphNodes: GraphTreeNode[] = [];
-    for (const v of varsToShow) {
-      const roots = workingTrees[v.id] ?? v.tree;
-      const isMainVar = v.id === mainVarId;
-      roots.forEach((rn, idx) => {
-        variationGraphNodes.push(
-          convertBranch(rn, v.id, v.name, true, isMainVar && !rn.isTemp && idx === 0),
-        );
-      });
-    }
-    trunkTail.children = variationGraphNodes;
-
-    // Active path through variation nodes
-    for (const n of activeNodePath) {
-      pathSet.add(n.id);
-    }
-
-    const activeId = activeNodeId ?? trunkTail.id;
-    return { graphRoot: startNode, graphActiveId: activeId, graphActivePathIds: pathSet };
   }, [
-    activeNodeId,
     activeNodePath,
+    activeVarId,
     allFamilies,
     family,
     feedback?.rating,
@@ -705,35 +635,35 @@ export function ExplorerPage() {
 
       if (!family) return false;
 
-      // Ensure we are inside a variation when playing off-book
-      let targetVarId = selectedVarId ?? activeVarId ?? family.variations[0]?.id ?? null;
+      // 1. Check if move matches an existing direct child (book or already-explored temp) in current variation
+      const targetVarId = selectedVarId ?? activeVarId ?? family.variations[0]?.id ?? null;
+      if (targetVarId) {
+        const roots = workingTrees[targetVarId] ?? [];
+        const existingChild = findChildByUci(roots, activeNodeId, uci);
+        if (existingChild) {
+          setSelectedVarId(targetVarId);
+          setActiveVarId(targetVarId);
+          handleSelectTreeNode(targetVarId, existingChild);
+          return true;
+        }
+      }
 
-      // If user is on family root, check if the played move matches ANY variation's first move!
-      if (!activeNodeId) {
-        for (const v of family.variations) {
-          const roots = workingTrees[v.id] ?? v.tree;
-          const match = findChildByUci(roots, null, uci);
-          if (match) {
-            targetVarId = v.id;
-            setSelectedVarId(v.id);
-            setActiveVarId(v.id);
-            setExpandedVarIds((prev) => new Set(prev).add(v.id));
-            handleSelectTreeNode(v.id, match);
-            return true;
-          }
+      // 2. Cross-variation book lookup: if the move matches ANY variation's tree along this exact UCI prefix
+      //    (e.g., Sicilian 1. e4 c5 2. Nf3 -> 2... Nc6 vs 2... d6, or 1. e4 c5 -> 2. d4!), transition cleanly!
+      const nextUciPath = [...activeNodePath.map((n) => n.uci), uci];
+      for (const v of family.variations) {
+        const vRoots = workingTrees[v.id] ?? v.tree;
+        const matchedNode = findNodeByUciPath(vRoots, nextUciPath);
+        if (matchedNode) {
+          setSelectedVarId(v.id);
+          setActiveVarId(v.id);
+          setExpandedVarIds((prev) => new Set(prev).add(v.id));
+          handleSelectTreeNode(v.id, matchedNode);
+          return true;
         }
       }
 
       if (!targetVarId) return false;
-      const roots = workingTrees[targetVarId] ?? [];
-      const existingChild = findChildByUci(roots, activeNodeId, uci);
-
-      if (existingChild) {
-        setSelectedVarId(targetVarId);
-        setActiveVarId(targetVarId);
-        handleSelectTreeNode(targetVarId, existingChild);
-        return true;
-      }
 
       // Off-book move -> spawn temporary dashed branch + evaluate live with Stockfish!
       const nextPly = currentNode ? currentNode.ply + 1 : family.rootMoves.length + 1;
@@ -807,6 +737,7 @@ export function ExplorerPage() {
     },
     [
       activeNodeId,
+      activeNodePath,
       activeVarId,
       allFamilies,
       currentFen,
@@ -936,6 +867,22 @@ export function ExplorerPage() {
       if (existing) {
         handleSelectTreeNode(activeVariation.id, existing);
       } else {
+        const bestUciPath = [...activeNodePath.slice(0, -1).map((n) => n.uci), uci];
+        let crossMatch: { varId: string; node: MoveTreeNode } | null = null;
+        for (const v of family.variations) {
+          const hit = findNodeByUciPath(workingTrees[v.id] ?? v.tree, bestUciPath);
+          if (hit) {
+            crossMatch = { varId: v.id, node: hit };
+            break;
+          }
+        }
+        if (crossMatch) {
+          setSelectedVarId(crossMatch.varId);
+          setActiveVarId(crossMatch.varId);
+          handleSelectTreeNode(crossMatch.varId, crossMatch.node);
+          playMoveSound(Boolean(m.captured));
+          return;
+        }
         const bestId = `best_${Date.now()}`;
         const bestNode: MoveTreeNode = {
           id: bestId,
