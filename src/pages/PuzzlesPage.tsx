@@ -986,7 +986,7 @@ export function PuzzlesPage() {
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com Animated Board */}
       <div className="flex w-full shrink-0 justify-center lg:w-auto">
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),780px)] lg:max-w-none">
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-92px),calc(100vw-650px),740px)] lg:max-w-none">
           <ChessBoard
             fen={displayedFen || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'}
             orientation={current?.side ?? 'white'}

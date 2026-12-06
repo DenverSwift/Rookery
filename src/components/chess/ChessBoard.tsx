@@ -9,6 +9,8 @@ import {
   squareToCoords,
 } from '../../utils/chessHelpers';
 import { MoveRatingBadge, RATING_META } from './MoveRatingBadge';
+import { MaterialBar } from './MaterialBar';
+import { computeMaterialBalance } from '../../utils/materialBalance';
 import type { MoveRating, Side } from '../../types/chess';
 
 export interface BoardArrow {
@@ -25,6 +27,8 @@ interface ChessBoardProps {
   moveRating?: { square: string; rating: MoveRating } | null;
   arrows?: BoardArrow[];
   hintSquare?: string | null;
+  /** Show Chess.com-style captured pieces & material advantage bars above/below the board (default: true) */
+  showMaterial?: boolean;
   onMove?: (from: string, to: string, promotion?: string) => boolean | void;
   className?: string;
 }
@@ -52,6 +56,7 @@ export function ChessBoard({
   moveRating = null,
   arrows = [],
   hintSquare = null,
+  showMaterial = true,
   onMove,
   className = '',
 }: ChessBoardProps) {
@@ -333,8 +338,11 @@ export function ChessBoard({
   };
 
   const ratingTint = moveRating ? RATING_META[moveRating.rating].squareTint : null;
+  const material = useMemo(() => (showMaterial ? computeMaterialBalance(safeFen) : null), [safeFen, showMaterial]);
+  const topSide: Side = flipped ? 'white' : 'black';
+  const bottomSide: Side = flipped ? 'black' : 'white';
 
-  return (
+  const boardElement = (
     <div
       ref={boardRef}
       onPointerMove={handlePointerMove}
@@ -575,6 +583,28 @@ export function ChessBoard({
           </div>
         </div>
       )}
+    </div>
+  );
+
+  if (!showMaterial || !material) {
+    return boardElement;
+  }
+
+  return (
+    <div className="flex w-full flex-col">
+      <MaterialBar
+        side={topSide}
+        captured={topSide === 'white' ? material.capturedByWhite : material.capturedByBlack}
+        advantage={topSide === 'white' ? material.whiteAdvantage : material.blackAdvantage}
+        position="top"
+      />
+      {boardElement}
+      <MaterialBar
+        side={bottomSide}
+        captured={bottomSide === 'white' ? material.capturedByWhite : material.capturedByBlack}
+        advantage={bottomSide === 'white' ? material.whiteAdvantage : material.blackAdvantage}
+        position="bottom"
+      />
     </div>
   );
 }

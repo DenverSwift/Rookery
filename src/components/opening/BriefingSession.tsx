@@ -689,7 +689,7 @@ export function BriefingSession({
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Segmented Duolingo Progress Bar + Live Animated Chessboard */}
       <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-76px),calc(100vw-650px),740px)] lg:max-w-none">
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-132px),calc(100vw-650px),740px)] lg:max-w-none">
           <div className="mb-2.5 flex items-center gap-3">
             <button
               type="button"

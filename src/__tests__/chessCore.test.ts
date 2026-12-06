@@ -47,6 +47,7 @@ import {
   updateNodeRating,
 } from '../utils/treeHelpers';
 import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
+import { computeMaterialBalance } from '../utils/materialBalance';
 import { formatCountWord } from '../i18n/translations';
 import {
   CURATED_PUZZLE_TITLES,
@@ -1484,5 +1485,46 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
     });
     const vals3 = Array.from(res3.values());
     expect(vals3.some((v) => v.san === 'e5' && v.from === 'e4' && v.to === 'e5' && v.side === 'white')).toBe(true);
+  });
+
+  it('computes Chess.com-style captured pieces and material advantage accurately (incl. exchange sacs & promotions)', () => {
+    // 1. Start position: 0 captured, 0 advantage
+    const start = computeMaterialBalance('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    expect(start.diff).toBe(0);
+    expect(start.whiteAdvantage).toBe(0);
+    expect(start.blackAdvantage).toBe(0);
+    expect(start.capturedByWhite).toHaveLength(0);
+    expect(start.capturedByBlack).toHaveLength(0);
+
+    // 2. Open Sicilian pawn trade (1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4)
+    const c1 = new Chess();
+    for (const m of ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4']) c1.move(m);
+    const trade = computeMaterialBalance(c1.fen());
+    expect(trade.diff).toBe(0);
+    expect(trade.capturedByWhite).toEqual([{ piece: 'p', count: 1 }]);
+    expect(trade.capturedByBlack).toEqual([{ piece: 'p', count: 1 }]);
+
+    // 3. Exchange sacrifice 14...Rxc3 15. bxc3 -> White ahead +2 (captured rook vs knight)
+    const c2 = new Chess();
+    for (const m of [
+      'e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6',
+      'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8',
+      'Bb3', 'Ne5', 'h4', 'h5', 'Bh6', 'Bxh6', 'Qxh6', 'Rxc3', 'bxc3',
+    ]) {
+      c2.move(m);
+    }
+    const sac = computeMaterialBalance(c2.fen());
+    expect(sac.diff).toBe(2);
+    expect(sac.whiteAdvantage).toBe(2);
+    expect(sac.blackAdvantage).toBe(0);
+    expect(sac.capturedByWhite).toContainEqual({ piece: 'r', count: 1 });
+    expect(sac.capturedByBlack).toContainEqual({ piece: 'n', count: 1 });
+
+    // 4. Promotion to 2nd Queen: extra queen adds +8 net vs 1 pawn, never negative capture count
+    const promo = computeMaterialBalance('4k3/8/8/8/8/8/8/3QQ2K b - - 0 1');
+    expect(promo.whiteAdvantage).toBe(18);
+    expect(promo.blackAdvantage).toBe(0);
+    expect(promo.capturedByBlack.every((g) => g.count > 0)).toBe(true);
+    expect(promo.capturedByBlack.some((g) => g.piece === 'q')).toBe(false);
   });
 });

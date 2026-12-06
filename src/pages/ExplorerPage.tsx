@@ -1237,10 +1237,10 @@ export function ExplorerPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
-      {/* LEFT: Full-Scale Chess.com EvalBar + Animated Board */}
+      {/* LEFT: Full-Scale Chess.com EvalBar + Animated Board with Material Bars */}
       <div className="flex w-full shrink-0 items-stretch justify-center gap-2.5 lg:w-auto">
-        <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none">
+        <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} className="my-[28px]" />
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-92px),calc(100vw-650px),760px)] lg:max-w-none">
           <ChessBoard
             fen={displayedBoardFen}
             orientation={orientation}

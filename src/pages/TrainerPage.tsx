@@ -1788,7 +1788,7 @@ export function TrainerPage() {
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com Animated Board + Duolingo Progress Bar */}
       <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
-        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-56px),calc(100vw-650px),780px)] lg:max-w-none">
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-112px),calc(100vw-650px),740px)] lg:max-w-none">
           <div className="mb-2.5 h-3.5 w-full overflow-hidden rounded-full bg-[#242934] shadow-inner">
             <div
               className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
