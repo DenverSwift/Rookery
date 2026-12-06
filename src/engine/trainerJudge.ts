@@ -197,6 +197,7 @@ export async function judgeUnexpectedMove(params: {
     playedUci,
     beforeEval,
     afterEval,
+    fenBefore,
     isBookMove: false,
   });
 

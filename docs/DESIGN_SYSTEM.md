@@ -11,6 +11,7 @@ Rookery follows a **Chess.com × Duolingo tactile dark-surface aesthetic**:
 - **Solid opaque tonal elevation** (`#1b1f27` → `#242934` → `#2e3442` → `#384052`), NOT frosted glass or thin neon outlines.
 - **Full-scale board-first proportions:** on desktop (`lg:`), the chessboard owns `min(calc(100vh - 56px), calc(100vw - 650px), 780px)`, paired with a tall single-viewport side panel (`min(calc(100vh - 36px), 800px)`), zero page-level scrollbars.
 - **Tactile physicality:** primary and secondary interactive buttons use a solid 3D bottom lip (`btn-tactile` + `btn-green` / `btn-teal` / `btn-slate`) that physically depresses `translateY(2px)` on `:active`.
+- **Color restraint for move accuracy:** reserve saturated green/teal/amber/orange/red accents strictly for **Move Rating Badges** (`!!`, `!`, `★`, `✓`, `📖`, `?!`, `?`, `??`) and the ONE primary CTA (`Тренировать`). Keep view tabs (`Граф/Карточки/Список`), active graph nodes (`border-white/85 bg-[#32394a]`), active path edges (`#cbd5e1`), active move-tape chips, PGN pills, and the coach avatar **neutral slate/white** so move accuracy stands out instantaneously.
 
 ---
 

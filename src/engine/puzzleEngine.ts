@@ -161,7 +161,7 @@ export async function judgePuzzleAttempt(params: {
   if (afterChess.isCheckmate()) {
     return {
       kind: 'alternative_winning',
-      rating: 'brilliant',
+      rating: 'best',
       playedSan,
       playedUci,
       fenAfter,
@@ -182,8 +182,8 @@ export async function judgePuzzleAttempt(params: {
     };
   }
 
-  // 2. Live Stockfish 19 comparison (before -> after)
-  const beforeEval = await stockfish.evaluate(fenBefore, { depth: 11 });
+  // 2. Live Stockfish 19 comparison (before -> after at matched depth to avoid horizon jitter)
+  const beforeEval = await stockfish.evaluate(fenBefore, { depth: 12 });
   const afterEval = await stockfish.evaluate(fenAfter, { depth: 12 });
   const evalText = formatEvalLabel(afterEval.cp, afterEval.mate);
 
@@ -231,6 +231,7 @@ export async function judgePuzzleAttempt(params: {
     playedUci,
     beforeEval,
     afterEval,
+    fenBefore,
     isBookMove: false,
   });
   const effectiveRating: MoveRating =

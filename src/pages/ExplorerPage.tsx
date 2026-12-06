@@ -598,7 +598,7 @@ export function ExplorerPage() {
           let beforeEv = evalCacheMem.current.get(fenBefore) ?? null;
           if (!beforeEv) {
             try {
-              beforeEv = await stockfish.evaluate(fenBefore, { depth: 10 });
+              beforeEv = await stockfish.evaluate(fenBefore, { depth: 12 });
               if (beforeEv.depth > 0) evalCacheMem.current.set(fenBefore, beforeEv);
             } catch {
               return;
@@ -612,6 +612,7 @@ export function ExplorerPage() {
             playedUci: uci,
             beforeEval: beforeEv,
             afterEval: afterEv,
+            fenBefore,
             isBookMove: false,
           });
           const fb = buildRuleCoachFeedback({
@@ -693,7 +694,7 @@ export function ExplorerPage() {
         let beforeEv = evalCacheMem.current.get(fenBefore) ?? null;
         if (!beforeEv) {
           try {
-            beforeEv = await stockfish.evaluate(fenBefore, { depth: 11 });
+            beforeEv = await stockfish.evaluate(fenBefore, { depth: 12 });
             if (beforeEv.depth > 0) evalCacheMem.current.set(fenBefore, beforeEv);
           } catch {
             return;
@@ -708,8 +709,8 @@ export function ExplorerPage() {
           playedUci: uci,
           beforeEval: beforeEv,
           afterEval: afterEv,
+          fenBefore,
           isBookMove: false,
-          isSacrifice: Boolean(!move.captured && move.piece !== 'p'),
         });
 
         setWorkingTrees((prev) => ({
@@ -1081,19 +1082,19 @@ export function ExplorerPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             {isFreeStartMode ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#26c2a3]/18 px-2.5 py-1 text-xs font-black text-[#58ebd0]">
-                <GitBranch className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#181b22] px-2.5 py-1 text-xs font-black text-[#c8d2e3]">
+                <GitBranch className="h-3.5 w-3.5 text-[#98a4b8]" />
                 <span>
                   {freeReplay.steps.length ? stepsToPgn(fullLineSteps) : t.explorer.startPosition}
                 </span>
               </span>
             ) : (
-              <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-xs font-extrabold text-[#b0ec74]">
+              <span className="rounded-lg bg-[#181b22] px-2.5 py-1 font-mono text-xs font-extrabold text-[#c8d2e3]">
                 {family?.rootPgn}
               </span>
             )}
 
-            {/* 3-Mode View Switcher: Graph (Top-Down) | Cards | List */}
+            {/* 3-Mode View Switcher: Graph (Top-Down) | Cards | List (neutral chrome so move ratings pop!) */}
             {!isFreeStartMode && (
               <div className="inline-flex rounded-xl bg-[#181b22] p-1">
                 {(
@@ -1110,7 +1111,9 @@ export function ExplorerPage() {
                       type="button"
                       onClick={() => setTreeViewMode(m.id)}
                       className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                        treeViewMode === m.id ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                        treeViewMode === m.id
+                          ? 'bg-[#353d4e] text-white shadow-xs'
+                          : 'text-[#8e9bb0] hover:text-white'
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -1307,7 +1310,7 @@ export function ExplorerPage() {
         {/* Bottom Docked Move Tape + Big Chess.com Navigation Controls */}
         <div className="flex shrink-0 flex-col gap-2 rounded-b-2xl border-t border-white/8 bg-[#20252f] px-4 py-2.5">
           {fullLineSteps.length > 0 && (
-            <div className="flex max-h-16 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
+            <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
               {fullLineSteps.map((step, idx) => {
                 const isRootMove = step.id.startsWith('root-');
                 const isFreeStep = step.id.startsWith('free-');
@@ -1339,12 +1342,12 @@ export function ExplorerPage() {
                         if (target) handleSelectTreeNode(activeVariation.id, target);
                       }
                     }}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[12.5px] font-extrabold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-mono text-[12.5px] font-extrabold transition ${
                       isActive
-                        ? 'bg-[#81b64c] text-white'
+                        ? 'bg-[#3c4557] text-white ring-2 ring-white/75'
                         : step.isTemp
-                          ? 'bg-[#ffa459]/20 text-[#ffbe85]'
-                          : 'bg-[#2e3442] text-[#d5deed] hover:bg-[#384052]'
+                          ? 'bg-[#2a2730] text-[#e2d4c8] hover:bg-[#36313d]'
+                          : 'bg-[#262c38] text-[#cbd5e1] hover:bg-[#323949]'
                     }`}
                   >
                     <span>{formatPlySan(step.ply, step.san)}</span>

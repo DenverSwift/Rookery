@@ -23,8 +23,6 @@ export function CoachBubble({
   puzzleSaved = false,
 }: CoachBubbleProps) {
   const t = useT();
-  const avatarBg = feedback ? RATING_META[feedback.rating].bg : '#81b64c';
-  const avatarRing = feedback ? RATING_META[feedback.rating].ring : '#5c8a31';
 
   const canShowBest = Boolean(
     feedback &&
@@ -34,16 +32,19 @@ export function CoachBubble({
       onShowBest,
   );
 
+  // Extract move SAN prefix if headline is "<SAN> — <Rating>" so we can render a high-contrast colored rating pill
+  const ratingLabel = feedback ? t.ratings[feedback.rating] : '';
+  const ratingBg = feedback ? RATING_META[feedback.rating].bg : '#69a832';
+  const moveSanOnly = feedback?.headline.includes(' — ')
+    ? feedback.headline.split(' — ')[0]
+    : feedback?.headline ?? '';
+
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-start gap-3">
-        {/* Chess Coach Mascot Avatar */}
+        {/* Neutral Slate Coach Mascot Avatar (keeps semantic colors reserved exclusively for Move Ratings!) */}
         <div
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl transition-colors duration-200"
-          style={{
-            backgroundColor: avatarBg,
-            boxShadow: `0 4px 0 ${avatarRing}`,
-          }}
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#2e3442] shadow-[0_4px_0_#191d25]"
           aria-hidden="true"
         >
           <img
@@ -64,7 +65,7 @@ export function CoachBubble({
           {thinking && !feedback ? (
             <div className="flex items-center justify-between gap-2 py-1">
               <div className="flex items-center gap-2 text-[15px] font-extrabold text-[#475569]">
-                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#81b64c]" />
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#64748b]" />
                 <span>{t.explorer.thinking}</span>
               </div>
               {evalLabel && (
@@ -75,10 +76,16 @@ export function CoachBubble({
             </div>
           ) : feedback ? (
             <>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <MoveRatingBadge rating={feedback.rating} size="sm" />
-                  <span className="truncate text-[15px] font-black text-[#1b1f27]">{feedback.headline}</span>
+                  <span className="font-mono text-[15px] font-black text-[#1b1f27]">{moveSanOnly}</span>
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[11.5px] font-black text-white"
+                    style={{ backgroundColor: ratingBg }}
+                  >
+                    {ratingLabel}
+                  </span>
                 </div>
                 {evalLabel && (
                   <span className="shrink-0 rounded-md bg-[#262b36] px-2 py-0.5 font-mono text-xs font-black text-white">

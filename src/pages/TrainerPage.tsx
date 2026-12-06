@@ -795,6 +795,7 @@ export function TrainerPage() {
               playedUci,
               beforeEval: beforeEv,
               afterEval: afterEv,
+              fenBefore: baseFen,
               isBookMove: false,
             });
             const evalTxt = formatEvalLabel(afterEv.cp, afterEv.mate);

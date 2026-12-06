@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
-import { classifyMove, evalToWhiteWinChance } from '../engine/moveClassifier';
+import { classifyMove, detectTruePieceSacrifice, evalToWhiteWinChance } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { computeNextSrsState, extractLineMatchingBranch } from '../engine/srsEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
@@ -107,6 +107,69 @@ describe('Move Classifier (Chess.com style)', () => {
         isSacrifice: true,
       }),
     ).toBe('brilliant');
+  });
+
+  it('never awards fake Brilliant on routine piece moves like 6...Bg7 and only detects genuine sacrifices', () => {
+    // Exact screenshot position before 6...Bg7 (1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 g6 5. Nxc6 bxc6 6. Nc3)
+    const chessBg7 = new Chess();
+    for (const san of ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'g6', 'Nxc6', 'bxc6', 'Nc3']) {
+      chessBg7.move(san);
+    }
+    const exactBeforeBg7 = chessBg7.fen();
+
+    expect(detectTruePieceSacrifice(exactBeforeBg7, 'f8g7')).toBe(false);
+    expect(
+      classifyMove({
+        mover: 'black',
+        playedUci: 'f8g7',
+        beforeEval: mkEval(-10, 'f8g7'),
+        afterEval: mkEval(-10, 'f1c4'),
+        fenBefore: exactBeforeBg7,
+      }),
+    ).toBe('best');
+
+    // Routine equal trade 5. Nxc6 is NOT a sacrifice
+    const chessBeforeTrade = new Chess();
+    for (const san of ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'g6']) {
+      chessBeforeTrade.move(san);
+    }
+    expect(detectTruePieceSacrifice(chessBeforeTrade.fen(), 'd4c6')).toBe(false);
+
+    // Fried Liver Knight Sacrifice 6. Nxf7! IS a genuine piece sacrifice (N takes pawn, K takes N -> net -2)
+    const friedLiver = new Chess();
+    for (const san of ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5', 'd5', 'exd5', 'Nxd5']) {
+      friedLiver.move(san);
+    }
+    expect(detectTruePieceSacrifice(friedLiver.fen(), 'g5f7')).toBe(true);
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'g5f7',
+        beforeEval: mkEval(90, 'g5f7'),
+        afterEval: mkEval(110, 'e8f7'),
+        fenBefore: friedLiver.fen(),
+      }),
+    ).toBe('brilliant');
+
+    // Routine depth-jitter does NOT falsely trigger Great (!), while a real only-move gap DOES
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'g1f3',
+        beforeEval: mkEval(20, 'g1f3'),
+        afterEval: mkEval(110, 'b8c6'),
+      }),
+    ).toBe('best');
+
+    expect(
+      classifyMove({
+        mover: 'white',
+        playedUci: 'g1f3',
+        beforeEval: mkEval(180, 'g1f3'),
+        afterEval: mkEval(180, 'b8c6'),
+        secondBestEval: mkEval(10, 'd2d4'),
+      }),
+    ).toBe('great');
   });
 });
 

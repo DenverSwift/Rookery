@@ -525,7 +525,7 @@ export function OpeningGraphTree({
           type="button"
           data-toolbar="true"
           onClick={() => focusActiveNode(compact ? 0.9 : 1)}
-          className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-black text-[#b0ec74] hover:bg-[#2e3442]"
+          className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-black text-[#dce4f0] hover:bg-[#2e3442] hover:text-white"
           title={t.explorer.focusActive}
         >
           <Crosshair className="h-3.5 w-3.5" />
@@ -572,14 +572,14 @@ export function OpeningGraphTree({
               dash = '4 4';
             } else if (edge.isTemp) {
               stroke = '#ffa459';
-              strokeWidth = edge.isOnPath ? 3.2 : 2.2;
+              strokeWidth = edge.isOnPath ? 3.0 : 2.0;
               dash = '6 4';
             } else if (edge.isOnPath) {
-              stroke = '#81b64c';
-              strokeWidth = 3.6;
+              stroke = '#cbd5e1';
+              strokeWidth = 3.2;
             } else if (edge.isMainLine) {
               stroke = '#c9a24b';
-              strokeWidth = 2.6;
+              strokeWidth = 2.4;
             }
 
             return (
@@ -620,7 +620,7 @@ export function OpeningGraphTree({
                   width: ln.w,
                   height: ln.h,
                 }}
-                className="absolute flex cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-[#5c6880] bg-[#242934] font-mono text-xs font-black text-[#b0ec74] shadow-md transition hover:scale-105 hover:border-[#81b64c] hover:bg-[#2e3442]"
+                className="absolute flex cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-[#5c6880] bg-[#242934] font-mono text-xs font-black text-[#dce4f0] shadow-md transition hover:scale-105 hover:border-white/70 hover:bg-[#2e3442] hover:text-white"
               >
                 +{ln.hiddenCount}
               </button>
@@ -642,11 +642,11 @@ export function OpeningGraphTree({
                 style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
                 className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-2 px-3 text-xs font-black transition ${
                   ln.isActive
-                    ? 'border-[#81b64c] bg-[#33412d] text-white shadow-[0_0_0_3px_rgba(129,182,76,0.28)]'
-                    : 'border-transparent bg-[#282e3b] text-[#dce4f0] hover:border-[#81b64c]/70 hover:bg-[#323949] hover:text-white'
+                    ? 'border-white/85 bg-[#313847] text-white shadow-[0_6px_18px_rgba(0,0,0,0.48)]'
+                    : 'border-transparent bg-[#282e3b] text-[#dce4f0] hover:bg-[#323949] hover:text-white'
                 }`}
               >
-                <span className="h-2 w-2 rounded-full bg-[#81b64c]" />
+                <span className="h-2 w-2 rounded-full bg-[#cbd5e1]" />
                 <span className="truncate">{node.label || t.explorer.startPosition}</span>
               </button>
             );
@@ -670,11 +670,11 @@ export function OpeningGraphTree({
               style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
               className={`group absolute flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border-2 px-2 pt-2 pb-1.5 text-left transition ${
                 ln.isActive
-                  ? 'z-10 border-[#81b64c] bg-[#2f3d2a] text-white shadow-[0_6px_18px_rgba(129,182,76,0.32)]'
+                  ? 'z-10 border-white/85 bg-[#32394a] text-white shadow-[0_8px_22px_rgba(0,0,0,0.52)]'
                   : node.isTemp
-                    ? 'border-dashed border-[#ffa459] bg-[#ffa459]/12 text-white hover:bg-[#ffa459]/20'
+                    ? 'border-dashed border-[#ffa459]/75 bg-[#2a2630] text-white hover:bg-[#342e3b]'
                     : ln.isOnPath
-                      ? 'border-[#81b64c]/60 bg-[#2a332b] text-white shadow-md'
+                      ? 'border-[#5c6880] bg-[#2a3140] text-white shadow-md'
                       : ln.isMainLine
                         ? 'border-[#c9a24b]/45 bg-[#272c38] text-white shadow-sm hover:border-[#f7c631]'
                         : 'border-transparent bg-[#262c38] text-[#dce4f0] hover:bg-[#313847]'

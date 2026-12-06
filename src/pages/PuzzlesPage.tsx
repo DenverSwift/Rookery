@@ -29,6 +29,7 @@ import {
   type PuzzleAttemptVerdict,
 } from '../engine/puzzleEngine';
 import { buildMoveIdeaHint } from '../engine/moveHints';
+import { detectTruePieceSacrifice } from '../engine/moveClassifier';
 import { stockfish } from '../engine/stockfishClient';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { InlineMovePill } from '../components/chess/MoveChipCard';
@@ -460,7 +461,10 @@ export function PuzzlesPage() {
 
         const nextStep = moveStep + 1;
         if (nextStep >= current.solutionMoves.length) {
-          setRatingBadge({ square: to, rating: 'brilliant' });
+          setRatingBadge({
+            square: to,
+            rating: detectTruePieceSacrifice(boardFen, playedUci) ? 'brilliant' : 'best',
+          });
           finishPuzzleSuccess(current, !hadMistakeOrFullHint);
           return true;
         }
@@ -498,7 +502,10 @@ export function PuzzlesPage() {
         if (chess.isCheckmate()) {
           setBoardFen(fenAfter);
           setLastMove({ from, to });
-          setRatingBadge({ square: to, rating: 'brilliant' });
+          setRatingBadge({
+            square: to,
+            rating: detectTruePieceSacrifice(boardFen, playedUci) ? 'brilliant' : 'best',
+          });
           finishPuzzleSuccess(current, true);
           return true;
         }

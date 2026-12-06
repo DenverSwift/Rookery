@@ -7,14 +7,14 @@ interface MoveRatingBadgeProps {
 }
 
 export const RATING_META: Record<MoveRating, { bg: string; ring: string; squareTint: string }> = {
-  brilliant: { bg: '#26c2a3', ring: '#19947c', squareTint: 'rgba(38, 194, 163, 0.45)' },
-  great: { bg: '#5c8bb0', ring: '#3d6687', squareTint: 'rgba(92, 139, 176, 0.45)' },
-  best: { bg: '#81b64c', ring: '#5c8a31', squareTint: 'rgba(129, 182, 76, 0.52)' },
-  good: { bg: '#96bc4b', ring: '#6c8d2d', squareTint: 'rgba(150, 188, 75, 0.42)' },
-  book: { bg: '#c9965b', ring: '#9c6e38', squareTint: 'rgba(201, 150, 91, 0.45)' },
-  inaccuracy: { bg: '#f7c631', ring: '#c79914', squareTint: 'rgba(247, 198, 49, 0.48)' },
-  mistake: { bg: '#ffa459', ring: '#cf7429', squareTint: 'rgba(255, 164, 89, 0.54)' },
-  blunder: { bg: '#fa412d', ring: '#bf2211', squareTint: 'rgba(250, 65, 45, 0.58)' },
+  brilliant: { bg: '#1cb8a6', ring: '#148d7f', squareTint: 'rgba(28, 184, 166, 0.34)' },
+  great: { bg: '#4b86d4', ring: '#3463a3', squareTint: '' },
+  best: { bg: '#69a832', ring: '#4b7d20', squareTint: '' },
+  good: { bg: '#6b9d78', ring: '#4d7758', squareTint: '' },
+  book: { bg: '#b8844c', ring: '#8c6134', squareTint: '' },
+  inaccuracy: { bg: '#e6b422', ring: '#b88d12', squareTint: 'rgba(230, 180, 34, 0.36)' },
+  mistake: { bg: '#f08030', ring: '#bf601d', squareTint: 'rgba(240, 128, 48, 0.42)' },
+  blunder: { bg: '#e5392a', ring: '#b02418', squareTint: 'rgba(229, 57, 42, 0.48)' },
 };
 
 const SIZE_MAP = {
@@ -30,8 +30,11 @@ export function MoveRatingBadge({ rating, size = 'md', className = '' }: MoveRat
   if (size === 'board') {
     return (
       <span
-        className={`inline-flex h-full w-full shrink-0 items-center justify-center rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.45)] select-none ${className}`}
-        style={{ backgroundColor: bg }}
+        className={`inline-flex h-full w-full shrink-0 items-center justify-center rounded-full select-none ${className}`}
+        style={{
+          backgroundColor: bg,
+          boxShadow: '0 0 0 2px #1b1f27, 0 2px 6px rgba(0,0,0,0.55)',
+        }}
         aria-label={rating}
       >
         <RatingGlyph rating={rating} size="64%" />
