@@ -19,6 +19,7 @@ import { playErrorSound, playMoveSound, playSuccessSound } from '../../utils/sou
 interface BriefingSessionProps {
   briefing: ResolvedOpeningBriefing;
   openingTitle: string;
+  sideOverride?: 'white' | 'black';
   lang: Lang;
   onComplete: (quizScore: number, quizTotal: number) => void;
   onClose: () => void;
@@ -27,6 +28,7 @@ interface BriefingSessionProps {
 export function BriefingSession({
   briefing,
   openingTitle,
+  sideOverride,
   lang,
   onComplete,
   onClose,
@@ -189,7 +191,7 @@ export function BriefingSession({
             <span className="truncate text-white">
               {openingTitle} ·{' '}
               <span className="text-[#98a4b8]">
-                {lang === 'ru' ? '60-сек брифинг' : lang === 'uk' ? '60-сек брифінг' : '60s Briefing'}
+                {lang === 'ru' ? 'Идея и план' : lang === 'uk' ? 'Ідея та план' : 'Idea & Plan'}
               </span>
             </span>
             <span className="shrink-0 font-mono text-[#cbd5e1]">
@@ -211,7 +213,7 @@ export function BriefingSession({
         <div className="w-full max-w-[540px] shrink-0">
           <ChessBoard
             fen={displayedFen}
-            orientation={briefing.side}
+            orientation={sideOverride ?? briefing.side}
             interactive={step.kind === 'move_challenge' && !challengeSolved}
             lastMove={displayedLastMove}
             moveRating={displayedBadge}
@@ -380,10 +382,10 @@ export function BriefingSession({
                       ? 'Далі'
                       : 'Continue'
                   : lang === 'ru'
-                    ? 'Завершить брифинг (+5%)'
+                    ? 'Завершить урок'
                     : lang === 'uk'
-                      ? 'Завершити брифінг (+5%)'
-                      : 'Complete Briefing (+5%)'}
+                      ? 'Завершити урок'
+                      : 'Complete Lesson'}
               </span>
               <ArrowRight className="h-5 w-5" strokeWidth={2.8} />
             </button>

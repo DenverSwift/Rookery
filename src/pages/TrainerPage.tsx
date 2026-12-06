@@ -26,7 +26,13 @@ import {
   Trophy,
 } from 'lucide-react';
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
-import { db, recordActivity, saveSparringResult } from '../db/database';
+import {
+  db,
+  recordActivity,
+  recordTrackDeviationCompleted,
+  saveSparringResult,
+} from '../db/database';
+import { getOpponentDeviationsForTrack } from '../engine/trackMastery';
 import {
   ensureSrsCardsForVariation,
   extractLineMatchingBranch,
@@ -86,8 +92,12 @@ export function TrainerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { lang, lastFamilyId, setLastFamilyId } = useAppStore();
 
-  const initialOpening = searchParams.get('opening') || lastFamilyId || 'kings-gambit';
+  const initialOpening = searchParams.get('opening') || lastFamilyId || 'sicilian-defense';
   const initialVariation = searchParams.get('variation') || '';
+  const initialSideParam = searchParams.get('side');
+  const stageParam = searchParams.get('stage') || '';
+  const trackVarParam = searchParams.get('trackVar') || initialVariation;
+  const fromCourse = searchParams.get('fromCourse') === '1';
   const rawMode = searchParams.get('mode');
   const initialMode: TrainMode =
     rawMode === 'practice' || rawMode === 'sparring' || rawMode === 'learn' ? rawMode : 'learn';
@@ -96,10 +106,12 @@ export function TrainerPage() {
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
   const [selectedFamilyId, setSelectedFamilyId] = useState(initialOpening);
   const [selectedVarId, setSelectedVarId] = useState(initialVariation);
-  const [playSide, setPlaySide] = useState<Side>('white');
+  const [playSide, setPlaySide] = useState<Side>(
+    initialSideParam === 'white' || initialSideParam === 'black' ? initialSideParam : 'white',
+  );
   const [mode, setMode] = useState<TrainMode>(initialMode);
   const initialVarRef = useRef(initialVariation);
-  const userPickedSideRef = useRef(false);
+  const userPickedSideRef = useRef(initialSideParam === 'white' || initialSideParam === 'black');
 
   // Learn mode state (ChessReps 3-tier scaffolding + recall confirmation)
   const [lines, setLines] = useState<OpeningStep[][]>([]);
@@ -294,7 +306,7 @@ export function TrainerPage() {
     };
   }, [activeVariation, clearFeedbackOverlays, family, playSide]);
 
-  // Initialize a fresh Sparring session
+  // Initialize a fresh Sparring session (starts directly in the selected variation when chosen!)
   const startSparringGame = useCallback(
     (fam: OpeningFamilyTree | null = family, side: Side = playSide) => {
       if (!fam) return;
@@ -302,7 +314,16 @@ export function TrainerPage() {
       clearFeedbackOverlays();
       stockfish.stop();
 
-      const rootMoves: SparringMoveRecord[] = fam.rootMoves.map((m) => ({
+      const startSteps =
+        activeVariation && activeVariation.baseMoves.length > 0
+          ? activeVariation.baseMoves
+          : fam.rootMoves;
+      const startFen =
+        activeVariation && activeVariation.baseMoves.length > 0
+          ? activeVariation.fen
+          : fam.rootFen;
+
+      const rootMoves: SparringMoveRecord[] = startSteps.map((m) => ({
         ply: m.ply,
         san: m.san,
         uci: m.uci,
@@ -310,9 +331,9 @@ export function TrainerPage() {
         mover: m.ply % 2 === 1 ? 'white' : 'black',
         rating: 'book',
       }));
-      const lastRoot = fam.rootMoves[fam.rootMoves.length - 1];
+      const lastRoot = startSteps[startSteps.length - 1];
 
-      setSparringFen(fam.rootFen);
+      setSparringFen(startFen);
       setSparringHistory(rootMoves);
       setSparringOpponentThinking(false);
       setSparringOpponentSlipped(false);
@@ -323,7 +344,9 @@ export function TrainerPage() {
       sparringSavedRef.current = false;
       setSparringBanner({
         tone: 'neutral',
-        title: localizeOpeningName(fam.id, fam.name, lang),
+        title: activeVariation
+          ? `${localizeOpeningName(fam.id, fam.name, lang)} · ${localizeVariationName(activeVariation.name, lang)}`
+          : localizeOpeningName(fam.id, fam.name, lang),
         detail: t.trainer.sparringIntro,
       });
       setStatus('turn');
@@ -337,7 +360,7 @@ export function TrainerPage() {
       // Keep side cleanly referenced
       void side;
     },
-    [clearFeedbackOverlays, family, lang, playSide, t.trainer.sparringIntro],
+    [activeVariation, clearFeedbackOverlays, family, lang, playSide, t.trainer.sparringIntro],
   );
 
   // Auto-init Sparring when entering sparring mode or changing opening/side/style
@@ -1212,7 +1235,7 @@ export function TrainerPage() {
     return Math.round(sum / sparringScores.length);
   }, [sparringScores]);
 
-  // Persist completed Sparring sessions into IndexedDB for Pillar 2 Opening Mastery
+  // Persist completed Sparring sessions into IndexedDB for Track Mastery (Stage 5)
   useEffect(() => {
     if (
       mode !== 'sparring' ||
@@ -1226,13 +1249,50 @@ export function TrainerPage() {
     sparringSavedRef.current = true;
     void saveSparringResult({
       familyId: family.id,
+      variationId: activeVariation?.id,
       side: playSide,
       style: sparringStyle,
       accuracy: sparringAccuracy,
       movesPlayed: sparringScores.length,
       punishedBlunders: sparringPunishedCount,
     });
-  }, [family, mode, playSide, sparringAccuracy, sparringPunishedCount, sparringScores.length, sparringStyle, status]);
+  }, [
+    activeVariation?.id,
+    family,
+    mode,
+    playSide,
+    sparringAccuracy,
+    sparringPunishedCount,
+    sparringScores.length,
+    sparringStyle,
+    status,
+  ]);
+
+  // Persist completed Opponent Deviation line for Track Mastery (Stage 4)
+  useEffect(() => {
+    if (stageParam !== 'deviations' || status !== 'complete' || !family || !activeVariation) return;
+    void recordTrackDeviationCompleted({
+      familyId: family.id,
+      side: playSide,
+      variationId: trackVarParam || activeVariation.id,
+      deviationVarId: activeVariation.id,
+    });
+  }, [activeVariation, family, playSide, stageParam, status, trackVarParam]);
+
+  const nextDeviationVarId = useMemo(() => {
+    if (stageParam !== 'deviations' || !family || !activeVariation) return null;
+    const baseVar = family.variations.find((v) => v.id === trackVarParam) ?? activeVariation;
+    const devs = getOpponentDeviationsForTrack(family, baseVar, playSide);
+    if (devs.length <= 1) return null;
+    const idx = devs.findIndex((d) => d.id === activeVariation.id);
+    return devs[(idx + 1) % devs.length]?.id ?? null;
+  }, [activeVariation, family, playSide, stageParam, trackVarParam]);
+
+  const courseBackUrl = `/opening/${encodeURIComponent(selectedFamilyId)}?side=${playSide}${
+    trackVarParam || activeVariation?.id
+      ? `&variation=${encodeURIComponent(trackVarParam || activeVariation?.id || '')}`
+      : ''
+  }`;
 
   const playedStepsInLearn = useMemo(
     () => (mode === 'learn' ? currentLine.slice(0, stepIdx) : []),
@@ -1340,13 +1400,13 @@ export function TrainerPage() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => navigate(`/opening/${encodeURIComponent(selectedFamilyId)}`)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#98a4b8] transition hover:bg-[#2e3442] hover:text-white"
-              title={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
+              onClick={() => navigate(courseBackUrl)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+              title={lang === 'ru' ? 'Вернуться к курсу' : lang === 'uk' ? 'Повернутись до курсу' : 'Back to Course'}
             >
               <BookOpen className="h-4 w-4 text-[#81b64c]" />
               <span className="hidden sm:inline">
-                {lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Hub'}
+                {lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}
               </span>
             </button>
             <button
@@ -1969,44 +2029,110 @@ export function TrainerPage() {
         <div className="flex gap-2.5">
           {status === 'complete' ? (
             mode === 'sparring' ? (
-              <button
-                type="button"
-                onClick={() => startSparringGame(family, playSide)}
-                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
-              >
-                <Swords className="h-4.5 w-4.5" />
-                <span>{t.trainer.sparringNewGame}</span>
-              </button>
-            ) : mode === 'learn' ? (
               <>
-                {lineUsedFullHintOrError && !recallPass && (
+                {fromCourse && (
                   <button
                     type="button"
-                    onClick={() => restartSession(true)}
-                    className="btn-tactile btn-teal flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                    onClick={() => navigate(courseBackUrl)}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
                   >
-                    <Sparkles className="h-4.5 w-4.5" />
-                    <span>{t.trainer.recallNow}</span>
+                    <BookOpen className="h-4 w-4 text-[#81b64c]" />
+                    <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => switchLearnLine(1)}
+                  onClick={() => startSparringGame(family, playSide)}
                   className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
                 >
-                  <span>{t.trainer.nextLine}</span>
-                  <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                  <Swords className="h-4.5 w-4.5" />
+                  <span>{t.trainer.sparringNewGame}</span>
                 </button>
               </>
+            ) : mode === 'learn' ? (
+              <>
+                {stageParam === 'deviations' && nextDeviationVarId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedVarId(nextDeviationVarId);
+                      setSearchParams({
+                        opening: selectedFamilyId,
+                        variation: nextDeviationVarId,
+                        side: playSide,
+                        mode: 'learn',
+                        stage: 'deviations',
+                        trackVar: trackVarParam,
+                        fromCourse: '1',
+                      });
+                    }}
+                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                  >
+                    <span>
+                      {lang === 'ru'
+                        ? 'Следующий ответ соперника'
+                        : lang === 'uk'
+                          ? 'Наступна відповідь суперника'
+                          : 'Next Opponent Deviation'}
+                    </span>
+                    <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                  </button>
+                ) : (
+                  <>
+                    {lineUsedFullHintOrError && !recallPass && (
+                      <button
+                        type="button"
+                        onClick={() => restartSession(true)}
+                        className="btn-tactile btn-teal flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                      >
+                        <Sparkles className="h-4.5 w-4.5" />
+                        <span>{t.trainer.recallNow}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => switchLearnLine(1)}
+                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                    >
+                      <span>{t.trainer.nextLine}</span>
+                      <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                    </button>
+                  </>
+                )}
+                {fromCourse && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(courseBackUrl)}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
+                  >
+                    <BookOpen className="h-4 w-4 text-[#81b64c]" />
+                    <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
+                  </button>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={() => restartSession(false)}
-                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
-              >
-                <RefreshCw className="h-4.5 w-4.5" />
-                <span>{t.trainer.restart}</span>
-              </button>
+              <>
+                {fromCourse && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(courseBackUrl)}
+                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                  >
+                    <BookOpen className="h-4.5 w-4.5" />
+                    <span>
+                      {lang === 'ru' ? 'Вернуться к курсу' : lang === 'uk' ? 'Повернутись до курсу' : 'Back to Course'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => restartSession(false)}
+                  className={`btn-tactile ${fromCourse ? 'btn-slate px-4' : 'btn-green flex-1'} flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black`}
+                >
+                  <RefreshCw className="h-4.5 w-4.5" />
+                  <span>{t.trainer.restart}</span>
+                </button>
+              </>
             )
           ) : (
             <>

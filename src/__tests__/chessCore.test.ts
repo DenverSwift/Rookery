@@ -11,6 +11,7 @@ import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import { computeLibraryMasteryMap, computeOpeningMastery } from '../engine/masteryEngine';
+import { computeTrackMastery, getOpponentDeviationsForTrack } from '../engine/trackMastery';
 import { parsePgnGames } from '../engine/gameImporter';
 import {
   aggregateOpeningLeaks,
@@ -879,5 +880,123 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     });
     expect(sol).not.toBeNull();
     expect(customPuz.source).toBe('game-review');
+  });
+
+  it('guarantees 100% track mastery for a single chosen variation (Sicilian Dragon Black) AND independent Counter-Play track (White)', () => {
+    const sicPath = path.resolve(process.cwd(), 'public/data/trees/sicilian-defense.json');
+    const sic = JSON.parse(fs.readFileSync(sicPath, 'utf8')) as OpeningFamilyTree;
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    const dragon = sic.variations.find((v) => v.id === 'dragon-variation') ?? sic.variations[0];
+    expect(dragon).toBeDefined();
+
+    // 1. Fresh Sicilian Dragon (Black) -> 0%, active stage = 0 (Idea & Plan)
+    const freshDragon = computeTrackMastery({
+      family: sic,
+      variation: dragon,
+      side: 'black',
+      trackProgress: null,
+      legacyBriefing: null,
+      srsCards: [],
+      sparringResults: [],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: new Set(),
+      savedPuzzles: [],
+      analyzedGames: [],
+    });
+    expect(freshDragon.totalPercent).toBe(0);
+    expect(freshDragon.activeStageIndex).toBe(0);
+    expect(freshDragon.stages).toHaveLength(6);
+
+    // Opponent deviations for Black Dragon must be sibling White Sicilian lines (e.g. Alapin/Closed/etc.)
+    const devs = getOpponentDeviationsForTrack(sic, dragon, 'black');
+    expect(devs.length).toBeGreaterThanOrEqual(1);
+    expect(devs.every((d) => d.id !== dragon.id)).toBe(true);
+
+    // 2. Completing ONLY Dragon's 6 stages (NOT the other 23 Sicilian variations!) reaches 100%!
+    const dragonCards: SrsCard[] = [0, 1, 2].map((i) => ({
+      id: `sic::${dragon.id}::${i}`,
+      familyId: sic.id,
+      familyName: sic.name,
+      variationId: dragon.id,
+      variationName: dragon.name,
+      side: 'black',
+      fen: dragon.fen,
+      expectedUci: 'g7g6',
+      expectedSan: 'g6',
+      lineMoves: [],
+      ease: 2.5,
+      intervalDays: 6,
+      reps: 3,
+      lapses: 0,
+      dueAt: Date.now() + 86400_000,
+      lastReviewedAt: Date.now(),
+    }));
+
+    const sicPuzzles = new Set(pack.puzzles.filter((p) => p.familyId === sic.id).slice(0, 5).map((p) => p.id));
+
+    const dragonMastered = computeTrackMastery({
+      family: sic,
+      variation: dragon,
+      side: 'black',
+      trackProgress: {
+        key: `${sic.id}::black::${dragon.id}`,
+        familyId: sic.id,
+        side: 'black',
+        variationId: dragon.id,
+        ideaDone: true,
+        completedDeviationIds: devs.map((d) => d.id),
+        solvedTacticIds: Array.from(sicPuzzles),
+        updatedAt: Date.now(),
+      },
+      legacyBriefing: null,
+      srsCards: dragonCards,
+      sparringResults: [
+        { id: 'sp1', familyId: sic.id, variationId: dragon.id, side: 'black', style: 'club', accuracy: 96, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+        { id: 'sp2', familyId: sic.id, variationId: dragon.id, side: 'black', style: 'traps', accuracy: 95, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+      ],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: sicPuzzles,
+      savedPuzzles: [],
+      analyzedGames: Array.from({ length: 5 }, (_, i) => ({
+        id: `real-${i}`,
+        source: 'lichess' as const,
+        playedAt: Date.now() - i * 1000,
+        playerSide: 'black' as const,
+        opponentName: `opp-${i}`,
+        result: 'win' as const,
+        familyId: sic.id,
+        familyName: sic.name,
+        pgn: '1. e4 c5',
+        openingAccuracy: 96,
+        openingEvalCp: 60,
+        mistakesCount: 0,
+        blundersCount: 0,
+        analyzedAt: Date.now(),
+      })),
+    });
+
+    expect(dragonMastered.localPercent).toBe(80);
+    expect(dragonMastered.realGamesPercent).toBe(20);
+    expect(dragonMastered.totalPercent).toBe(100);
+    expect(dragonMastered.stages.every((s) => s.done)).toBe(true);
+
+    // 3. Counter-play track (White against Sicilian) stays completely independent!
+    const whiteCounter = computeTrackMastery({
+      family: sic,
+      variation: dragon,
+      side: 'white',
+      trackProgress: null,
+      legacyBriefing: null,
+      srsCards: dragonCards,
+      sparringResults: [],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: new Set(),
+      savedPuzzles: [],
+      analyzedGames: [],
+    });
+    expect(whiteCounter.stages[1].points).toBe(0); // Black SRS cards don't leak into White counter-play!
+    expect(whiteCounter.stages[5].points).toBe(0); // Black games don't leak into White counter-play!
   });
 });

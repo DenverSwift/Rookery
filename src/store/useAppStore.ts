@@ -1,11 +1,34 @@
 import { create } from 'zustand';
-import type { CoachMode, Lang, TreeViewMode } from '../types/chess';
+import type { ActiveCourseTrack, CoachMode, Lang, TreeViewMode } from '../types/chess';
 
 const LANG_KEY = 'rookery_lang';
 const COACH_MODE_KEY = 'rookery_coach_mode';
 const BYOK_PROVIDER_KEY = 'rookery_byok_provider';
 const BYOK_KEY_STORAGE = 'rookery_byok_key';
 const TREE_MODE_KEY = 'rookery_tree_mode_v2';
+const ACTIVE_TRACK_KEY = 'rookery_active_track_v1';
+
+function readTrackStorage(): ActiveCourseTrack | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TRACK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveCourseTrack>;
+    if (
+      typeof parsed.familyId === 'string' &&
+      (parsed.side === 'white' || parsed.side === 'black') &&
+      typeof parsed.variationId === 'string'
+    ) {
+      return {
+        familyId: parsed.familyId,
+        side: parsed.side,
+        variationId: parsed.variationId,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function readStorage<T extends string>(key: string, fallback: T, allowed?: readonly T[]): T {
   try {
@@ -36,6 +59,7 @@ interface AppState {
   treeViewMode: TreeViewMode;
   coachModalOpen: boolean;
   lastFamilyId: string;
+  activeTrack: ActiveCourseTrack | null;
   promptContext: PromptContext | null;
 
   setLang: (lang: Lang) => void;
@@ -45,6 +69,7 @@ interface AppState {
   setTreeViewMode: (mode: TreeViewMode) => void;
   setCoachModalOpen: (open: boolean) => void;
   setLastFamilyId: (familyId: string) => void;
+  setActiveTrack: (track: ActiveCourseTrack) => void;
   setPromptContext: (ctx: PromptContext | null) => void;
 }
 
@@ -55,7 +80,8 @@ export const useAppStore = create<AppState>((set) => ({
   byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
   treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'graph', ['graph', 'cards', 'inline']),
   coachModalOpen: false,
-  lastFamilyId: readStorage<string>('rookery_last_family', 'kings-gambit'),
+  lastFamilyId: readStorage<string>('rookery_last_family', 'sicilian-defense'),
+  activeTrack: readTrackStorage(),
   promptContext: null,
 
   setLang: (lang) => {
@@ -82,6 +108,13 @@ export const useAppStore = create<AppState>((set) => ({
   setLastFamilyId: (lastFamilyId) => {
     try { localStorage.setItem('rookery_last_family', lastFamilyId); } catch { /* ignore */ }
     set({ lastFamilyId });
+  },
+  setActiveTrack: (track) => {
+    try {
+      localStorage.setItem(ACTIVE_TRACK_KEY, JSON.stringify(track));
+      localStorage.setItem('rookery_last_family', track.familyId);
+    } catch { /* ignore */ }
+    set({ activeTrack: track, lastFamilyId: track.familyId });
   },
   setPromptContext: (promptContext) => set({ promptContext }),
 }));

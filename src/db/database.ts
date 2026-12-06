@@ -7,6 +7,7 @@ import type {
   Side,
   SparringResultRecord,
   SrsCard,
+  TrackProgressRecord,
 } from '../types/chess';
 
 export interface FavouriteRecord {
@@ -40,6 +41,7 @@ class RookeryDatabase extends Dexie {
   briefingProgress!: EntityTable<BriefingProgressRecord, 'familyId'>;
   sparringResults!: EntityTable<SparringResultRecord, 'id'>;
   analyzedGames!: EntityTable<AnalyzedGameRecord, 'id'>;
+  trackProgress!: EntityTable<TrackProgressRecord, 'key'>;
 
   constructor() {
     super('RookeryDB');
@@ -59,6 +61,17 @@ class RookeryDatabase extends Dexie {
       briefingProgress: 'familyId, completedAt',
       sparringResults: 'id, familyId, side, completedAt',
       analyzedGames: 'id, familyId, source, playedAt, externalId',
+    });
+    this.version(3).stores({
+      favourites: 'familyId, addedAt',
+      srsCards: 'id, familyId, variationId, dueAt',
+      puzzles: 'id, familyId, source, createdAt',
+      evalCache: 'fenKey, updatedAt',
+      userStats: 'key',
+      briefingProgress: 'familyId, completedAt',
+      sparringResults: 'id, familyId, side, completedAt',
+      analyzedGames: 'id, familyId, source, playedAt, externalId',
+      trackProgress: 'key, familyId, side, variationId, updatedAt',
     });
   }
 }
@@ -187,8 +200,89 @@ export async function saveBriefingCompletion(params: {
   return record;
 }
 
+export function makeTrackKey(familyId: string, side: Side, variationId: string): string {
+  return `${familyId}::${side}::${variationId}`;
+}
+
+export async function saveTrackIdeaDone(params: {
+  familyId: string;
+  side: Side;
+  variationId: string;
+  quizScore: number;
+  quizTotal: number;
+}): Promise<TrackProgressRecord> {
+  const key = makeTrackKey(params.familyId, params.side, params.variationId);
+  const existing = await db.trackProgress.get(key);
+  const record: TrackProgressRecord = {
+    key,
+    familyId: params.familyId,
+    side: params.side,
+    variationId: params.variationId,
+    ideaDone: true,
+    completedDeviationIds: existing?.completedDeviationIds ?? [],
+    solvedTacticIds: existing?.solvedTacticIds ?? [],
+    updatedAt: Date.now(),
+  };
+  await db.trackProgress.put(record);
+  await saveBriefingCompletion({
+    familyId: params.familyId,
+    quizScore: params.quizScore,
+    quizTotal: params.quizTotal,
+  });
+  return record;
+}
+
+export async function recordTrackDeviationCompleted(params: {
+  familyId: string;
+  side: Side;
+  variationId: string;
+  deviationVarId: string;
+}): Promise<TrackProgressRecord> {
+  const key = makeTrackKey(params.familyId, params.side, params.variationId);
+  const existing = await db.trackProgress.get(key);
+  const prev = new Set(existing?.completedDeviationIds ?? []);
+  prev.add(params.deviationVarId);
+  const record: TrackProgressRecord = {
+    key,
+    familyId: params.familyId,
+    side: params.side,
+    variationId: params.variationId,
+    ideaDone: existing?.ideaDone ?? false,
+    completedDeviationIds: Array.from(prev),
+    solvedTacticIds: existing?.solvedTacticIds ?? [],
+    updatedAt: Date.now(),
+  };
+  await db.trackProgress.put(record);
+  return record;
+}
+
+export async function recordTrackTacticSolved(params: {
+  familyId: string;
+  side: Side;
+  variationId: string;
+  puzzleId: string;
+}): Promise<TrackProgressRecord> {
+  const key = makeTrackKey(params.familyId, params.side, params.variationId);
+  const existing = await db.trackProgress.get(key);
+  const prev = new Set(existing?.solvedTacticIds ?? []);
+  prev.add(params.puzzleId);
+  const record: TrackProgressRecord = {
+    key,
+    familyId: params.familyId,
+    side: params.side,
+    variationId: params.variationId,
+    ideaDone: existing?.ideaDone ?? false,
+    completedDeviationIds: existing?.completedDeviationIds ?? [],
+    solvedTacticIds: Array.from(prev),
+    updatedAt: Date.now(),
+  };
+  await db.trackProgress.put(record);
+  return record;
+}
+
 export async function saveSparringResult(params: {
   familyId: string;
+  variationId?: string;
   side: Side;
   style: 'club' | 'traps' | 'master';
   accuracy: number;
@@ -198,6 +292,7 @@ export async function saveSparringResult(params: {
   const record: SparringResultRecord = {
     id: `spar-${params.familyId}-${Date.now()}`,
     familyId: params.familyId,
+    variationId: params.variationId,
     side: params.side,
     style: params.style,
     accuracy: Math.max(0, Math.min(100, Math.round(params.accuracy))),

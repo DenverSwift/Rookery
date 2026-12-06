@@ -181,12 +181,65 @@ export interface BriefingProgressRecord {
 export interface SparringResultRecord {
   id: string;
   familyId: string;
+  variationId?: string;
   side: Side;
   style: 'club' | 'traps' | 'master';
   accuracy: number;
   movesPlayed: number;
   punishedBlunders: number;
   completedAt: number;
+}
+
+export interface TrackProgressRecord {
+  /** `${familyId}::${side}::${variationId}` */
+  key: string;
+  familyId: string;
+  side: Side;
+  variationId: string;
+  ideaDone: boolean;
+  completedDeviationIds: string[];
+  solvedTacticIds: string[];
+  updatedAt: number;
+}
+
+export type CourseStageId = 'idea' | 'lines' | 'tactics' | 'deviations' | 'sparring' | 'real_games';
+
+export interface CourseStageItem {
+  id: CourseStageId;
+  order: 1 | 2 | 3 | 4 | 5 | 6;
+  points: number;
+  maxPoints: number;
+  percent: number;
+  done: boolean;
+  locked?: boolean;
+  currentCount: number;
+  targetCount: number;
+}
+
+export interface TrackMasteryResult {
+  trackKey: string;
+  familyId: string;
+  side: Side;
+  variationId: string;
+  totalPercent: number;
+  localPercent: number;
+  realGamesPercent: number;
+  activeStageIndex: number;
+  stages: [
+    CourseStageItem,
+    CourseStageItem,
+    CourseStageItem,
+    CourseStageItem,
+    CourseStageItem,
+    CourseStageItem,
+  ];
+  deviationVariationIds: string[];
+}
+
+export interface ActiveCourseTrack {
+  familyId: string;
+  side: Side;
+  variationId: string;
 }
 
 export interface GameOpeningLeak {

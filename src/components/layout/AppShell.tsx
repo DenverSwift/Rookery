@@ -15,8 +15,12 @@ const LANGS: { id: Lang; label: string }[] = [
 export function AppShell() {
   const t = useT();
   const location = useLocation();
-  const { lang, setLang, setCoachModalOpen, lastFamilyId } = useAppStore();
-  const isOpeningRoute = location.pathname.startsWith('/opening/');
+  const { lang, setLang, setCoachModalOpen, lastFamilyId, activeTrack } = useAppStore();
+  const isCourseRoute =
+    location.pathname.startsWith('/opening/') || location.pathname.startsWith('/train');
+  const activeCourseUrl = `/opening/${encodeURIComponent(
+    activeTrack?.familyId || lastFamilyId || 'sicilian-defense',
+  )}`;
 
   useEffect(() => {
     document.title =
@@ -28,11 +32,11 @@ export function AppShell() {
   }, [lang]);
 
   const navItems = [
-    { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true },
-    { to: `/explore/${lastFamilyId || 'kings-gambit'}`, label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false },
-    { to: '/train', label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false },
-    { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false },
-    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false },
+    { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true, matchCourse: false },
+    { to: `/explore/${lastFamilyId || 'sicilian-defense'}`, label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchCourse: false },
+    { to: activeCourseUrl, label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchCourse: true },
+    { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchCourse: false },
+    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchCourse: false },
   ];
 
   return (
@@ -53,11 +57,11 @@ export function AppShell() {
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.to}
+                key={item.label}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) => {
-                  const active = isActive || (item.to === '/' && isOpeningRoute);
+                  const active = item.matchCourse ? isCourseRoute : isActive;
                   return `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-extrabold transition ${
                     active
                       ? 'bg-[#2e3442] text-white shadow-[0_3px_0_rgba(0,0,0,0.28)]'
@@ -154,18 +158,18 @@ export function AppShell() {
           const Icon = item.icon;
           return (
             <NavLink
-              key={item.to}
+              key={item.label}
               to={item.to}
               end={item.end}
               className={({ isActive }) => {
-                const active = isActive || (item.to === '/' && isOpeningRoute);
+                const active = item.matchCourse ? isCourseRoute : isActive;
                 return `flex flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-extrabold ${
                   active ? 'text-white' : 'text-[#98a4b8]'
                 }`;
               }}
             >
               {({ isActive }) => {
-                const active = isActive || (item.to === '/' && isOpeningRoute);
+                const active = item.matchCourse ? isCourseRoute : isActive;
                 return (
                   <>
                     <Icon

@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   BookmarkPlus,
   Check,
   CheckCircle2,
@@ -23,7 +24,14 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { db, getPuzzleStats, recordActivity, savePuzzleOutcome, saveRushBestScore } from '../db/database';
+import {
+  db,
+  getPuzzleStats,
+  recordActivity,
+  recordTrackTacticSolved,
+  savePuzzleOutcome,
+  saveRushBestScore,
+} from '../db/database';
 import {
   computePuzzleElo,
   getPuzzleSolutionMoves,
@@ -137,6 +145,11 @@ export function PuzzlesPage() {
 
   // Navigation & Filters
   const rawTab = searchParams.get('tab');
+  const fromCourse = searchParams.get('fromCourse') === '1';
+  const courseOpeningId = searchParams.get('opening') || '';
+  const courseVariationId = searchParams.get('variation') || '';
+  const courseSideParam = searchParams.get('side');
+  const courseSide = courseSideParam === 'white' || courseSideParam === 'black' ? courseSideParam : null;
   const [tab, setTab] = useState<PuzzleTab>(
     rawTab === 'saved' || rawTab === 'rush' || rawTab === 'rated' ? rawTab : 'rated',
   );
@@ -436,6 +449,15 @@ export function PuzzlesPage() {
         }
       }
 
+      if (fromCourse && courseOpeningId && courseVariationId && courseSide && solvedCleanly) {
+        void recordTrackTacticSolved({
+          familyId: courseOpeningId,
+          side: courseSide,
+          variationId: courseVariationId,
+          puzzleId: puzzle.id,
+        });
+      }
+
       if (tab === 'rated' && !eloRecordedForCurrent) {
         setEloRecordedForCurrent(true);
         if (solvedCleanly) {
@@ -453,7 +475,11 @@ export function PuzzlesPage() {
     },
     [
       advanceRushNext,
+      courseOpeningId,
+      courseSide,
+      courseVariationId,
       eloRecordedForCurrent,
+      fromCourse,
       pack,
       rushPhase,
       rushScore,
@@ -933,6 +959,22 @@ export function PuzzlesPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {fromCourse && courseOpeningId && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/opening/${encodeURIComponent(courseOpeningId)}?side=${courseSide || 'white'}${
+                      courseVariationId ? `&variation=${encodeURIComponent(courseVariationId)}` : ''
+                    }`,
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+              >
+                <BookOpen className="h-4 w-4 text-[#81b64c]" />
+                <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
+              </button>
+            )}
             <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 font-mono text-sm font-black text-[#4aa3ff]">
               <Trophy className="h-4 w-4" />
               <span>{userRating}</span>
