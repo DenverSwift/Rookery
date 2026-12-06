@@ -101,6 +101,27 @@ export function getOpponentDeviationsForTrack(
 }
 
 /**
+ * Picks the next UNCOMPLETED opponent deviation after `currentId` (or null once ALL deviations are done!).
+ * Never loops back endlessly to already-completed deviations when Stage 4 is finished.
+ */
+export function pickNextIncompleteDeviationId(
+  deviationIds: string[],
+  currentId: string | null | undefined,
+  completedIds: ReadonlySet<string>,
+): string | null {
+  if (deviationIds.length === 0) return null;
+  const curIdx = currentId ? deviationIds.indexOf(currentId) : -1;
+  for (let offset = 1; offset <= deviationIds.length; offset++) {
+    const idx = curIdx >= 0 ? (curIdx + offset) % deviationIds.length : offset - 1;
+    const cand = deviationIds[idx];
+    if (cand && !completedIds.has(cand)) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+/**
  * Computes honest 0..100% 6-stage mastery for ONE specific user track (Opening + Side + Variation).
  *
  * Exact weights (sum = 100%):

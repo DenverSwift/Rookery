@@ -14,7 +14,7 @@ import { loadFamilyTree } from '../data/openingsLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
 import { buildOpeningBriefing } from '../data/openingBriefings';
 import { buildOpeningTrapLesson, getTrapLessonIds } from '../data/openingTrapLessons';
-import { computeTrackMastery } from '../engine/trackMastery';
+import { computeTrackMastery, pickNextIncompleteDeviationId } from '../engine/trackMastery';
 import {
   db,
   getPuzzleStats,
@@ -235,6 +235,37 @@ export function OpeningHubPage() {
     trackMap,
   ]);
 
+  const pickTargetDeviationId = () => {
+    if (!family || !activeVariation || !trackMastery) return activeVariation?.id ?? '';
+    const key = makeTrackKey(family.id, selectedSide, activeVariation.id);
+    const doneSet = new Set<string>(trackMap[key]?.completedDeviationIds ?? []);
+    for (const devId of trackMastery.deviationVariationIds) {
+      if (srsCards.some((c) => c.familyId === family.id && c.variationId === devId && c.side === selectedSide && c.reps >= 1)) {
+        doneSet.add(devId);
+      }
+    }
+    return (
+      pickNextIncompleteDeviationId(trackMastery.deviationVariationIds, null, doneSet) ??
+      trackMastery.deviationVariationIds[0] ??
+      activeVariation.id
+    );
+  };
+
+  useEffect(() => {
+    if (loading || !family || !activeVariation) return;
+    if (searchParams.get('launch') !== 'traps') return;
+    setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
+    if (trapLesson) {
+      setActiveLessonMode('traps');
+    } else {
+      navigate(
+        `/puzzles?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
+          activeVariation.id,
+        )}&side=${selectedSide}&fromCourse=1`,
+      );
+    }
+  }, [activeVariation, family, loading, navigate, searchParams, selectedSide, setSearchParams, trapLesson]);
+
   const launchStage = (stageId: CourseStageId) => {
     if (!family || !activeVariation || !trackMastery) return;
     const targetStage = trackMastery.stages.find((s) => s.id === stageId);
@@ -256,10 +287,10 @@ export function OpeningHubPage() {
         navigate(`/puzzles?${baseQuery}`);
       }
     } else if (stageId === 'deviations') {
-      const firstDev = trackMastery.deviationVariationIds[0] ?? activeVariation.id;
+      const targetDev = pickTargetDeviationId();
       navigate(
         `/train?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
-          firstDev,
+          targetDev,
         )}&side=${selectedSide}&mode=learn&stage=deviations&trackVar=${encodeURIComponent(
           activeVariation.id,
         )}&fromCourse=1`,
@@ -308,10 +339,10 @@ export function OpeningHubPage() {
     setSelectedStageId(null);
     setActiveLessonMode(null);
     if (goToDeviations) {
-      const firstDev = trackMastery.deviationVariationIds[0] ?? activeVariation.id;
+      const targetDev = pickTargetDeviationId();
       navigate(
         `/train?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
-          firstDev,
+          targetDev,
         )}&side=${selectedSide}&mode=learn&stage=deviations&trackVar=${encodeURIComponent(
           activeVariation.id,
         )}&fromCourse=1`,

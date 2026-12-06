@@ -30,12 +30,13 @@ import {
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
 import {
   db,
+  makeTrackKey,
   normalizeFenKey,
   recordActivity,
   recordTrackDeviationCompleted,
   saveSparringResult,
 } from '../db/database';
-import { getOpponentDeviationsForTrack } from '../engine/trackMastery';
+import { getOpponentDeviationsForTrack, pickNextIncompleteDeviationId } from '../engine/trackMastery';
 import {
   creditLearnedSrsCard,
   ensureSrsCardsForVariation,
@@ -143,6 +144,7 @@ export function TrainerPage() {
   const [lineUsedFullHintOrError, setLineUsedFullHintOrError] = useState(false);
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
   const [completedLineIds, setCompletedLineIds] = useState<Set<string>>(() => new Set());
+  const [completedDeviationIds, setCompletedDeviationIds] = useState<Set<string>>(() => new Set());
   const branchMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Practice SRS state
@@ -1601,9 +1603,45 @@ export function TrainerPage() {
     status,
   ]);
 
+  const deviationVariations = useMemo(() => {
+    if (stageParam !== 'deviations' || !family || !activeVariation) return [];
+    const baseVar = family.variations.find((v) => v.id === trackVarParam) ?? activeVariation;
+    return getOpponentDeviationsForTrack(family, baseVar, playSide);
+  }, [activeVariation, family, playSide, stageParam, trackVarParam]);
+
+  // Load persisted Stage 4 completed deviations (trackProgress + already-practiced SRS)
+  useEffect(() => {
+    if (!isDeviationsStage || !family || !activeVariation) return;
+    let alive = true;
+    const trackVarId = trackVarParam || activeVariation.id;
+    const key = makeTrackKey(family.id, playSide, trackVarId);
+    void Promise.all([
+      db.trackProgress.get(key),
+      db.srsCards.where('familyId').equals(family.id).toArray(),
+    ]).then(([tp, cards]) => {
+      if (!alive) return;
+      const done = new Set<string>(tp?.completedDeviationIds ?? []);
+      for (const dev of deviationVariations) {
+        if (cards.some((c) => c.variationId === dev.id && c.side === playSide && c.reps >= 1)) {
+          done.add(dev.id);
+        }
+      }
+      setCompletedDeviationIds(done);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeVariation, deviationVariations, family, isDeviationsStage, playSide, trackVarParam]);
+
   // Persist completed Opponent Deviation line for Track Mastery (Stage 4)
   useEffect(() => {
     if (stageParam !== 'deviations' || status !== 'complete' || !family || !activeVariation) return;
+    setCompletedDeviationIds((prev) => {
+      if (prev.has(activeVariation.id)) return prev;
+      const next = new Set(prev);
+      next.add(activeVariation.id);
+      return next;
+    });
     void recordTrackDeviationCompleted({
       familyId: family.id,
       side: playSide,
@@ -1612,17 +1650,32 @@ export function TrainerPage() {
     });
   }, [activeVariation, family, playSide, stageParam, status, trackVarParam]);
 
-  const deviationVariations = useMemo(() => {
-    if (stageParam !== 'deviations' || !family || !activeVariation) return [];
-    const baseVar = family.variations.find((v) => v.id === trackVarParam) ?? activeVariation;
-    return getOpponentDeviationsForTrack(family, baseVar, playSide);
-  }, [activeVariation, family, playSide, stageParam, trackVarParam]);
+  const effectiveCompletedDeviations = useMemo(() => {
+    const next = new Set(completedDeviationIds);
+    if (isDeviationsStage && status === 'complete' && activeVariation) {
+      next.add(activeVariation.id);
+    }
+    return next;
+  }, [activeVariation, completedDeviationIds, isDeviationsStage, status]);
 
-  const nextDeviationVarId = useMemo(() => {
-    if (deviationVariations.length <= 1 || !activeVariation) return null;
-    const idx = deviationVariations.findIndex((d) => d.id === activeVariation.id);
-    return deviationVariations[(idx + 1) % deviationVariations.length]?.id ?? null;
-  }, [activeVariation, deviationVariations]);
+  const nextDeviationVar = useMemo(() => {
+    if (!isDeviationsStage || deviationVariations.length === 0) return null;
+    const nextId = pickNextIncompleteDeviationId(
+      deviationVariations.map((d) => d.id),
+      activeVariation?.id,
+      effectiveCompletedDeviations,
+    );
+    return nextId ? (deviationVariations.find((d) => d.id === nextId) ?? null) : null;
+  }, [activeVariation?.id, deviationVariations, effectiveCompletedDeviations, isDeviationsStage]);
+
+  const allLearnLinesCompleted = useMemo(() => {
+    if (mode !== 'learn' || trainingLines.length === 0) return false;
+    const done = new Set(completedLineIds);
+    if (status === 'complete' && activeTrainingLine) {
+      done.add(activeTrainingLine.id);
+    }
+    return trainingLines.every((ln) => done.has(ln.id));
+  }, [activeTrainingLine, completedLineIds, mode, status, trainingLines]);
 
   const activeVariationTitle = activeVariation
     ? localizeVariationName(activeVariation.name, lang)
@@ -1827,11 +1880,12 @@ export function TrainerPage() {
               </div>
             </div>
 
-            {/* Stage 4: Compact sibling opponent-deviation switcher (ONLY relevant sidelines!) */}
+            {/* Stage 4: Compact sibling opponent-deviation switcher (ONLY relevant sidelines + done checkmarks!) */}
             {stageParam === 'deviations' && deviationVariations.length > 1 && (
               <div className="flex flex-wrap gap-1.5">
                 {deviationVariations.map((dev) => {
                   const isSelected = activeVariation?.id === dev.id;
+                  const isDone = effectiveCompletedDeviations.has(dev.id);
                   return (
                     <button
                       key={dev.id}
@@ -1848,13 +1902,21 @@ export function TrainerPage() {
                           fromCourse: '1',
                         });
                       }}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-black transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                         isSelected
                           ? 'bg-[#81b64c] text-white shadow-[0_2px_0_#5c8a31]'
-                          : 'bg-[#1b1f27] text-[#98a4b8] hover:bg-[#2e3442] hover:text-white'
+                          : isDone
+                            ? 'bg-[#223225] text-[#b0ec74] hover:bg-[#2a3f2d] hover:text-white'
+                            : 'bg-[#1b1f27] text-[#98a4b8] hover:bg-[#2e3442] hover:text-white'
                       }`}
                     >
-                      {localizeVariationName(dev.name, lang)}
+                      {isDone && (
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-[#81b64c]'}`}
+                          strokeWidth={3}
+                        />
+                      )}
+                      <span>{localizeVariationName(dev.name, lang)}</span>
                     </button>
                   );
                 })}
@@ -3208,31 +3270,76 @@ export function TrainerPage() {
               </>
             ) : mode === 'learn' ? (
               <>
-                {stageParam === 'deviations' && nextDeviationVarId ? (
+                {stageParam === 'deviations' ? (
+                  nextDeviationVar ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedVarId(nextDeviationVar.id);
+                        setSearchParams({
+                          opening: selectedFamilyId,
+                          variation: nextDeviationVar.id,
+                          side: playSide,
+                          mode: 'learn',
+                          stage: 'deviations',
+                          trackVar: trackVarParam,
+                          fromCourse: '1',
+                        });
+                      }}
+                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
+                    >
+                      <span className="truncate">
+                        {lang === 'ru'
+                          ? `Далее: ${localizeVariationName(nextDeviationVar.name, 'ru')}`
+                          : lang === 'uk'
+                            ? `Далі: ${localizeVariationName(nextDeviationVar.name, 'uk')}`
+                            : `Next: ${nextDeviationVar.name}`}
+                      </span>
+                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const mainVarId = trackVarParam || activeVariation?.id || '';
+                        setSelectedVarId(mainVarId);
+                        setMode('sparring');
+                        setSearchParams({
+                          opening: selectedFamilyId,
+                          variation: mainVarId,
+                          side: playSide,
+                          mode: 'sparring',
+                          stage: 'sparring',
+                          fromCourse: '1',
+                        });
+                      }}
+                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
+                    >
+                      <Swords className="h-4.5 w-4.5 shrink-0" />
+                      <span className="truncate">
+                        {lang === 'ru'
+                          ? 'К игре против бота'
+                          : lang === 'uk'
+                            ? 'До гри проти бота'
+                            : 'Start Bot Sparring'}
+                      </span>
+                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
+                    </button>
+                  )
+                ) : stageParam === 'lines' && fromCourse && allLearnLinesCompleted ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedVarId(nextDeviationVarId);
-                      setSearchParams({
-                        opening: selectedFamilyId,
-                        variation: nextDeviationVarId,
-                        side: playSide,
-                        mode: 'learn',
-                        stage: 'deviations',
-                        trackVar: trackVarParam,
-                        fromCourse: '1',
-                      });
-                    }}
-                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                    onClick={() => navigate(`${courseBackUrl}&launch=traps`)}
+                    className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
                   >
-                    <span>
+                    <span className="truncate">
                       {lang === 'ru'
-                        ? 'Следующий ответ соперника'
+                        ? 'К ловушкам и тактике'
                         : lang === 'uk'
-                          ? 'Наступна відповідь суперника'
-                          : 'Next Opponent Deviation'}
+                          ? 'До пасток і тактики'
+                          : 'Next: Traps & Tactics'}
                     </span>
-                    <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                    <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
                   </button>
                 ) : (
                   <>

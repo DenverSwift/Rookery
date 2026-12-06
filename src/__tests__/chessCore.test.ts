@@ -12,7 +12,11 @@ import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import { computeLibraryMasteryMap, computeOpeningMastery } from '../engine/masteryEngine';
-import { computeTrackMastery, getOpponentDeviationsForTrack } from '../engine/trackMastery';
+import {
+  computeTrackMastery,
+  getOpponentDeviationsForTrack,
+  pickNextIncompleteDeviationId,
+} from '../engine/trackMastery';
 import { parsePgnGames } from '../engine/gameImporter';
 import {
   aggregateOpeningLeaks,
@@ -1204,6 +1208,11 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     expect(devIds).not.toContain('nyezhmetdinov-rossolimo-attack');
     expect(devIds).toContain('closed');
     expect(devIds).toContain('alapin-variation');
+    // Stage 4 progression must advance through incomplete deviations and return null once all 3 are done (NEVER loop!)
+    expect(pickNextIncompleteDeviationId(devIds, devIds[0], new Set([devIds[0]]))).toBe(devIds[1]);
+    expect(pickNextIncompleteDeviationId(devIds, devIds[1], new Set([devIds[0], devIds[1]]))).toBe(devIds[2]);
+    expect(pickNextIncompleteDeviationId(devIds, devIds[2], new Set(devIds))).toBeNull();
+    expect(pickNextIncompleteDeviationId(devIds, null, new Set([devIds[0]]))).toBe(devIds[1]);
     // Every selected Black Dragon Anti-Sicilian must have handcrafted curated move-by-move coaching from Move 1!
     for (const dev of devs) {
       const lines = getCuratedRepertoireLines('sicilian-defense', dev.id, 'black');
