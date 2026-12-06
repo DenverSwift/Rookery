@@ -47,6 +47,7 @@ import {
   findRootTrieNodeByMoves,
   getRootOpeningData,
   replayMovesFromStart,
+  resolveCrossFamilyMove,
   type RootTrieNode,
 } from '../utils/openingRouter';
 import {
@@ -702,6 +703,26 @@ export function ExplorerPage() {
           handleSelectTreeNode(v.id, matchedNode);
           return true;
         }
+      }
+
+      // 3. Cross-family book transition: if this move enters another known opening family
+      //    (e.g., 1. e4 e5 2. f4 -> King's Gambit, or 3...d5 -> Grünfeld) or a shared Root Trie
+      //    crossroad (e.g., 1. e4 e5 while inside Rat Defense), transition seamlessly as Book!
+      const fullUcis = [
+        ...family.rootMoves.map((m) => m.uci),
+        ...activeNodePath.map((n) => n.uci),
+        uci,
+      ];
+      const crossMatch = resolveCrossFamilyMove(allFamilies, fullUcis, family.id);
+      if (crossMatch?.kind === 'family') {
+        navigate(`/explore/${crossMatch.family.id}`, { state: { preserveOrientation: orientation } });
+        return true;
+      }
+      if (crossMatch?.kind === 'trie') {
+        navigate('/explore/start', {
+          state: { freeMoves: crossMatch.ucis, preserveOrientation: orientation },
+        });
+        return true;
       }
 
       if (!targetVarId) return false;

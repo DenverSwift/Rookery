@@ -217,6 +217,30 @@ export function findOpeningFamilyByMoves(
 }
 
 /**
+ * Resolves a full UCI move sequence played while exploring inside an existing family
+ * when the move isn't present in that family's own tree:
+ * - transitions to another matching opening family (e.g. `1. e4 e5 2. f4` -> King's Gambit), or
+ * - transitions to the shared Root Opening Trie (e.g. `1. e4 e5` from Rat Defense)
+ * so genuine book theory is never misclassified as an off-book mistake.
+ */
+export function resolveCrossFamilyMove(
+  families: OpeningFamilySummary[],
+  fullUcis: string[],
+  currentFamilyId?: string,
+): { kind: 'family'; family: OpeningFamilySummary } | { kind: 'trie'; ucis: string[] } | null {
+  if (!fullUcis.length) return null;
+  const matched = findOpeningFamilyByMoves(families, fullUcis);
+  if (matched && matched.id !== currentFamilyId) {
+    return { kind: 'family', family: matched };
+  }
+  const { trie } = getRootOpeningData(families);
+  if (findRootTrieNodeByMoves(trie, fullUcis)) {
+    return { kind: 'trie', ucis: fullUcis };
+  }
+  return null;
+}
+
+/**
  * Checks whether any opening family in the 108-family catalog starts with `uciMoves`
  * and continues deeper (so free-board navigation should keep exploring down the trie).
  */

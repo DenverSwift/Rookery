@@ -24,18 +24,19 @@ export function AppShell() {
     coachId,
     setCoachModalOpen,
     setCoachPickerOpen,
-    lastFamilyId,
   } = useAppStore();
   const coachName = getCoachName(coachId, lang);
   const isFromCourse = new URLSearchParams(location.search).get('fromCourse') === '1';
   const isCourseRoute = location.pathname.startsWith('/opening/') || isFromCourse;
+  const isExplorerRoute = location.pathname.startsWith('/explore') && !isFromCourse;
   const isTrainRoute = location.pathname.startsWith('/train') && !isFromCourse;
 
   const isNavItemActive = (
-    matchKind: 'openings' | 'train' | 'default',
+    matchKind: 'openings' | 'explorer' | 'train' | 'default',
     isActive: boolean,
   ): boolean => {
     if (matchKind === 'openings') return isActive || isCourseRoute;
+    if (matchKind === 'explorer') return isExplorerRoute;
     if (matchKind === 'train') return isTrainRoute;
     return isActive && !isFromCourse;
   };
@@ -51,7 +52,7 @@ export function AppShell() {
 
   const navItems = [
     { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true, matchKind: 'openings' as const },
-    { to: `/explore/${lastFamilyId || 'sicilian-defense'}`, label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchKind: 'default' as const },
+    { to: '/explore/start', label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchKind: 'explorer' as const },
     { to: '/train', label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchKind: 'train' as const },
     { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchKind: 'default' as const },
     { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchKind: 'default' as const },

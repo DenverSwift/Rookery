@@ -36,7 +36,7 @@ import {
 } from '../data/openingTrapLessons';
 import { getCoachTrainerSpeech } from '../data/coaches';
 import { normalizeSanForLookup, parseSingleMoveSan, resolveMovesInText } from '../components/chess/RichChessText';
-import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
+import { findOpeningFamilyByMoves, getRootOpeningData, resolveCrossFamilyMove } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
 import {
@@ -594,6 +594,28 @@ describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => 
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'])?.id).toBe('italian-game');
     expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'g7g6', 'b1c3'])?.id).toBe('kings-indian-defense');
     expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'e7e6', 'b1c3', 'f8b4'])?.id).toBe('nimzo-indian-defense');
+
+    // Cross-family transitions rescue users out of 1-ply families (e.g. Rat Defense -> 1...e5 -> 2. f4 King's Gambit!)
+    expect(resolveCrossFamilyMove(index.families, ['e2e4', 'e7e5'], 'rat-defense')).toEqual({
+      kind: 'trie',
+      ucis: ['e2e4', 'e7e5'],
+    });
+    const kgTransition = resolveCrossFamilyMove(index.families, ['e2e4', 'e7e5', 'f2f4'], 'rat-defense');
+    expect(kgTransition?.kind).toBe('family');
+    if (kgTransition?.kind === 'family') {
+      expect(kgTransition.family.id).toBe('kings-gambit');
+    }
+    const grunfeldTransition = resolveCrossFamilyMove(
+      index.families,
+      ['d2d4', 'g8f6', 'c2c4', 'g7g6', 'b1c3', 'd7d5'],
+      'kings-indian-defense',
+    );
+    expect(grunfeldTransition?.kind).toBe('family');
+    if (grunfeldTransition?.kind === 'family') {
+      expect(grunfeldTransition.family.id).toBe('grunfeld-defense');
+    }
+    // Truly off-book moves still return null for live Stockfish evaluation
+    expect(resolveCrossFamilyMove(index.families, ['e2e4', 'c7c5', 'a2a4'], 'sicilian-defense')).toBeNull();
   });
 
   it('merges Sicilian variations without duplicate moves, tracks deep off-book branches cleanly, and guarantees zero card overlaps', () => {
