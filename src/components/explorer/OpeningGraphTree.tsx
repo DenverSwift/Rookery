@@ -341,6 +341,8 @@ export function OpeningGraphTree({
   const [expandedDepthNodes, setExpandedDepthNodes] = useState<Set<string>>(new Set());
   const [camera, setCamera] = useState({ x: 0, y: 24, scale: compact ? 0.9 : 1 });
   const [isPanning, setIsPanning] = useState(false);
+  const [isWheelActive, setIsWheelActive] = useState(false);
+  const wheelTimerRef = useRef<number | null>(null);
 
   const panRef = useRef<{
     active: boolean;
@@ -401,30 +403,66 @@ export function OpeningGraphTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNodeId, root.id, expanded, nodes.length]);
 
-  // Non-passive wheel zoom around cursor
+  // Miro / Figma touchpad & mouse wheel controls:
+  //  - 2-finger touchpad swipe (or plain wheel): 1:1 smooth pan (deltaX, deltaY)
+  //  - Touchpad pinch-to-zoom (ctrlKey/metaKey) or Ctrl+Wheel: smooth exponential zoom around cursor
+  //  - Shift+Wheel: horizontal pan on discrete mouse wheels
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = vp.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
+      e.stopPropagation();
 
-      setCamera((prev) => {
-        const factor = e.deltaY < 0 ? 1.1 : 0.91;
-        const nextScale = Math.max(0.5, Math.min(1.5, prev.scale * factor));
-        const worldX = (mouseX - prev.x) / prev.scale;
-        const worldY = (mouseY - prev.y) / prev.scale;
-        return {
-          scale: nextScale,
-          x: mouseX - worldX * nextScale,
-          y: mouseY - worldY * nextScale,
-        };
-      });
+      // Disable CSS easing during active wheel gestures so 60Hz trackpad pan/pinch feels 1:1 instant
+      setIsWheelActive(true);
+      if (wheelTimerRef.current !== null) {
+        window.clearTimeout(wheelTimerRef.current);
+      }
+      wheelTimerRef.current = window.setTimeout(() => {
+        setIsWheelActive(false);
+        wheelTimerRef.current = null;
+      }, 140);
+
+      const scaleUnit = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
+      const dx = e.deltaX * scaleUnit;
+      const dy = e.deltaY * scaleUnit;
+
+      if (e.ctrlKey || e.metaKey) {
+        // Pinch-to-zoom on touchpad or Ctrl+Wheel -> smooth exponential zoom around cursor
+        const rect = vp.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        setCamera((prev) => {
+          const factor = Math.exp(-dy * 0.0085);
+          const nextScale = Math.max(0.45, Math.min(1.6, prev.scale * factor));
+          const worldX = (mouseX - prev.x) / prev.scale;
+          const worldY = (mouseY - prev.y) / prev.scale;
+          return {
+            scale: nextScale,
+            x: mouseX - worldX * nextScale,
+            y: mouseY - worldY * nextScale,
+          };
+        });
+      } else {
+        // 2-finger trackpad swipe (all directions) or mouse scroll -> Miro-style pan
+        const panX = e.shiftKey && dx === 0 ? dy : dx;
+        const panY = e.shiftKey && dx === 0 ? 0 : dy;
+        setCamera((prev) => ({
+          ...prev,
+          x: prev.x - panX,
+          y: prev.y - panY,
+        }));
+      }
     };
     vp.addEventListener('wheel', onWheel, { passive: false });
-    return () => vp.removeEventListener('wheel', onWheel);
+    return () => {
+      vp.removeEventListener('wheel', onWheel);
+      if (wheelTimerRef.current !== null) {
+        window.clearTimeout(wheelTimerRef.current);
+      }
+    };
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -488,7 +526,7 @@ export function OpeningGraphTree({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className={`relative h-full w-full overflow-hidden rounded-2xl bg-[#181c24] select-none ${
+      className={`relative h-full w-full touch-none overscroll-none overflow-hidden rounded-2xl bg-[#181c24] select-none ${
         isPanning ? 'cursor-grabbing' : 'cursor-grab'
       } ${className}`}
       style={{
@@ -549,7 +587,7 @@ export function OpeningGraphTree({
         className="absolute top-0 left-0 origin-top-left"
         style={{
           transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
-          transition: isPanning ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: isPanning || isWheelActive ? 'none' : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {/* Vertical Top-Down SVG Bezier Edges */}
