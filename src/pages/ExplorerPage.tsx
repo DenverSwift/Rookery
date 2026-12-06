@@ -8,10 +8,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   Flame,
   GitBranch,
   LayoutGrid,
   ListTree,
+  Minimize2,
   Network,
   RotateCcw,
 } from 'lucide-react';
@@ -79,6 +82,19 @@ export function ExplorerPage() {
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
   const [loading, setLoading] = useState(!isFreeStartMode);
   const [graphExpanded, setGraphExpanded] = useState(false);
+  const [pipHidden, setPipHidden] = useState(false);
+
+  // Allow pressing Escape to exit fullscreen graph cleanly
+  useEffect(() => {
+    if (!graphExpanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setGraphExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [graphExpanded]);
 
   // Free start-from-move-1 state (choose 1st move directly on board!)
   const [freeMoves, setFreeMoves] = useState<string[]>(() => {
@@ -1015,18 +1031,161 @@ export function ExplorerPage() {
     })),
   ];
 
+  // True Fullscreen Tree Canvas Mode (edge-to-edge Miro-style canvas + floating live PiP chessboard)
+  if (graphExpanded && (isFreeStartMode || treeViewMode === 'graph')) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#161921]">
+        <OpeningGraphTree
+          root={graphRoot}
+          activeNodeId={graphActiveId}
+          activePathIds={graphActivePathIds}
+          perspective={orientation}
+          onSelectNode={handleSelectGraphNode}
+          expanded
+          onToggleExpand={() => setGraphExpanded(false)}
+          className="rounded-none"
+        />
+
+        {/* Floating Top-Left Control Bar (Opening Picker + Train CTA + Exit Fullscreen) */}
+        <div className="pointer-events-auto absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl bg-[#202530] p-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+          <CustomSelect
+            value={isFreeStartMode ? 'start' : (family?.id ?? 'start')}
+            onChange={(val) => {
+              if (val === 'start') {
+                navigate('/explore/start', { state: { freeMoves: [] } });
+              } else {
+                navigate(`/explore/${val}`);
+              }
+            }}
+            ariaLabel="Opening"
+            searchPlaceholder={t.library.searchPlaceholder}
+            className="w-[220px] sm:w-[270px]"
+            options={selectOptions}
+          />
+
+          {family && (
+            <button
+              type="button"
+              onClick={() => {
+                setGraphExpanded(false);
+                navigate(
+                  `/train?opening=${encodeURIComponent(family.id)}${
+                    activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
+                  }`,
+                );
+              }}
+              className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+            >
+              <Flame className="h-4 w-4 fill-current" />
+              <span className="hidden sm:inline">{t.explorer.trainBtn}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setGraphExpanded(false)}
+            className="btn-tactile btn-slate flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-black"
+            title={`${t.explorer.collapseGraph} (Esc)`}
+          >
+            <Minimize2 className="h-4 w-4" />
+            <span className="hidden md:inline">{t.explorer.collapseGraph}</span>
+          </button>
+        </div>
+
+        {/* Floating Bottom-Left Interactive Picture-in-Picture Board (collapsible) */}
+        <div className="pointer-events-auto absolute bottom-12 left-3 z-30">
+          {pipHidden ? (
+            <button
+              type="button"
+              onClick={() => setPipHidden(false)}
+              className="btn-tactile btn-slate flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-black shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+            >
+              <Eye className="h-4 w-4 text-[#cbd5e1]" />
+              <span>{evalBadgeText}</span>
+            </button>
+          ) : (
+            <div className="flex w-[248px] flex-col gap-2 rounded-2xl bg-[#202530] p-2.5 shadow-[0_16px_42px_rgba(0,0,0,0.65)]">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {feedback && <MoveRatingBadge rating={feedback.rating} size="xs" />}
+                  <span className="truncate font-mono text-xs font-black text-white">
+                    {feedback ? feedback.headline : family?.rootPgn || t.explorer.startPosition}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded-md bg-[#161921] px-1.5 py-0.5 font-mono text-[11px] font-black text-[#dce4f0]">
+                    {evalBadgeText}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPipHidden(true)}
+                    className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#2e3442] text-[#98a4b8] hover:text-white"
+                    title="Hide board"
+                    aria-label="Hide board"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <ChessBoard
+                fen={currentFen}
+                orientation={orientation}
+                lastMove={lastMove}
+                moveRating={moveRatingBadge}
+                arrows={boardArrows}
+                onMove={handleBoardMove}
+              />
+
+              <div className="grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  title={t.explorer.reset}
+                  className="btn-tactile btn-slate flex h-8 items-center justify-center rounded-lg"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.6} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStepBack}
+                  disabled={!canStepBack}
+                  title={t.explorer.prev}
+                  className="btn-tactile btn-slate flex h-8 items-center justify-center rounded-lg disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.8} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStepForward}
+                  title={t.explorer.next}
+                  className="btn-tactile btn-slate flex h-8 items-center justify-center rounded-lg"
+                >
+                  <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
+                  title={t.explorer.flip}
+                  aria-label={t.explorer.flip}
+                  className="btn-tactile btn-slate flex h-8 items-center justify-center rounded-lg"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5" strokeWidth={2.6} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com EvalBar + Animated Board */}
       <div className="flex w-full shrink-0 items-stretch justify-center gap-2.5 lg:w-auto">
         <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
-        <div
-          className={
-            graphExpanded
-              ? 'w-full max-w-[520px] lg:w-[min(calc(100vh-36px),calc(100vw-860px),560px)] lg:max-w-none'
-              : 'w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none'
-          }
-        >
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none">
           <ChessBoard
             fen={currentFen}
             orientation={orientation}
@@ -1039,11 +1198,7 @@ export function ExplorerPage() {
       </div>
 
       {/* RIGHT: Tall Unified Chess.com-style Inspector Panel with Top-Down Opening Graph */}
-      <section
-        className={`flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] ${
-          graphExpanded ? 'lg:min-w-[560px] lg:max-w-[780px]' : 'lg:min-w-[390px] lg:max-w-[560px]'
-        }`}
-      >
+      <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[390px] lg:max-w-[560px]">
         {/* Panel Header: Opening Switcher (incl. Free Move 1!) + Train CTA + View Mode Toggle */}
         <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-4 py-3">
           <div className="flex items-center gap-2">

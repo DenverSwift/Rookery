@@ -90,6 +90,7 @@ export function buildVisibleHierarchy(
   expandedParents: Set<string>,
   expandedDepthNodes: Set<string>,
   compact: boolean,
+  wide = false,
 ): VisibleWrapper {
   const visit = (
     node: GraphTreeNode,
@@ -136,21 +137,27 @@ export function buildVisibleHierarchy(
     }
 
     const showAllSiblings = expandedParents.has(node.id);
-    // Active node gets full next-move fanout; ancestor forks stay lean so the spine stays readable
+    // Active node gets full next-move fanout (wider in fullscreen); ancestor forks stay lean so the spine stays readable
     const limit = isActive
       ? compact
         ? 3
-        : 4
+        : wide
+          ? 6
+          : 4
       : depth === 0
         ? compact
           ? 3
-          : 4
+          : wide
+            ? 6
+            : 4
         : compact
           ? 2
-          : 3;
+          : wide
+            ? 4
+            : 3;
 
-    // Preview lookahead under a non-active main-line child shows at most 2 top replies
-    const effectiveLimit = !isOnPath && !hasImportantDescendant ? 2 : limit;
+    // Preview lookahead under a non-active main-line child shows at most 2 top replies (3 in fullscreen)
+    const effectiveLimit = !isOnPath && !hasImportantDescendant ? (wide ? 3 : 2) : limit;
 
     const activeChild = node.children.find((c) => activePathIds.has(c.id) || c.id === activeNodeId);
     const tempChildren = node.children.filter((c) => c.isTemp && c.id !== activeChild?.id);
@@ -368,9 +375,10 @@ export function OpeningGraphTree({
       expandedParents,
       expandedDepthNodes,
       compact,
+      expanded,
     );
     return computeTopDownLayout(hierarchy);
-  }, [activeNodeId, activePathIds, compact, expandedDepthNodes, expandedParents, root]);
+  }, [activeNodeId, activePathIds, compact, expanded, expandedDepthNodes, expandedParents, root]);
 
   // Smoothly center camera on active node (frames children below when present, or recent chain above when leaf)
   const focusActiveNode = useCallback(
