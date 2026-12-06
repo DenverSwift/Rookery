@@ -465,11 +465,11 @@ export function TrainerPage() {
 
   const prevOpponentSan = useMemo(() => {
     if (mode === 'learn' && stepIdx > 0) return currentLine[stepIdx - 1]?.san;
-    if (mode === 'practice' && currentCard?.lineMoves.length) {
-      return currentCard.lineMoves[currentCard.lineMoves.length - 1]?.san;
+    if (mode === 'practice' && currentCard && currentCard.lineMoves.length >= 2) {
+      return currentCard.lineMoves[currentCard.lineMoves.length - 2]?.san;
     }
     return undefined;
-  }, [currentCard?.lineMoves, currentLine, mode, stepIdx]);
+  }, [currentCard, currentLine, mode, stepIdx]);
 
   // Position-aware strategic idea hint for Learn mode (teaches entry setup & defends concrete threats!)
   const ideaHint = useMemo(() => {
@@ -563,20 +563,34 @@ export function TrainerPage() {
   }, [expectedUci, hintLevel, mode, status]);
 
   const advanceNextCard = useCallback(() => {
-    clearFeedbackOverlays();
+    clearPendingTimers();
+    setVerdict(null);
+    setRefutationShown(false);
+    setRefutationArrow(null);
+    setPuzzleSaved(false);
     setHintLevel(0);
     setRatingBadge(null);
-    setLastMove(null);
     setCardHadError(false);
 
     if (cardIdx + 1 < srsCards.length) {
+      const nextCard = srsCards[cardIdx + 1];
+      const prevOpp =
+        nextCard && nextCard.lineMoves.length >= 2
+          ? nextCard.lineMoves[nextCard.lineMoves.length - 2]
+          : null;
+      setOverrideFen(null);
       setCardIdx((c) => c + 1);
+      setLastMove(prevOpp ? { from: prevOpp.uci.slice(0, 2), to: prevOpp.uci.slice(2, 4) } : null);
+      if (prevOpp) {
+        playMoveSound(prevOpp.san.includes('x'));
+      }
       setStatus('turn');
     } else {
+      // Keep overrideFen on the final card so the player's winning move stays on the board!
       setStatus('complete');
       playSuccessSound();
     }
-  }, [cardIdx, clearFeedbackOverlays, srsCards.length]);
+  }, [cardIdx, clearPendingTimers, srsCards]);
 
   const handleRetryAfterMistake = useCallback(() => {
     actionEpochRef.current += 1;
@@ -840,12 +854,14 @@ export function TrainerPage() {
         setHintLevel(0);
 
         if (mode === 'practice' && currentCard) {
+          // Immediately place/animate the player's piece onto the target square BEFORE advancing to opponent's reply!
+          setOverrideFen(fenAfter);
           setStatus('correct');
           void gradeSrsCard(currentCard, !cardHadError).then((updated) => {
             setSrsCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
           });
           void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
-          opponentTimerRef.current = window.setTimeout(advanceNextCard, 680);
+          opponentTimerRef.current = window.setTimeout(advanceNextCard, 520);
         } else {
           // Learn mode step advance
           if (stepIdx + 1 >= currentLine.length) {
@@ -1162,7 +1178,7 @@ export function TrainerPage() {
       }
     } else {
       const steps =
-        mode === 'learn' ? playedStepsInLearn : (currentCard?.lineMoves ?? []);
+        mode === 'learn' ? playedStepsInLearn : (currentCard ? currentCard.lineMoves.slice(0, -1) : []);
       for (const s of steps) {
         const id = `tr-st-${s.ply}-${s.uci}`;
         const node: GraphTreeNode = {
@@ -1710,9 +1726,9 @@ export function TrainerPage() {
                 </p>
               )}
 
-              {currentCard && currentCard.lineMoves.length > 0 && (
+              {currentCard && currentCard.lineMoves.length > 1 && (
                 <div className="flex flex-wrap justify-center gap-1.5">
-                  {currentCard.lineMoves.slice(-6).map((m) => (
+                  {currentCard.lineMoves.slice(0, -1).slice(-6).map((m) => (
                     <span
                       key={`${m.ply}-${m.uci}`}
                       className="rounded-lg bg-[#242934] px-2 py-0.5 font-mono text-xs font-extrabold text-[#c8d2e3]"
