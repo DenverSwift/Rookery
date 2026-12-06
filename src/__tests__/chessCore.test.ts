@@ -727,6 +727,20 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
               expect(proofC.fen()).toBe(pm.fen);
             }
           }
+          if (step.deepDives) {
+            for (const dd of step.deepDives) {
+              expect(dd.question.length).toBeGreaterThan(8);
+              expect(dd.answer.length).toBeGreaterThan(20);
+              if (dd.proofDemo) {
+                const proofC = new Chess(dd.proofDemo.startFen);
+                for (const pm of dd.proofDemo.moves) {
+                  const m = proofC.move({ from: pm.from, to: pm.to });
+                  expect(m, `Illegal deepDive proof move ${pm.san} in ${key}`).not.toBeNull();
+                  expect(proofC.fen()).toBe(pm.fen);
+                }
+              }
+            }
+          }
           if (step.kind === 'move_challenge') {
             expect(chess.turn() === 'w' ? 'white' : 'black', `Wrong turn in ${key}`).toBe(spec.side);
             for (const uci of step.acceptedUcis ?? []) {

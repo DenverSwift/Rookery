@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Lightbulb,
   Play,
   RotateCcw,
@@ -63,6 +64,7 @@ export function BriefingSession({
   const [isAnimating, setIsAnimating] = useState(false);
   const [proofActive, setProofActive] = useState(false);
   const [proofDone, setProofDone] = useState(false);
+  const [openDeepDiveIdx, setOpenDeepDiveIdx] = useState<number | null>(null);
 
   // Interactive move-badge hover / click board inspection
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
@@ -149,6 +151,7 @@ export function BriefingSession({
     setSelectedQuizIdx(null);
     setProofActive(false);
     setProofDone(false);
+    setOpenDeepDiveIdx(null);
     setAnimFen(null);
     setAnimLastMove(null);
     setIsAnimating(false);
@@ -233,6 +236,7 @@ export function BriefingSession({
     clearTimers();
     setProofActive(false);
     setProofDone(false);
+    setOpenDeepDiveIdx(null);
     setAnimFen(null);
     setAnimLastMove(null);
     setIsAnimating(false);
@@ -265,6 +269,7 @@ export function BriefingSession({
       clearTimers();
       setProofActive(false);
       setProofDone(false);
+      setOpenDeepDiveIdx(null);
       setAnimFen(null);
       setAnimLastMove(null);
       setIsAnimating(false);
@@ -272,6 +277,7 @@ export function BriefingSession({
       setPinnedMoveRef(null);
       return;
     }
+    setOpenDeepDiveIdx(null);
     setHoverMoveRef(null);
     setPinnedMoveRef(null);
     setProofActive(true);
@@ -289,12 +295,54 @@ export function BriefingSession({
     );
   };
 
+  const handleToggleDeepDive = (idx: number) => {
+    const dd = step?.deepDives?.[idx];
+    if (!dd) return;
+    clearTimers();
+    setHoverMoveRef(null);
+    setPinnedMoveRef(null);
+
+    if (openDeepDiveIdx === idx) {
+      setOpenDeepDiveIdx(null);
+      setProofActive(false);
+      setProofDone(false);
+      setAnimFen(null);
+      setAnimLastMove(null);
+      setIsAnimating(false);
+      return;
+    }
+
+    setOpenDeepDiveIdx(idx);
+    if (dd.proofDemo) {
+      setProofActive(true);
+      setProofDone(false);
+      runSequenceAnimation(
+        dd.proofDemo.startFen,
+        dd.proofDemo.startLastMove,
+        dd.proofDemo.moves,
+        {
+          stepMs: 540,
+          onFinish: () => {
+            setProofDone(true);
+          },
+        },
+      );
+    } else {
+      setProofActive(false);
+      setProofDone(false);
+      setAnimFen(null);
+      setAnimLastMove(null);
+      setIsAnimating(false);
+    }
+  };
+
   const handleReplayBeat = () => {
     if (!step) return;
     setHoverMoveRef(null);
     setPinnedMoveRef(null);
     setProofActive(false);
     setProofDone(false);
+    setOpenDeepDiveIdx(null);
     if (step.kind === 'move_challenge' && challengeSolved && step.afterSolveMoves?.length) {
       const c = new Chess(step.fen);
       const uci = step.acceptedUcis?.[0];
@@ -361,6 +409,12 @@ export function BriefingSession({
     setStepIdx((i) => i - 1);
   };
 
+  const activeDeepDive =
+    openDeepDiveIdx !== null ? step?.deepDives?.[openDeepDiveIdx] ?? null : null;
+  const activeProofDemo = proofActive
+    ? activeDeepDive?.proofDemo ?? step?.proofDemo ?? null
+    : null;
+
   const interactiveMoves: InteractiveMoveRef[] = useMemo(() => {
     if (!step) return [];
     const list: InteractiveMoveRef[] = [];
@@ -378,8 +432,8 @@ export function BriefingSession({
       }
     };
 
-    if (proofActive && step.proofDemo) {
-      pushSteps(step.proofDemo.moves);
+    if (activeProofDemo) {
+      pushSteps(activeProofDemo.moves);
       pushSteps(step.timelineMoves);
       return list;
     }
@@ -409,7 +463,7 @@ export function BriefingSession({
     pushSteps(step.timelineMoves);
     pushSteps(step.animMoves);
     return list;
-  }, [challengeSolved, proofActive, step]);
+  }, [activeProofDemo, challengeSolved, step]);
 
   const inspectedMove = !isAnimating ? hoverMoveRef ?? pinnedMoveRef : null;
 
@@ -418,8 +472,8 @@ export function BriefingSession({
     if (inspectedMove) {
       return [{ from: inspectedMove.from, to: inspectedMove.to, color: 'rgba(38, 194, 163, 0.94)' }];
     }
-    if (proofActive) {
-      return proofDone ? step.proofDemo?.arrows ?? [] : [];
+    if (proofActive && activeProofDemo) {
+      return proofDone ? activeProofDemo.arrows ?? [] : [];
     }
     if (isAnimating) return [];
     if (step.kind === 'move_challenge') {
@@ -434,7 +488,7 @@ export function BriefingSession({
       return step.arrows;
     }
     return step.arrows;
-  }, [challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, step]);
+  }, [activeProofDemo, challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, step]);
 
   const hintSquare = useMemo(() => {
     if (
@@ -482,8 +536,8 @@ export function BriefingSession({
 
   // Spoken text tailored to active coach persona + current state (ZERO bullet clutter on storyboards!)
   let bubbleText = '';
-  if (proofActive && step.proofDemo) {
-    bubbleText = step.proofDemo.caption;
+  if (proofActive && activeProofDemo) {
+    bubbleText = activeProofDemo.caption;
   } else if (step.kind === 'move_challenge') {
     if (challengeSolved) {
       bubbleText = step.solvedVoiceByCoach?.[coachId] ?? step.explanation ?? '';
@@ -718,7 +772,120 @@ export function BriefingSession({
             </div>
           </div>
 
-          {/* Concrete Side-Line Tactical Proof Toggle (1800+ Elo "WHY" demo right on the board!) */}
+          {/* Interactive Deep-Dive Q&A & Live Side-Line Proofs ("Почему так?", "А если соперник пойдёт иначе?") */}
+          {step.deepDives && step.deepDives.length > 0 && (challengeSolved || stepIdx === 0) && (!isAnimating || proofActive) && (
+            <div className="flex flex-col gap-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#98a4b8]">
+                {lang === 'ru'
+                  ? 'Разобрать глубже'
+                  : lang === 'uk'
+                    ? 'Розібрати глибше'
+                    : 'Dive deeper'}
+              </div>
+              {step.deepDives.map((dd, idx) => {
+                // Before solving Step 0, hide any deep-dive that has a spoiler proofDemo
+                if (!challengeSolved && dd.proofDemo) return null;
+                const isOpen = openDeepDiveIdx === idx;
+                const hasProof = Boolean(dd.proofDemo);
+                return (
+                  <div key={idx} className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleDeepDive(idx)}
+                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-black transition ${
+                        isOpen
+                          ? hasProof
+                            ? 'bg-[#1d3330] text-[#7bf0dc] ring-inset ring-2 ring-[#26c2a3]'
+                            : 'bg-[#2a3140] text-white ring-inset ring-2 ring-[#f7c631]'
+                          : 'bg-[#1b1f27] text-[#dce4f0] hover:bg-[#2a3140]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {hasProof ? (
+                          isOpen ? (
+                            <Undo2 className="h-4 w-4 shrink-0 text-[#58ebd0]" />
+                          ) : (
+                            <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
+                          )
+                        ) : (
+                          <Lightbulb className="h-4 w-4 shrink-0 text-[#f7c631]" />
+                        )}
+                        <span className="leading-snug">
+                          {isOpen && hasProof ? (
+                            lang === 'ru'
+                              ? 'Вернуться к главной линии'
+                              : lang === 'uk'
+                                ? 'Повернутись до головної лінії'
+                                : 'Return to main line'
+                          ) : (
+                            <RichChessText text={dd.question} theme="dark" />
+                          )}
+                        </span>
+                      </span>
+                      {!hasProof && (
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-[#8d99ae] transition-transform ${
+                            isOpen ? 'rotate-180 text-white' : ''
+                          }`}
+                        />
+                      )}
+                    </button>
+
+                    {isOpen && (
+                      <div className="flex flex-col gap-2.5 rounded-xl border-l-4 border-[#f7c631] bg-[#181c24] px-4 py-3">
+                        <p className="text-[13.5px] font-bold leading-relaxed text-[#dce4f0]">
+                          <RichChessText
+                            text={dd.answer}
+                            theme="dark"
+                            interactiveMoves={interactiveMoves}
+                            onHoverMove={setHoverMoveRef}
+                            onClickMove={handleTogglePinMove}
+                          />
+                        </p>
+
+                        {dd.proofDemo && !isAnimating && dd.proofDemo.moves.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/8 pt-2">
+                            {dd.proofDemo.moves.map((pm) => {
+                              const moveNum =
+                                pm.ply % 2 === 1
+                                  ? `${Math.ceil(pm.ply / 2)}. `
+                                  : `${Math.ceil(pm.ply / 2)}...`;
+                              const ref: InteractiveMoveRef = {
+                                san: pm.san,
+                                from: pm.from,
+                                to: pm.to,
+                                fen: pm.fen,
+                                ply: pm.ply,
+                                side: pm.ply % 2 === 1 ? 'white' : 'black',
+                              };
+                              const isPinned =
+                                pinnedMoveRef?.san === pm.san &&
+                                pinnedMoveRef?.from === pm.from &&
+                                pinnedMoveRef?.to === pm.to;
+                              return (
+                                <MoveTokenBadge
+                                  key={`${pm.ply}-${pm.san}`}
+                                  san={`${moveNum}${pm.san}`}
+                                  side={ref.side}
+                                  theme="dark"
+                                  interactiveRef={ref}
+                                  onHoverMove={setHoverMoveRef}
+                                  onClickMove={handleTogglePinMove}
+                                  className={isPinned ? 'ring-2 ring-[#26c2a3]' : ''}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Concrete Side-Line Tactical Proof Toggle (used by Stage 3 Traps & legacy steps) */}
           {showProofBtn && step.proofDemo && (
             <div className="flex flex-col gap-2">
               <button
