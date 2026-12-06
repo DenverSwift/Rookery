@@ -571,15 +571,29 @@ describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => 
 
     expect(trie.length).toBeGreaterThanOrEqual(4);
     expect(trie[0].san).toBe('e4');
+    // Root crossroads must carry canonical umbrella labels, never sub-defenses like Rat Defense or London System
+    expect(trie[0].familyId).toBe('kings-pawn-game');
+    const d4TrieNode = trie.find((n) => n.uci === 'd2d4');
+    expect(d4TrieNode?.familyId).toBe('queens-pawn-game');
 
-    // Intermediate generic prefix 1. e4 e5 should stay in trie so player can continue to Ruy Lopez / Italian / King's Gambit
+    // First moves & shared crossroads MUST stay in the trie (never hijack 1. e4 -> Rat Defense or 1. d4 -> London!)
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4'])).toBeNull();
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'e7e6'])).toBeNull();
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'g7g6'])).toBeNull();
 
+    expect(findOpeningFamilyByMoves(index.families, ['c2c4'])?.id).toBe('english-opening');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'c7c5'])?.id).toBe('sicilian-defense');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'f2f4'])?.id).toBe('kings-gambit');
     expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'd7d5', 'c2c4'])?.id).toBe('queens-gambit');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'])?.id).toBe('ruy-lopez');
     expect(findOpeningFamilyByMoves(index.families, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4'])?.id).toBe('italian-game');
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'g7g6', 'b1c3'])?.id).toBe('kings-indian-defense');
+    expect(findOpeningFamilyByMoves(index.families, ['d2d4', 'g8f6', 'c2c4', 'e7e6', 'b1c3', 'f8b4'])?.id).toBe('nimzo-indian-defense');
   });
 
   it('merges Sicilian variations without duplicate moves, tracks deep off-book branches cleanly, and guarantees zero card overlaps', () => {

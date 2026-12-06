@@ -50,6 +50,42 @@ let cachedParsed: ParsedFamilyPath[] = [];
 let cachedTrie: RootTrieNode[] = [];
 
 /**
+ * Shared early move-order crossroads where multiple major opening families diverge deeper.
+ * Free-board exploration from Move 1 must stay in the Root Opening Trie here rather than
+ * jumping prematurely into a low-line-count or sub-defense family whose LCA happened to
+ * collapse to this prefix (e.g. `rat-defense` on `1. e4`, `london-system` on `1. d4`,
+ * `benoni-defense` on `1. d4 Nf6 2. c4`).
+ */
+const INTERMEDIATE_PREFIX_KEYS = new Set([
+  'e2e4',
+  'd2d4',
+  'e2e4 e7e5',
+  'e2e4 e7e5 g1f3',
+  'd2d4 g8f6',
+  'd2d4 g8f6 c2c4',
+  'd2d4 g8f6 c2c4 e7e6',
+  'd2d4 g8f6 c2c4 g7g6',
+]);
+
+/** Preferred umbrella label when a shared prefix node in the Root Opening Trie is displayed */
+const PREFERRED_PREFIX_LABEL_FAMILIES: Record<string, string> = {
+  e2e4: 'kings-pawn-game',
+  d2d4: 'queens-pawn-game',
+  'e2e4 e7e5': 'kings-pawn-opening',
+  'e2e4 e7e5 g1f3': 'kings-knight-opening',
+  'd2d4 g8f6': 'indian-defense',
+};
+
+const GENERIC_PREFIX_FAMILIES = new Set([
+  'kings-pawn-opening',
+  'kings-pawn-game',
+  'kings-knight-opening',
+  'queens-pawn-game',
+  'indian-defense',
+  'zukertort-opening',
+]);
+
+/**
  * Parses all 108 opening families into move paths and constructs a single
  * unified Root Opening Trie starting from INITIAL_FEN (move 1).
  */
@@ -85,6 +121,7 @@ export function getRootOpeningData(families: OpeningFamilySummary[]): {
       const fen = moves.fens[i];
       const ply = i + 1;
       const isTerminal = i === moves.uciMoves.length - 1;
+      const prefixKey = moves.uciMoves.slice(0, i + 1).join(' ');
 
       let node = level.find((n) => n.uci === uci);
       if (!node) {
@@ -106,8 +143,16 @@ export function getRootOpeningData(families: OpeningFamilySummary[]): {
       }
 
       if (isTerminal) {
-        // Prefer featured family label if two families share exact rootPgn
-        if (!node.familyId || fam.featured) {
+        if (INTERMEDIATE_PREFIX_KEYS.has(prefixKey)) {
+          // On shared crossroads, only label with the canonical umbrella family (never "Rat Defense" on 1. e4!)
+          const preferredId = PREFERRED_PREFIX_LABEL_FAMILIES[prefixKey];
+          if (preferredId && fam.id === preferredId) {
+            node.familyId = fam.id;
+            node.familyName = fam.name;
+            node.label = fam.name;
+          }
+        } else if (!node.familyId || fam.featured) {
+          // Prefer featured family label if two families share exact rootPgn
           node.familyId = fam.id;
           node.familyName = fam.name;
           node.label = fam.name;
@@ -134,19 +179,10 @@ export function getRootOpeningData(families: OpeningFamilySummary[]): {
 
 /**
  * Finds the exact opening family matching the played UCI move sequence from INITIAL_FEN.
- * Avoids eagerly locking into ultra-generic 2-ply wrappers like "King's Pawn Game (1. e4 e5)"
- * when popular sub-openings (Ruy Lopez, Italian, King's Gambit...) continue deeper —
+ * Avoids eagerly locking into shared crossroads (`1. e4`, `1. d4`, `1. e4 e5`, `1. d4 Nf6 2. c4`, etc.)
+ * or non-featured prefixes when featured/multiple deeper openings continue below —
  * UNLESS `allowGenericWrapper` is true.
  */
-const GENERIC_PREFIX_FAMILIES = new Set([
-  'kings-pawn-opening',
-  'kings-pawn-game',
-  'kings-knight-opening',
-  'queens-pawn-game',
-  'indian-defense',
-  'zukertort-opening',
-]);
-
 export function findOpeningFamilyByMoves(
   families: OpeningFamilySummary[],
   uciMoves: string[],
@@ -156,12 +192,26 @@ export function findOpeningFamilyByMoves(
   const { parsed } = getRootOpeningData(families);
   const key = uciMoves.join(' ');
 
+  if (!allowGenericWrapper && INTERMEDIATE_PREFIX_KEYS.has(key)) {
+    return null;
+  }
+
   const exactMatches = parsed.filter((p) => p.uciMoves.join(' ') === key);
   if (!exactMatches.length) return null;
 
   // Prefer featured non-generic opening
   const specific = exactMatches.find((m) => !GENERIC_PREFIX_FAMILIES.has(m.family.id));
-  if (specific) return specific.family;
+  if (specific) {
+    if (!allowGenericWrapper && !specific.family.featured) {
+      const deeper = parsed.filter(
+        (p) => p.uciMoves.length > uciMoves.length && p.uciMoves.slice(0, uciMoves.length).join(' ') === key,
+      );
+      if (deeper.some((d) => d.family.featured) || deeper.length >= 3) {
+        return null;
+      }
+    }
+    return specific.family;
+  }
   if (allowGenericWrapper) return exactMatches[0].family;
   return null;
 }

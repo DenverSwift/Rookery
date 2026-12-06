@@ -71,8 +71,9 @@ import type {
   Side,
 } from '../types/chess';
 
-interface FreeLocationState {
+interface ExplorerLocationState {
   freeMoves?: string[];
+  preserveOrientation?: Side;
 }
 
 export function ExplorerPage() {
@@ -84,6 +85,8 @@ export function ExplorerPage() {
   const { lang, treeViewMode, setTreeViewMode, setLastFamilyId, setPromptContext } = useAppStore();
 
   const isFreeStartMode = familyId === 'start';
+  const locationStateRef = useRef<ExplorerLocationState | null>(null);
+  locationStateRef.current = location.state as ExplorerLocationState | null;
 
   const [allFamilies, setAllFamilies] = useState<OpeningFamilySummary[]>([]);
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
@@ -105,14 +108,14 @@ export function ExplorerPage() {
 
   // Free start-from-move-1 state (choose 1st move directly on board!)
   const [freeMoves, setFreeMoves] = useState<string[]>(() => {
-    const st = location.state as FreeLocationState | null;
+    const st = location.state as ExplorerLocationState | null;
     return st?.freeMoves ?? [];
   });
 
   // Sync freeMoves if navigated into /explore/start with state (e.g., stepping back from a family root)
   useEffect(() => {
     if (!isFreeStartMode) return;
-    const st = location.state as FreeLocationState | null;
+    const st = location.state as ExplorerLocationState | null;
     if (st?.freeMoves) {
       setFreeMoves(st.freeMoves);
     } else {
@@ -120,7 +123,7 @@ export function ExplorerPage() {
     }
     setFeedback(null);
     setShowBestArrow(false);
-    setOrientation('white');
+    setOrientation(st?.preserveOrientation ?? 'white');
   }, [isFreeStartMode, location.key, location.state]);
 
   // Hybrid navigation state:
@@ -180,7 +183,13 @@ export function ExplorerPage() {
       .then((data) => {
         if (!alive) return;
         setFamily(data);
-        setOrientation(data.side);
+        const urlSide = searchParams.get('side');
+        const preserved = locationStateRef.current?.preserveOrientation;
+        setOrientation(
+          urlSide === 'white' || urlSide === 'black'
+            ? urlSide
+            : (preserved ?? data.side),
+        );
         const trees: Record<string, MoveTreeNode[]> = {};
         for (const v of data.variations) {
           trees[v.id] = v.tree;
@@ -542,7 +551,7 @@ export function ExplorerPage() {
         } else {
           // Clicking an earlier root move jumps into free-board mode at that ply so user can branch!
           playMoveSound(false);
-          navigate('/explore/start', { state: { freeMoves: meta.ucis } });
+          navigate('/explore/start', { state: { freeMoves: meta.ucis, preserveOrientation: orientation } });
         }
         return;
       }
@@ -551,7 +560,7 @@ export function ExplorerPage() {
         playMoveSound(gNode.san.includes('x'));
         const matched = findOpeningFamilyByMoves(allFamilies, meta.ucis);
         if (matched) {
-          navigate(`/explore/${matched.id}`);
+          navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
         } else {
           setFreeMoves(meta.ucis);
           setFeedback(null);
@@ -572,7 +581,7 @@ export function ExplorerPage() {
         handleSelectTreeNode(meta.variationId, meta.node);
       }
     },
-    [allFamilies, handleSelectTreeNode, navigate],
+    [allFamilies, handleSelectTreeNode, navigate, orientation],
   );
 
   const handleBoardMove = useCallback(
@@ -595,7 +604,7 @@ export function ExplorerPage() {
         const nextMoves = [...freeMoves, uci];
         const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
         if (matched) {
-          navigate(`/explore/${matched.id}`);
+          navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
           return true;
         }
 
@@ -780,6 +789,7 @@ export function ExplorerPage() {
       isFreeStartMode,
       lang,
       navigate,
+      orientation,
       runPositionEvaluation,
       selectedVarId,
       workingTrees,
@@ -809,7 +819,7 @@ export function ExplorerPage() {
       // Stepping back past the opening's root moves drops into free start mode right before the last root move!
       playMoveSound(false);
       const prevRootUcis = family.rootMoves.slice(0, -1).map((m) => m.uci);
-      navigate('/explore/start', { state: { freeMoves: prevRootUcis } });
+      navigate('/explore/start', { state: { freeMoves: prevRootUcis, preserveOrientation: orientation } });
     }
   };
 
@@ -826,7 +836,7 @@ export function ExplorerPage() {
         const matched = findOpeningFamilyByMoves(allFamilies, nextUcis);
         playMoveSound(nextChild.san.includes('x'));
         if (matched) {
-          navigate(`/explore/${matched.id}`);
+          navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
         } else {
           setFreeMoves(nextUcis);
         }
@@ -872,7 +882,7 @@ export function ExplorerPage() {
       const nextMoves = [...prevMoves, bestUci];
       const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
       if (matched) {
-        navigate(`/explore/${matched.id}`);
+        navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
       } else {
         setFreeMoves(nextMoves);
         setFeedback(null);
@@ -1558,7 +1568,10 @@ export function ExplorerPage() {
                           setFeedback(null);
                         } else {
                           navigate('/explore/start', {
-                            state: { freeMoves: family.rootMoves.slice(0, idx + 1).map((m) => m.uci) },
+                            state: {
+                              freeMoves: family.rootMoves.slice(0, idx + 1).map((m) => m.uci),
+                              preserveOrientation: orientation,
+                            },
                           });
                         }
                       } else if (activeVariation) {

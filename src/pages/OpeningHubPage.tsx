@@ -649,7 +649,9 @@ export function OpeningHubPage() {
               <button
                 type="button"
                 onClick={() =>
-                  navigate(`/explore/${family.id}?variation=${encodeURIComponent(activeVariation.id)}`)
+                  navigate(
+                    `/explore/${family.id}?variation=${encodeURIComponent(activeVariation.id)}&side=${selectedSide}`,
+                  )
                 }
                 className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
               >
