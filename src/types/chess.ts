@@ -189,6 +189,18 @@ export interface SparringResultRecord {
   completedAt: number;
 }
 
+export interface GameOpeningLeak {
+  ply: number;
+  fenBefore: string;
+  playedUci: string;
+  playedSan: string;
+  bestUci: string;
+  bestSan: string;
+  rating: 'inaccuracy' | 'mistake' | 'blunder';
+  evalBeforeCp: number;
+  evalAfterCp: number;
+}
+
 export interface AnalyzedGameRecord {
   id: string;
   source: 'chesscom' | 'lichess' | 'pgn';
@@ -207,6 +219,7 @@ export interface AnalyzedGameRecord {
   openingEvalCp: number;
   mistakesCount: number;
   blundersCount: number;
+  leaks?: GameOpeningLeak[];
   analyzedAt: number;
 }
 

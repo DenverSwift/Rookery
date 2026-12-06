@@ -11,6 +11,13 @@ import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
 import { computeLibraryMasteryMap, computeOpeningMastery } from '../engine/masteryEngine';
+import { parsePgnGames } from '../engine/gameImporter';
+import {
+  aggregateOpeningLeaks,
+  analyzeGameOpening,
+  classifyGameOpening,
+  leakToCustomPuzzle,
+} from '../engine/gameOpeningAnalyzer';
 import { buildOpeningBriefing, HANDCRAFTED_BRIEFINGS } from '../data/openingBriefings';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
@@ -788,5 +795,89 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     });
     expect(libMap[sic.id]).toBeGreaterThan(30);
     expect(libMap['kings-gambit']).toBe(0);
+  });
+
+  it('parses multi-game PGN, classifies openings (incl. London & transpositions), detects leaks, and builds legal puzzles', async () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+
+    const multiPgn = `
+[Event "Live Chess"]
+[Site "https://lichess.org/abc12345"]
+[Date "2026.05.01"]
+[White "HeroUser"]
+[Black "Rival1"]
+[Result "0-1"]
+[ECO "C50"]
+
+1. e4 { [%clk 0:05:00] } 1... e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 Bc5 5. Nxf7 Bxf2+ 0-1
+
+[Event "Live Chess"]
+[Site "https://lichess.org/def67890"]
+[Date "2026.05.02"]
+[White "Rival2"]
+[Black "HeroUser"]
+[Result "0-1"]
+[ECO "B20"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 0-1
+`;
+
+    const parsed = parsePgnGames({
+      rawPgn: multiPgn,
+      source: 'lichess',
+      usernameHint: 'HeroUser',
+    });
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].playerSide).toBe('white');
+    expect(parsed[0].result).toBe('loss');
+    expect(parsed[1].playerSide).toBe('black');
+    expect(parsed[1].result).toBe('win');
+
+    // Classification checks (direct + London System + Sicilian)
+    expect(classifyGameOpening(parsed[0].uciMoves, index.families).familyId).toBe('italian-game');
+    expect(classifyGameOpening(parsed[1].uciMoves, index.families).familyId).toBe('sicilian-defense');
+    expect(
+      classifyGameOpening(['d2d4', 'd7d5', 'g1f3', 'g8f6', 'c1f4'], index.families).familyId,
+    ).toBe('london-system');
+
+    // Analyze game 1 with deterministic mock evaluator showing blunder on 5. Nxf7
+    let callIdx = 0;
+    const analyzed = await analyzeGameOpening({
+      game: parsed[0],
+      families: index.families,
+      evaluateFn: async (fen) => {
+        callIdx += 1;
+        // Make ply 9 (5. Nxf7) a simulated blunder from +50 to -380
+        const isBeforeNxf7 = fen.includes('r1bqk2r/pppp1ppp/2n2n2/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w');
+        const isAfterNxf7 = fen.includes('r1bqk2r/pppp1Npp/2n2n2/2b1p3/2B1P3/8/PPPP1PPP/RNBQK2R b');
+        if (isBeforeNxf7) {
+          return { fen, depth: 11, cp: 50, mate: null, bestMoveUci: 'c4f7', pvUci: ['c4f7'] };
+        }
+        if (isAfterNxf7) {
+          return { fen, depth: 11, cp: -380, mate: null, bestMoveUci: 'c5f2', pvUci: ['c5f2'] };
+        }
+        return { fen, depth: 11, cp: 20, mate: null, bestMoveUci: callIdx % 2 ? 'e2e4' : 'e7e5', pvUci: [] };
+      },
+    });
+
+    expect(analyzed).not.toBeNull();
+    expect(analyzed?.familyId).toBe('italian-game');
+    expect(analyzed?.blundersCount).toBe(1);
+    expect(analyzed?.leaks?.length).toBe(1);
+
+    const summary = aggregateOpeningLeaks([analyzed!]);
+    expect(summary).toHaveLength(1);
+    expect(summary[0].familyId).toBe('italian-game');
+    expect(summary[0].totalBlunders).toBe(1);
+
+    const customPuz = leakToCustomPuzzle(analyzed!, analyzed!.leaks![0], 'ru');
+    const c = new Chess(customPuz.fen);
+    const sol = c.move({
+      from: customPuz.solutionUci.slice(0, 2),
+      to: customPuz.solutionUci.slice(2, 4),
+    });
+    expect(sol).not.toBeNull();
+    expect(customPuz.source).toBe('game-review');
   });
 });

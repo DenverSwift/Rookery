@@ -136,7 +136,10 @@ export function PuzzlesPage() {
   const recentIdsRef = useRef<Set<string>>(new Set());
 
   // Navigation & Filters
-  const [tab, setTab] = useState<PuzzleTab>('rated');
+  const rawTab = searchParams.get('tab');
+  const [tab, setTab] = useState<PuzzleTab>(
+    rawTab === 'saved' || rawTab === 'rush' || rawTab === 'rated' ? rawTab : 'rated',
+  );
   const [familyFilter, setFamilyFilter] = useState<string>(() => searchParams.get('opening') || 'all');
   const [themeFilter, setThemeFilter] = useState<PuzzleTheme | 'all'>('all');
   const [savedIdx, setSavedIdx] = useState(0);
@@ -418,13 +421,18 @@ export function PuzzlesPage() {
         return;
       }
 
-      if (puzzle.source === 'explorer') {
+      if (tab === 'saved') {
         const rec = savedPuzzles.find((s) => s.id === puzzle.id);
         if (rec) {
+          const nextSolved = rec.solvedCount + 1;
+          const nextAttempts = rec.attempts + 1;
           void db.puzzles.update(rec.id, {
-            solvedCount: rec.solvedCount + 1,
-            attempts: rec.attempts + 1,
+            solvedCount: nextSolved,
+            attempts: nextAttempts,
           });
+          setSavedPuzzles((prev) =>
+            prev.map((p) => (p.id === rec.id ? { ...p, solvedCount: nextSolved, attempts: nextAttempts } : p)),
+          );
         }
       }
 
@@ -1510,7 +1518,7 @@ export function PuzzlesPage() {
                           <p className="text-xl font-black text-white">
                             {current.side === 'white' ? t.puzzles.solvePromptWhite : t.puzzles.solvePromptBlack}
                           </p>
-                          {current.source === 'explorer' && current.title && (
+                          {tab === 'saved' && current.title && (
                             <p className="text-xs font-extrabold text-[#98a4b8]">
                               {localizePuzzleTitle(current.id, current.title, lang)}
                             </p>
