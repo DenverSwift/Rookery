@@ -214,6 +214,7 @@ export interface CourseStageItem {
   percent: number;
   done: boolean;
   locked?: boolean;
+  comingSoon?: boolean;
   currentCount: number;
   targetCount: number;
 }

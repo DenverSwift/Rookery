@@ -17,6 +17,7 @@ import {
   Flame,
   GitBranch,
   Lightbulb,
+  Lock,
   Network,
   Play,
   RefreshCw,
@@ -122,7 +123,7 @@ export function TrainerPage() {
   const fromCourse = searchParams.get('fromCourse') === '1';
   const rawMode = searchParams.get('mode');
   const initialMode: TrainMode =
-    rawMode === 'practice' || rawMode === 'sparring' || rawMode === 'learn' ? rawMode : 'learn';
+    rawMode === 'practice' || rawMode === 'learn' ? rawMode : 'learn';
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
@@ -136,8 +137,10 @@ export function TrainerPage() {
   const userPickedSideRef = useRef(initialSideParam === 'white' || initialSideParam === 'black');
 
   useEffect(() => {
-    if (rawMode === 'learn' || rawMode === 'practice' || rawMode === 'sparring') {
+    if (rawMode === 'learn' || rawMode === 'practice') {
       setMode(rawMode);
+    } else if (rawMode === 'sparring') {
+      setMode('learn');
     }
   }, [rawMode]);
 
@@ -2220,19 +2223,30 @@ export function TrainerPage() {
               </div>
             </div>
 
-            {/* 3-Mode Switcher: Learn | Review (SRS) | Sparring */}
+            {/* 3-Mode Switcher: Learn | Review (SRS) | Sparring (Coming Soon) */}
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#181b22] p-1">
               {(
                 [
-                  { id: 'learn', label: t.trainer.learn },
-                  { id: 'practice', label: t.trainer.practice },
-                  { id: 'sparring', label: t.trainer.sparring },
+                  { id: 'learn', label: t.trainer.learn, locked: false },
+                  { id: 'practice', label: t.trainer.practice, locked: false },
+                  { id: 'sparring', label: t.trainer.sparring, locked: true },
                 ] as const
               ).map((m) => (
                 <button
                   key={m.id}
                   type="button"
+                  disabled={m.locked}
+                  title={
+                    m.locked
+                      ? lang === 'ru'
+                        ? 'Будет сделано позже'
+                        : lang === 'uk'
+                          ? 'Буде зроблено пізніше'
+                          : 'Coming soon'
+                      : undefined
+                  }
                   onClick={() => {
+                    if (m.locked) return;
                     actionEpochRef.current += 1;
                     clearFeedbackOverlays();
                     setMode(m.id);
@@ -2245,11 +2259,16 @@ export function TrainerPage() {
                     setRecallPass(false);
                     setLineUsedFullHintOrError(false);
                   }}
-                  className={`rounded-lg py-2 text-[13.5px] font-black transition ${
-                    mode === m.id ? 'bg-[#81b64c] text-white shadow-xs' : 'text-[#98a4b8] hover:text-white'
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-[13.5px] font-black transition ${
+                    m.locked
+                      ? 'text-[#6c768a] opacity-55'
+                      : mode === m.id
+                        ? 'bg-[#81b64c] text-white shadow-xs'
+                        : 'text-[#98a4b8] hover:text-white'
                   }`}
                 >
-                  {m.label}
+                  {m.locked && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="truncate">{m.label}</span>
                 </button>
               ))}
             </div>
@@ -3467,28 +3486,16 @@ export function TrainerPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    const mainVarId = trackVarParam || activeVariation?.id || '';
-                    setSelectedVarId(mainVarId);
-                    setMode('sparring');
-                    setSearchParams({
-                      opening: selectedFamilyId,
-                      variation: mainVarId,
-                      side: playSide,
-                      mode: 'sparring',
-                      stage: 'sparring',
-                      fromCourse: '1',
-                    });
-                  }}
+                  onClick={() => navigate(courseBackUrl)}
                   className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 >
-                  <Swords className="h-4.5 w-4.5 shrink-0" />
+                  <BookOpen className="h-4.5 w-4.5 shrink-0" />
                   <span className="truncate">
                     {lang === 'ru'
-                      ? 'К игре против бота'
+                      ? 'Этап пройден · К курсу'
                       : lang === 'uk'
-                        ? 'До гри проти бота'
-                        : 'Start Bot Sparring'}
+                        ? 'Етап пройдено · До курсу'
+                        : 'Stage complete · Back to Course'}
                   </span>
                   <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
                 </button>

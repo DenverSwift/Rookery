@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { stockfish } from './stockfishClient';
 import { classifyMove, evalToWhiteWinChance } from './moveClassifier';
 import { buildRuleCoachFeedback } from './ruleCoach';
+import { assetUrl } from '../utils/assetUrl';
 import { formatEvalLabel } from '../utils/chessHelpers';
 import type {
   CustomPuzzle,
@@ -20,7 +21,7 @@ let cachedPack: PuzzlePackItem[] | null = null;
  */
 export async function loadPuzzlePack(): Promise<PuzzlePackItem[]> {
   if (cachedPack) return cachedPack;
-  const res = await fetch('/data/puzzles-pack.json');
+  const res = await fetch(assetUrl('data/puzzles-pack.json'));
   if (!res.ok) {
     throw new Error(`Failed to load puzzles pack (${res.status})`);
   }
@@ -56,14 +57,43 @@ export function pickAdaptivePuzzle(params: {
   recentIds: Set<string>;
   familyFilter: string;
   themeFilter: PuzzleTheme | 'all';
+  sideFilter?: Side | null;
+  fallbackToOpeningPool?: boolean;
 }): PuzzlePackItem | null {
-  const { pool, targetRating, solvedIds, recentIds, familyFilter, themeFilter } = params;
+  const {
+    pool,
+    targetRating,
+    solvedIds,
+    recentIds,
+    familyFilter,
+    themeFilter,
+    sideFilter = null,
+    fallbackToOpeningPool = false,
+  } = params;
 
-  const matching = pool.filter((p) => {
+  let matching = pool.filter((p) => {
     if (familyFilter !== 'all' && p.familyId !== familyFilter) return false;
     if (themeFilter !== 'all' && !p.themes.includes(themeFilter)) return false;
     return true;
   });
+
+  if (sideFilter && matching.some((p) => p.side === sideFilter)) {
+    const sameSide = matching.filter((p) => p.side === sideFilter);
+    if (sameSide.length >= 3 || sameSide.some((p) => !solvedIds.has(p.id))) {
+      matching = sameSide;
+    }
+  }
+
+  // Fallback for rare ECO openings that have 0 dedicated puzzles in the 500-puzzle pack:
+  // serve verified opening-theme tactics for the player's side instead of an empty screen!
+  if (!matching.length && fallbackToOpeningPool && pool.length > 0) {
+    const openingPool = pool.filter((p) => {
+      if (themeFilter !== 'all' && !p.themes.includes(themeFilter)) return false;
+      if (sideFilter && p.side !== sideFilter) return false;
+      return true;
+    });
+    matching = openingPool.length ? openingPool : pool;
+  }
 
   if (!matching.length) return null;
 

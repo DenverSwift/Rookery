@@ -1,4 +1,5 @@
 import { db, normalizeFenKey } from '../db/database';
+import { assetUrl } from '../utils/assetUrl';
 import { getTurnFromFen } from '../utils/chessHelpers';
 import type { EngineEval } from '../types/chess';
 
@@ -46,7 +47,7 @@ class StockfishClient {
     if (this.worker && this.ready) return Promise.resolve();
 
     if (!this.worker) {
-      this.worker = new Worker('/stockfish/stockfish-19-lite-single.js');
+      this.worker = new Worker(assetUrl('stockfish/stockfish-19-lite-single.js'));
       this.worker.onmessage = (ev: MessageEvent) => {
         const line = typeof ev.data === 'string' ? ev.data : String(ev.data ?? '');
         this.handleLine(line);

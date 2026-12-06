@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { assetUrl } from './assetUrl';
 import type { Side } from '../types/chess';
 
 export const INITIAL_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -12,7 +13,7 @@ export interface BoardCell {
 }
 
 export function pieceCodeToAsset(code: string): string {
-  return `/pieces/${code}.svg?v=maestro`;
+  return assetUrl(`pieces/${code}.svg?v=maestro`);
 }
 
 export function fenPieceToAssetCode(ch: string): string {

@@ -1,3 +1,4 @@
+import { assetUrl } from '../utils/assetUrl';
 import type { CoachId, CourseStageItem, Lang } from '../types/chess';
 
 export type CoachMood = 'neutral' | 'happy' | 'thinking';
@@ -42,7 +43,7 @@ export function getCoachName(coachId: CoachId, lang: Lang): string {
 }
 
 export function getCoachSpriteUrl(coachId: CoachId, mood: CoachMood = 'neutral'): string {
-  return `/mascot/${coachId}-${mood}.jpg`;
+  return assetUrl(`mascot/${coachId}-${mood}.jpg`);
 }
 
 export function getCoachHubTip(params: {
@@ -54,6 +55,35 @@ export function getCoachHubTip(params: {
 }): string {
   const { coachId, stage, stageLabel, variationTitle, lang } = params;
   const left = Math.max(1, stage.targetCount - stage.currentCount);
+
+  if (stage.comingSoon) {
+    if (coachId === 'borg') {
+      return lang === 'ru'
+        ? `«${stageLabel}» будет сделано позже! Пока точи зубы на этапах 1–4 — идея, линии, ловушки и ответы соперника уже ждут.`
+        : lang === 'uk'
+          ? `«${stageLabel}» буде зроблено пізніше! Поки гостри зуби на етапах 1–4 — ідея, лінії, пастки й відповіді суперника вже чекають.`
+          : `"${stageLabel}" is coming soon! For now sharpen your club on stages 1–4 — idea, lines, traps and deviations are ready.`;
+    }
+    if (coachId === 'lera') {
+      return lang === 'ru'
+        ? `«${stageLabel}» ещё допиливаем — будет сделано позже. Пока можно полностью закрыть этапы 1–4 по «${variationTitle}»!`
+        : lang === 'uk'
+          ? `«${stageLabel}» ще доробляємо — буде зроблено пізніше. Поки можна повністю закрити етапи 1–4 по «${variationTitle}»!`
+          : `"${stageLabel}" is coming soon! Meanwhile you can complete all of stages 1–4 for "${variationTitle}".`;
+    }
+    if (coachId === 'flencher') {
+      return lang === 'ru'
+        ? `«${stageLabel}» откроется позже. Не ищи отмазок — у тебя уже есть этапы 1–4, сначала доведи их до идеала.`
+        : lang === 'uk'
+          ? `«${stageLabel}» відкриється пізніше. Не шукай відмазок — у тебе вже є етапи 1–4, спочатку доведи їх до ідеалу.`
+          : `"${stageLabel}" is coming soon. No excuses — stages 1–4 are live right now, master them first.`;
+    }
+    return lang === 'ru'
+      ? `Этап «${stageLabel}» будет сделано позже. Сейчас полностью доступны этапы 1–4: идея и план, основные линии, ловушки и ответы соперника.`
+      : lang === 'uk'
+        ? `Етап «${stageLabel}» буде зроблено пізніше. Зараз повністю доступні етапи 1–4: ідея та план, основні лінії, пастки й відповіді суперника.`
+        : `"${stageLabel}" is coming soon. Stages 1–4 (Idea & Plan, Main Lines, Traps & Tactics, Opponent Deviations) are fully ready.`;
+  }
 
   if (stage.locked) {
     if (coachId === 'borg') {

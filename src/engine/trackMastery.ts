@@ -291,11 +291,13 @@ export function computeTrackMastery(params: {
     maxPoints: 15,
     percent: pct(s5Points, 15),
     done: sparCount >= SPARRING_TRACK_TARGET && s5Points >= 13,
+    locked: true,
+    comingSoon: true,
     currentCount: Math.min(SPARRING_TRACK_TARGET, sparCount),
     targetCount: SPARRING_TRACK_TARGET,
   };
 
-  // === STAGE 6: Real Human Games (20 pts — strictly locked until stages 1–5 are completed) ===
+  // === STAGE 6: Real Human Games (20 pts — coming soon / locked for public beta) ===
   const allPrepDone = stage1.done && stage2.done && stage3.done && stage4.done && stage5.done;
   const realGames = analyzedGames.filter(
     (g) => g.familyId === family.id && g.playerSide === side,
@@ -323,7 +325,8 @@ export function computeTrackMastery(params: {
     maxPoints: 20,
     percent: pct(s6Points, 20),
     done: allPrepDone && gCount >= REAL_GAMES_TRACK_TARGET && s6Points >= 17,
-    locked: !allPrepDone,
+    locked: true,
+    comingSoon: true,
     currentCount: allPrepDone ? Math.min(REAL_GAMES_TRACK_TARGET, gCount) : 0,
     targetCount: REAL_GAMES_TRACK_TARGET,
   };
@@ -340,8 +343,8 @@ export function computeTrackMastery(params: {
   const localPercent = clamp(s1Points + s2Points + s3Points + s4Points + s5Points, 0, 80);
   const totalPercent = clamp(localPercent + s6Points, 0, 100);
 
-  const firstIncomplete = stages.findIndex((st) => !st.done);
-  const activeStageIndex = firstIncomplete >= 0 ? firstIncomplete : 5;
+  const firstIncompletePlayable = stages.findIndex((st) => !st.done && !st.locked);
+  const activeStageIndex = firstIncompletePlayable >= 0 ? firstIncompletePlayable : 0;
 
   return {
     trackKey,

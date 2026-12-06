@@ -314,6 +314,8 @@ export function PuzzlesPage() {
         recentIds: recentIdsRef.current,
         familyFilter,
         themeFilter,
+        sideFilter: fromCourse ? courseSide : null,
+        fallbackToOpeningPool: fromCourse || familyFilter !== 'all',
       });
       if (next) {
         recentIdsRef.current.add(next.id);
@@ -326,7 +328,7 @@ export function PuzzlesPage() {
         loadActivePuzzle(null);
       }
     },
-    [familyFilter, loadActivePuzzle, pack, solvedIds, themeFilter, userRating],
+    [courseSide, familyFilter, fromCourse, loadActivePuzzle, pack, solvedIds, themeFilter, userRating],
   );
 
   // Initial load for rated & saved tabs when filters/pack change

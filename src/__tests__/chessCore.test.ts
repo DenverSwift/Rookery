@@ -1220,8 +1220,12 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     expect(freshDragon.totalPercent).toBe(0);
     expect(freshDragon.activeStageIndex).toBe(0);
     expect(freshDragon.stages).toHaveLength(6);
+    expect(freshDragon.stages[4].id).toBe('sparring');
+    expect(freshDragon.stages[4].locked).toBe(true);
+    expect(freshDragon.stages[4].comingSoon).toBe(true);
     expect(freshDragon.stages[5].id).toBe('real_games');
     expect(freshDragon.stages[5].locked).toBe(true);
+    expect(freshDragon.stages[5].comingSoon).toBe(true);
 
     // All 4 coach personas produce distinct feedback and have all 3 emotion sprites on disk
     for (const cid of ['mikhail', 'borg', 'lera', 'flencher'] as const) {
@@ -1670,4 +1674,70 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
       }
     }
   });
+
+  it('builds 100%-legal interactive variation courses across ALL 108 openings, ALL 993 variations, BOTH sides, and provides Stage 3 puzzle fallback', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    let checkedTracks = 0;
+    for (const fam of index.families) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${fam.id}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+
+      for (const v of tree.variations) {
+        for (const side of ['white', 'black'] as const) {
+          const course = buildOpeningBriefing(tree, 'ru', { variationId: v.id, side });
+          expect(course.steps.length, `Too few steps in ${fam.id}::${v.id}::${side}`).toBeGreaterThanOrEqual(3);
+          const challenges = course.steps.filter((s) => s.kind === 'move_challenge');
+          expect(challenges.length, `No move challenges in ${fam.id}::${v.id}::${side}`).toBeGreaterThanOrEqual(1);
+
+          for (const st of course.steps) {
+            if (st.animMoves && st.animStartFen) {
+              const ac = new Chess(st.animStartFen);
+              for (const am of st.animMoves) {
+                const mv = ac.move({ from: am.from, to: am.to });
+                expect(mv, `Illegal animMove ${am.san} in ${fam.id}::${v.id}::${side}`).not.toBeNull();
+                expect(ac.fen()).toBe(am.fen);
+              }
+            }
+            if (st.kind === 'move_challenge') {
+              expect(st.acceptedUcis?.length ?? 0).toBeGreaterThan(0);
+              for (const uci of st.acceptedUcis ?? []) {
+                const c = new Chess(st.fen);
+                const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+                expect(m, `Illegal course move ${uci} in ${fam.id}::${v.id}::${side}`).not.toBeNull();
+              }
+              if (st.afterSolveMoves?.length && st.acceptedUcis?.[0]) {
+                const ac = new Chess(st.fen);
+                const first = st.acceptedUcis[0];
+                ac.move({ from: first.slice(0, 2), to: first.slice(2, 4), promotion: first[4] });
+                for (const am of st.afterSolveMoves) {
+                  expect(ac.move({ from: am.from, to: am.to })).not.toBeNull();
+                  expect(ac.fen()).toBe(am.fen);
+                }
+              }
+            }
+          }
+          checkedTracks += 1;
+        }
+      }
+    }
+    expect(checkedTracks).toBeGreaterThanOrEqual(1900);
+
+    // Rare openings without dedicated pack entries still receive verified Stage 3 puzzles via fallback!
+    const londonPuzzle = pickAdaptivePuzzle({
+      pool: pack.puzzles,
+      targetRating: 1200,
+      solvedIds: new Set(),
+      recentIds: new Set(),
+      familyFilter: 'london-system',
+      themeFilter: 'all',
+      sideFilter: 'white',
+      fallbackToOpeningPool: true,
+    });
+    expect(londonPuzzle).not.toBeNull();
+    expect(londonPuzzle?.side).toBe('white');
+  }, 60_000);
 });

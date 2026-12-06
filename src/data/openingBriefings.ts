@@ -1,7 +1,8 @@
 import { Chess } from 'chess.js';
 import type { BoardArrow } from '../components/chess/ChessBoard';
-import type { CoachId, Lang, OpeningFamilyTree, Side } from '../types/chess';
+import type { CoachId, Lang, MoveTreeNode, OpeningFamilyTree, OpeningVariation, Side } from '../types/chess';
 import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
+import { buildMoveIdeaHint } from '../engine/moveHints';
 
 export type TriText = { en: string; uk: string; ru: string };
 export type BriefingCoachMood = 'neutral' | 'happy' | 'thinking';
@@ -3935,94 +3936,207 @@ function resolveBriefingSpec(spec: OpeningBriefingSpec, lang: Lang): ResolvedOpe
   };
 }
 
-/**
- * Resolve a variation-specific narrator lesson, handcrafted Top-20 briefing, OR a deterministic,
- * 100%-legal structural briefing generated directly from any ECO OpeningFamilyTree (108 families, $0/mo).
- */
-export function buildOpeningBriefing(
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+interface DynamicLineStep {
+  ply: number;
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fen: string;
+  side: Side;
+  siblingUcis: string[];
+}
+
+function extractVariationMainlineSteps(
   family: OpeningFamilyTree,
-  lang: Lang,
-  options?: { variationId?: string; side?: Side },
-): ResolvedOpeningBriefing {
-  if (options?.variationId) {
-    const sideKey = options.side ? `${family.id}::${options.variationId}::${options.side}` : '';
-    const varKey = `${family.id}::${options.variationId}`;
-    const varSpec =
-      (sideKey ? HANDCRAFTED_VARIATION_LESSONS[sideKey] : undefined) ??
-      HANDCRAFTED_VARIATION_LESSONS[varKey];
-    if (varSpec) {
-      return resolveBriefingSpec(varSpec, lang);
+  variation: OpeningVariation,
+  maxPlies = 16,
+): { steps: DynamicLineStep[]; baseLen: number } {
+  const chess = new Chess();
+  const steps: DynamicLineStep[] = [];
+  // variation.tree is rooted directly at family.rootFen (after family.rootMoves)
+  const rawRoot = family.rootMoves;
+
+  for (const m of rawRoot) {
+    if (steps.length >= maxPlies) break;
+    const fenBefore = chess.fen();
+    let mv: ReturnType<Chess['move']> | null = null;
+    try {
+      mv =
+        m.uci && m.uci.length >= 4
+          ? chess.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] })
+          : chess.move(m.san);
+    } catch {
+      mv = null;
+    }
+    if (!mv) break;
+    const uci = `${mv.from}${mv.to}${mv.promotion ?? ''}`;
+    steps.push({
+      ply: steps.length + 1,
+      san: mv.san,
+      uci,
+      from: mv.from,
+      to: mv.to,
+      fenBefore,
+      fen: chess.fen(),
+      side: mv.color === 'w' ? 'white' : 'black',
+      siblingUcis: [uci],
+    });
+  }
+
+  // Walk down variation.tree preferring the most popular mainline branch while collecting book siblings
+  let level: MoveTreeNode[] = variation.tree;
+  while (level.length > 0 && steps.length < maxPlies) {
+    const sorted = [...level].sort((a, b) => (b.lineCount ?? 0) - (a.lineCount ?? 0));
+    let pickedNode: MoveTreeNode | null = null;
+    let pickedMove: ReturnType<Chess['move']> | null = null;
+    const fenBefore = chess.fen();
+    const legalSiblings: string[] = [];
+
+    for (const cand of sorted) {
+      if (!cand.uci || cand.uci.length < 4) continue;
+      let pm: ReturnType<Chess['move']> | null = null;
+      try {
+        const probe = new Chess(fenBefore);
+        pm = probe.move({
+          from: cand.uci.slice(0, 2),
+          to: cand.uci.slice(2, 4),
+          promotion: cand.uci[4],
+        });
+      } catch {
+        pm = null;
+      }
+      if (pm) {
+        const u = `${pm.from}${pm.to}${pm.promotion ?? ''}`;
+        if (!legalSiblings.includes(u)) legalSiblings.push(u);
+        if (!pickedNode) {
+          pickedNode = cand;
+          pickedMove = chess.move({
+            from: cand.uci.slice(0, 2),
+            to: cand.uci.slice(2, 4),
+            promotion: cand.uci[4],
+          });
+        }
+      }
+    }
+
+    if (!pickedNode || !pickedMove) break;
+    const uci = `${pickedMove.from}${pickedMove.to}${pickedMove.promotion ?? ''}`;
+    steps.push({
+      ply: steps.length + 1,
+      san: pickedMove.san,
+      uci,
+      from: pickedMove.from,
+      to: pickedMove.to,
+      fenBefore,
+      fen: chess.fen(),
+      side: pickedMove.color === 'w' ? 'white' : 'black',
+      siblingUcis: legalSiblings.length ? legalSiblings : [uci],
+    });
+    level = pickedNode.children;
+  }
+
+  // Fallback: if a variation has empty tree (leaf-only baseMoves), replay variation.baseMoves directly
+  if (steps.length <= rawRoot.length && variation.baseMoves.length > rawRoot.length) {
+    const c2 = new Chess();
+    steps.length = 0;
+    for (const m of variation.baseMoves) {
+      if (steps.length >= maxPlies) break;
+      const fenBefore = c2.fen();
+      let mv: ReturnType<Chess['move']> | null = null;
+      try {
+        mv =
+          m.uci && m.uci.length >= 4
+            ? c2.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] })
+            : c2.move(m.san);
+      } catch {
+        mv = null;
+      }
+      if (!mv) break;
+      const uci = `${mv.from}${mv.to}${mv.promotion ?? ''}`;
+      steps.push({
+        ply: steps.length + 1,
+        san: mv.san,
+        uci,
+        from: mv.from,
+        to: mv.to,
+        fenBefore,
+        fen: c2.fen(),
+        side: mv.color === 'w' ? 'white' : 'black',
+        siblingUcis: [uci],
+      });
     }
   }
 
-  const spec = HANDCRAFTED_BRIEFINGS[family.id];
-  if (spec) {
-    return resolveBriefingSpec(spec, lang);
+  const baseLen = Math.min(steps.length, Math.max(rawRoot.length, variation.baseMoves.length));
+  return { steps, baseLen };
+}
+
+function toAnimSteps(slice: DynamicLineStep[]): LessonAnimStep[] {
+  return slice.map((s) => ({
+    ply: s.ply,
+    san: s.san,
+    from: s.from,
+    to: s.to,
+    fen: s.fen,
+  }));
+}
+
+/**
+ * Generates a full interactive, variation- & side-aware Coach Storyboard course for ANY of the
+ * 108 opening families and ALL 993 variations (both White & Black sides) with 100% chess.js legality.
+ */
+function buildDynamicVariationCourse(
+  family: OpeningFamilyTree,
+  variation: OpeningVariation,
+  side: Side,
+  lang: Lang,
+  familyHandcrafted?: OpeningBriefingSpec,
+): ResolvedOpeningBriefing {
+  const famName = localizeOpeningName(family.id, family.name, lang);
+  const varName = localizeVariationName(variation.name, lang);
+  const isSameAsBase = variation.name.toLowerCase() === family.name.toLowerCase();
+  const displayName = isSameAsBase ? famName : `${famName} · ${varName}`;
+
+  const { steps: mainSteps, baseLen } = extractVariationMainlineSteps(family, variation, 16);
+
+  const playerIndices: number[] = [];
+  for (let i = 0; i < mainSteps.length; i++) {
+    if (mainSteps[i].side === side) {
+      playerIndices.push(i);
+    }
   }
 
-  // Deterministic structural auto-briefing for the remaining rare ECO families (100% chess.js legal!)
-  const famName = localizeOpeningName(family.id, family.name, lang);
-  const topVars = [...family.variations].sort((a, b) => b.lineCount - a.lineCount);
-  const mainVar = topVars[0];
-  const mainVarName = mainVar ? localizeVariationName(mainVar.name, lang) : '';
-  const secondVar = topVars[1];
-  const secondVarName = secondVar ? localizeVariationName(secondVar.name, lang) : '';
+  // Pick 3–5 concrete hands-on moves starting around the variation's defining entry and continuing into its plan
+  const anchorIdx = Math.max(0, baseLen - 2);
+  let chosenIndices = playerIndices.filter((i) => i >= anchorIdx).slice(0, 5);
+  if (chosenIndices.length < 3 && playerIndices.length > 0) {
+    chosenIndices = playerIndices.slice(Math.max(0, playerIndices.length - 4));
+  }
+  if (chosenIndices.length === 0 && mainSteps.length > 0) {
+    chosenIndices = [mainSteps.length - 1];
+  }
 
-  const rootLastMove =
-    family.rootMoves.length > 0
-      ? {
-          from: family.rootMoves[family.rootMoves.length - 1].uci.slice(0, 2),
-          to: family.rootMoves[family.rootMoves.length - 1].uci.slice(2, 4),
-        }
+  const firstIdx = chosenIndices[0] ?? 0;
+  const introEndIdx = firstIdx; // Position right before the first hands-on challenge
+  const introFen = introEndIdx === 0 ? START_FEN : mainSteps[introEndIdx - 1].fen;
+  const introLastMove =
+    introEndIdx > 0
+      ? { from: mainSteps[introEndIdx - 1].from, to: mainSteps[introEndIdx - 1].to }
+      : null;
+  const introAnimStartIdx = Math.max(0, introEndIdx - 6);
+  const introAnimMoves = toAnimSteps(mainSteps.slice(introAnimStartIdx, introEndIdx));
+  const introAnimStartFen = introAnimStartIdx === 0 ? START_FEN : mainSteps[introAnimStartIdx - 1].fen;
+  const introAnimStartLastMove =
+    introAnimStartIdx > 0
+      ? { from: mainSteps[introAnimStartIdx - 1].from, to: mainSteps[introAnimStartIdx - 1].to }
       : null;
 
-  // Find first move in main variation that belongs to family.side (or fallback to first root child)
-  let challengeFen = family.rootFen;
-  let challengeLastMove = rootLastMove;
-  let challengeUci = '';
-  let challengeSan = '';
-
-  if (mainVar && mainVar.tree.length > 0) {
-    const firstNode = mainVar.tree[0];
-    const firstTurn: Side = firstNode.ply % 2 === 1 ? 'white' : 'black';
-    if (firstTurn === family.side || firstNode.children.length === 0) {
-      challengeFen = family.rootFen;
-      challengeLastMove = rootLastMove;
-      challengeUci = firstNode.uci;
-      challengeSan = firstNode.san;
-    } else {
-      const replyNode = firstNode.children[0];
-      challengeFen = firstNode.fen;
-      challengeLastMove = { from: firstNode.uci.slice(0, 2), to: firstNode.uci.slice(2, 4) };
-      challengeUci = replyNode.uci;
-      challengeSan = replyNode.san;
-    }
-  } else if (family.rootMoves.length > 0) {
-    const lastRoot = family.rootMoves[family.rootMoves.length - 1];
-    const prevFen =
-      family.rootMoves.length >= 2
-        ? family.rootMoves[family.rootMoves.length - 2].fen
-        : new Chess().fen();
-    challengeFen = prevFen;
-    challengeLastMove =
-      family.rootMoves.length >= 2
-        ? {
-            from: family.rootMoves[family.rootMoves.length - 2].uci.slice(0, 2),
-            to: family.rootMoves[family.rootMoves.length - 2].uci.slice(2, 4),
-          }
-        : null;
-    challengeUci = lastRoot.uci;
-    challengeSan = lastRoot.san;
-  }
-
-  const rootArrows: BoardArrow[] = (mainVar?.tree.slice(0, 2) ?? []).map((n, i) => ({
-    from: n.uci.slice(0, 2),
-    to: n.uci.slice(2, 4),
-    color: toneToColor(i === 0 ? 'green' : 'blue'),
-  }));
-
   const sideWord =
-    family.side === 'white'
+    side === 'white'
       ? lang === 'ru'
         ? 'белых'
         : lang === 'uk'
@@ -4034,119 +4148,282 @@ export function buildOpeningBriefing(
           ? 'чорних'
           : 'Black';
 
+  const isCounterSide = side !== family.side;
+  const familyTagline =
+    familyHandcrafted && !isCounterSide ? familyHandcrafted.tagline[lang] : null;
+
+  const introNarrator = familyTagline
+    ? lang === 'ru'
+      ? `Разбираем «${displayName}» за ${sideWord}. ${familyTagline}. Сейчас пройдём ключевые ходы этой ветки прямо на доске — шаг за шагом, с пониманием каждого хода.`
+      : lang === 'uk'
+        ? `Розбираємо «${displayName}» за ${sideWord}. ${familyTagline}. Зараз пройдемо ключові ходи цієї гілки прямо на дошці — крок за кроком, із розумінням кожного ходу.`
+        : `Let’s learn ${displayName} for ${sideWord}. ${familyTagline}. We’ll play the key moves right on the board step by step so every move makes concrete sense.`
+    : isCounterSide
+      ? lang === 'ru'
+        ? `Готовим уверенную игру за ${sideWord} против «${displayName}». Посмотрим стартовую структуру и прямо на доске отработаем точный план противодействия.`
+        : lang === 'uk'
+          ? `Готуємо впевнену гру за ${sideWord} проти «${displayName}». Подивимось стартову структуру й прямо на дошці відпрацюємо точний план протидії.`
+          : `Let’s build a confident repertoire for ${sideWord} against ${displayName}. We’ll inspect the starting structure and play the exact counterplan right on the board.`
+      : lang === 'ru'
+        ? `Разбираем «${displayName}» за ${sideWord}. Посмотрим исходную расстановку и сразу проведём ключевые ходы этой вариации своими руками, чтобы запомнить идею, а не зубрить.`
+        : lang === 'uk'
+          ? `Розбираємо «${displayName}» за ${sideWord}. Подивимось вихідну розстановку й одразу проведемо ключові ходи цієї варіації власними руками, щоб зрозуміти ідею.`
+          : `Let’s learn ${displayName} for ${sideWord}. We’ll set up the key structure and play the defining moves yourself so you understand the plan behind every move.`;
+
+  const introArrows: BoardArrow[] = [];
+  if (introLastMove) {
+    introArrows.push({ from: introLastMove.from, to: introLastMove.to, color: toneToColor('blue') });
+  }
+
+  const chapter1 =
+    lang === 'ru'
+      ? `Глава 1 · Идея «${varName}»`
+      : lang === 'uk'
+        ? `Розділ 1 · Ідея «${varName}»`
+        : `Chapter 1 · Core Idea of ${varName}`;
+  const chapter2 =
+    lang === 'ru'
+      ? `Глава 2 · План в «${varName}»`
+      : lang === 'uk'
+        ? `Розділ 2 · План у «${varName}»`
+        : `Chapter 2 · Gameplan in ${varName}`;
+
   const steps: ResolvedBriefingStep[] = [
     {
-      kind: 'idea',
-      title: lang === 'ru' ? 'Стартовая схема' : lang === 'uk' ? 'Стартова схема' : 'Starting Structure',
-      fen: family.rootFen,
-      lastMove: rootLastMove,
-      arrows: rootArrows,
-      bullets: [
-        lang === 'ru'
-          ? `${famName} (${family.rootPgn}) — дебютная схема за ${sideWord}.`
+      kind: 'intro',
+      chapter: chapter1,
+      title: isCounterSide
+        ? lang === 'ru'
+          ? `Как играть против «${varName}»`
           : lang === 'uk'
-            ? `${famName} (${family.rootPgn}) — дебютна схема за ${sideWord}.`
-            : `${famName} (${family.rootPgn}) is a repertoire weapon for ${sideWord}.`,
-        lang === 'ru'
-          ? `В базе ${family.variations.length} ключевых веток — начни с главной линии.`
+            ? `Як грати проти «${varName}»`
+            : `Countering ${varName}`
+        : lang === 'ru'
+          ? `Главная идея «${varName}»`
           : lang === 'uk'
-            ? `У базі ${family.variations.length} ключових гілок — почни з головної лінії.`
-            : `Includes ${family.variations.length} key branches — master the mainline first.`,
-      ],
-    },
-    {
-      kind: 'plan',
-      title: lang === 'ru' ? 'Главные развилки' : lang === 'uk' ? 'Головні розвилки' : 'Main Branches',
-      fen: mainVar?.fen || family.rootFen,
-      lastMove: rootLastMove,
-      arrows: rootArrows,
-      bullets: [
-        mainVarName
-          ? lang === 'ru'
-            ? `Главная ветка: «${mainVarName}» (${mainVar.trigger || mainVar.eco}).`
-            : lang === 'uk'
-              ? `Головна гілка: «${mainVarName}» (${mainVar.trigger || mainVar.eco}).`
-              : `Mainline: "${mainVarName}" (${mainVar.trigger || mainVar.eco}).`
-          : lang === 'ru'
-            ? 'Развивай лёгкие фигуры к центру и быстро рокируйся.'
-            : lang === 'uk'
-              ? 'Розвивай легкі фігури до центру й швидко рокіруйся.'
-              : 'Develop minor pieces toward the center and castle quickly.',
-        secondVarName
-          ? lang === 'ru'
-            ? `Вторая по частоте ветка: «${secondVarName}».`
-            : lang === 'uk'
-              ? `Друга за частотою гілка: «${secondVarName}».`
-              : `Second most common branch: "${secondVarName}".`
-          : lang === 'ru'
-            ? 'Защищай центральные поля и не выводи ферзя раньше времени.'
-            : lang === 'uk'
-              ? 'Контролюй центр і не виводь ферзя завчасно.'
-              : 'Control central squares and finish development before attacking.',
-      ],
+            ? `Головна ідея «${varName}»`
+            : `Core Idea of ${varName}`,
+      narratorText: introNarrator,
+      mood: 'neutral',
+      fen: introFen,
+      lastMove: introLastMove,
+      timelineMoves: toAnimSteps(mainSteps.slice(0, introEndIdx)),
+      animStartFen: introAnimMoves.length > 0 ? introAnimStartFen : undefined,
+      animStartLastMove: introAnimMoves.length > 0 ? introAnimStartLastMove : undefined,
+      animMoves: introAnimMoves.length > 0 ? introAnimMoves : undefined,
+      arrows: introArrows,
+      ctaLabel: lang === 'ru' ? 'Начать разбор' : lang === 'uk' ? 'Почати розбір' : 'Start Lesson',
     },
   ];
 
-  if (challengeUci && challengeSan) {
+  // Add interactive hands-on move challenges for each chosen player move
+  for (let cPos = 0; cPos < chosenIndices.length; cPos++) {
+    const idx = chosenIndices[cPos];
+    const target = mainSteps[idx];
+    const prevStep = idx > 0 ? mainSteps[idx - 1] : null;
+    const isLastChallenge = cPos === chosenIndices.length - 1;
+    const nextStep = idx + 1 < mainSteps.length ? mainSteps[idx + 1] : null;
+    const hasOpponentReply = Boolean(nextStep && nextStep.side !== target.side);
+
+    // If there was any gap from the previous step's end position, smoothly animate the transition
+    const prevEndIdx =
+      cPos === 0
+        ? introEndIdx
+        : chosenIndices[cPos - 1] +
+          1 +
+          (chosenIndices[cPos - 1] + 1 < mainSteps.length &&
+          mainSteps[chosenIndices[cPos - 1] + 1].side !== mainSteps[chosenIndices[cPos - 1]].side
+            ? 1
+            : 0);
+    const gapSlice = idx > prevEndIdx ? mainSteps.slice(prevEndIdx, idx) : [];
+    const gapAnimMoves = toAnimSteps(gapSlice);
+    const gapStartFen = prevEndIdx === 0 ? START_FEN : mainSteps[prevEndIdx - 1].fen;
+    const gapStartLast =
+      prevEndIdx > 0 ? { from: mainSteps[prevEndIdx - 1].from, to: mainSteps[prevEndIdx - 1].to } : null;
+
+    const hint = buildMoveIdeaHint(target.fenBefore, target.uci, lang, {
+      isEntryStep: idx < baseLen,
+      variationLabel: varName,
+      prevOpponentSan: prevStep?.san,
+    });
+
+    const stepNum = cPos + 1;
+    const stepChapter = cPos < 2 ? chapter1 : chapter2;
+    const stepTitle =
+      idx < baseLen
+        ? lang === 'ru'
+          ? `Шаг ${stepNum}: Построение позиции`
+          : lang === 'uk'
+            ? `Крок ${stepNum}: Побудова позиції`
+            : `Step ${stepNum}: Building the Structure`
+        : lang === 'ru'
+          ? `Шаг ${stepNum}: Активное продолжение`
+          : lang === 'uk'
+            ? `Крок ${stepNum}: Активне продовження`
+            : `Step ${stepNum}: Active Continuation`;
+
+    const explanation = hasOpponentReply && nextStep
+      ? lang === 'ru'
+        ? `Точно! ${target.san} держит инициативу и развивает план этой ветки. После ответа соперника переходим к следующему ключевому решению.`
+        : lang === 'uk'
+          ? `Точно! ${target.san} тримає ініціативу й розвиває план цієї гілки. Після відповіді суперника переходимо до наступного рішення.`
+          : `Spot on! ${target.san} keeps the initiative and builds your plan. After the opponent’s reply, let’s tackle the next key decision.`
+      : lang === 'ru'
+        ? `Отлично! ${target.san} гармонично завершает ключевую схему «${varName}» — твои фигуры стоят активно и готовы к борьбе.`
+        : lang === 'uk'
+          ? `Чудово! ${target.san} гармонійно завершує ключову схему «${varName}» — твої фігури активні й готові до боротьби.`
+          : `Well played! ${target.san} completes the core setup of ${varName} with active, coordinated pieces.`;
+
+    const recapRules: string[] | undefined = isLastChallenge
+      ? lang === 'ru'
+        ? [
+            `Сначала контролируй центр и выводи лёгкие фигуры по схеме «${varName}» без лишних ходов пешками.`,
+            `Помни порядок ходов этой ветки — он защищает от ранних тактических ударов и сохраняет темп.`,
+            `После базового развития переходи к этапу «Основные линии», чтобы закрепить ответы на главные продолжения соперника.`,
+          ]
+        : lang === 'uk'
+          ? [
+              `Спочатку контролюй центр і виводь легкі фігури за схемою «${varName}» без зайвих ходів пішаками.`,
+              `Пам’ятай порядок ходів цієї гілки — він захищає від ранніх тактичних ударів і тримає темп.`,
+              `Після базового розвитку переходь до етапу «Основні лінії», щоб закріпити відповіді на головні продовження.`,
+            ]
+          : [
+              `Prioritize central control and harmonious piece development in ${varName} before launching flank attacks.`,
+              `Respect the move order — it keeps your king safe and prevents early tactical counterstrikes.`,
+              `Move on to Main Lines next to lock in the key branches against your opponent’s main replies.`,
+            ]
+      : undefined;
+
     steps.push({
       kind: 'move_challenge',
-      title: lang === 'ru' ? 'Главный ход ветки' : lang === 'uk' ? 'Головний хід гілки' : 'Key Mainline Move',
-      fen: challengeFen,
-      lastMove: challengeLastMove,
+      chapter: stepChapter,
+      title: stepTitle,
+      fen: target.fenBefore,
+      lastMove: prevStep ? { from: prevStep.from, to: prevStep.to } : null,
+      timelineMoves: toAnimSteps(mainSteps.slice(0, idx)),
+      animStartFen: gapAnimMoves.length > 0 ? gapStartFen : undefined,
+      animStartLastMove: gapAnimMoves.length > 0 ? gapStartLast : undefined,
+      animMoves: gapAnimMoves.length > 0 ? gapAnimMoves : undefined,
+      afterSolveMoves: hasOpponentReply && nextStep ? toAnimSteps([nextStep]) : undefined,
+      solvedRating: cPos === chosenIndices.length - 1 ? 'great' : 'best',
       arrows: [],
-      prompt:
-        lang === 'ru'
-          ? `Сделай главный теоретический ход в «${famName}»!`
+      solvedArrows: [{ from: target.from, to: target.to, color: toneToColor('green') }],
+      prompt: hint.idea,
+      acceptedUcis: target.siblingUcis,
+      canonicalSan: target.san,
+      explanation,
+      recapRules,
+      ctaLabel: isLastChallenge
+        ? lang === 'ru'
+          ? 'К основным линиям'
           : lang === 'uk'
-            ? `Зроби головний теоретичний хід у «${famName}»!`
-            : `Play the main theoretical move in ${famName}!`,
-      acceptedUcis: [challengeUci],
-      canonicalSan: challengeSan,
-      explanation:
-        lang === 'ru'
-          ? `Верно! ${challengeSan} — главный теоретический ход этой ветки.`
-          : lang === 'uk'
-            ? `Вірно! ${challengeSan} — головний теоретичний хід цієї гілки.`
-            : `Correct! ${challengeSan} is the main theoretical continuation here.`,
+            ? 'До основних ліній'
+            : 'Start Main Lines'
+        : undefined,
     });
   }
 
-  steps.push({
-    kind: 'quiz',
-    title: lang === 'ru' ? 'Быстрая проверка' : lang === 'uk' ? 'Швидка перевірка' : 'Quick Check',
-    fen: family.rootFen,
-    lastMove: rootLastMove,
-    arrows: rootArrows.slice(0, 1),
-    question:
-      lang === 'ru'
-        ? `С какого порядка ходов начинается «${famName}»?`
-        : lang === 'uk'
-          ? `З якого порядку ходів починається «${famName}»?`
-          : `Which starting sequence defines ${famName}?`,
-    options: [
-      family.rootPgn,
-      family.rootPgn.startsWith('1. e4') ? '1. d4 d5 2. c4' : '1. e4 e5 2. Nf3 Nc6',
-      '1. g4 d5 2. Bg2',
-    ],
-    correctIndex: 0,
-    explanation:
-      lang === 'ru'
-        ? `${famName} начинается с ${family.rootPgn}. Теперь переходи к тренировке главных вариаций!`
-        : lang === 'uk'
-          ? `${famName} починається з ${family.rootPgn}. Тепер переходь до тренування головних варіацій!`
-          : `${famName} starts with ${family.rootPgn}. Ready to drill the main variations!`,
-  });
+  // Ensure every course has at least 3 meaningful steps even for ultra-short 1-ply rare ECO variations
+  if (steps.length < 3) {
+    const endStep = mainSteps[mainSteps.length - 1];
+    const endFen = endStep?.fen ?? family.rootFen;
+    const endLast = endStep ? { from: endStep.from, to: endStep.to } : null;
+    steps.push({
+      kind: 'plan',
+      chapter: chapter2,
+      title: lang === 'ru' ? 'План на миттельшпиль' : lang === 'uk' ? 'План на мітельшпіль' : 'Middlegame Plan',
+      narratorText:
+        lang === 'ru'
+          ? `После стартовых ходов «${varName}» заканчивай развитие, прячь короля в рокировку и ставь ладьи на открытые линии. В следующем этапе разберём основные ветки.`
+          : lang === 'uk'
+            ? `Після стартових ходів «${varName}» завершуй розвиток, ховай короля в рокіровку й став тури на відкриті лінії. На наступному етапі розберемо основні гілки.`
+            : `After the opening moves of ${varName}, finish development, castle your king, and place your rooks on open files. Next, drill the main branches in Main Lines.`,
+      mood: 'happy',
+      fen: endFen,
+      lastMove: endLast,
+      timelineMoves: toAnimSteps(mainSteps),
+      arrows: [],
+      ctaLabel: lang === 'ru' ? 'К основным линиям' : lang === 'uk' ? 'До основних ліній' : 'Start Main Lines',
+    });
+  }
 
   return {
     familyId: family.id,
-    side: family.side,
-    handcrafted: false,
+    side,
+    handcrafted: Boolean(familyHandcrafted && !isCounterSide),
     tagline:
-      lang === 'ru'
-        ? `Базовый маршрут освоения «${famName}» (${family.ecoRange})`
+      familyTagline ??
+      (lang === 'ru'
+        ? `Интерактивный разбор «${displayName}» (${family.ecoRange})`
         : lang === 'uk'
-          ? `Базовий маршрут освоєння «${famName}» (${family.ecoRange})`
-          : `Core study track for ${famName} (${family.ecoRange})`,
+          ? `Інтерактивний розбір «${displayName}» (${family.ecoRange})`
+          : `Interactive lesson for ${displayName} (${family.ecoRange})`),
     steps,
+  };
+}
+
+/**
+ * Resolve a variation-specific narrator lesson, handcrafted Top-20 briefing, OR a dynamic,
+ * 100%-legal interactive coach course generated directly from ANY of the 108 ECO OpeningFamilyTrees
+ * and ALL 993 variations for BOTH White & Black sides ($0/mo).
+ */
+export function buildOpeningBriefing(
+  family: OpeningFamilyTree,
+  lang: Lang,
+  options?: { variationId?: string; side?: Side },
+): ResolvedOpeningBriefing {
+  const targetSide: Side = options?.side ?? family.side;
+
+  if (options?.variationId) {
+    const sideKey = `${family.id}::${options.variationId}::${targetSide}`;
+    const varKey = `${family.id}::${options.variationId}`;
+    const varSpec =
+      HANDCRAFTED_VARIATION_LESSONS[sideKey] ??
+      (targetSide === family.side ? HANDCRAFTED_VARIATION_LESSONS[varKey] : undefined);
+    if (varSpec) {
+      return resolveBriefingSpec(varSpec, lang);
+    }
+
+    const selectedVar =
+      family.variations.find((v) => v.id === options.variationId) ??
+      [...family.variations].sort((a, b) => b.lineCount - a.lineCount)[0];
+    if (selectedVar) {
+      return buildDynamicVariationCourse(
+        family,
+        selectedVar,
+        targetSide,
+        lang,
+        HANDCRAFTED_BRIEFINGS[family.id],
+      );
+    }
+  }
+
+  const spec = HANDCRAFTED_BRIEFINGS[family.id];
+  if (spec && targetSide === spec.side) {
+    return resolveBriefingSpec(spec, lang);
+  }
+
+  const mainVar = [...family.variations].sort((a, b) => b.lineCount - a.lineCount)[0];
+  if (mainVar) {
+    return buildDynamicVariationCourse(family, mainVar, targetSide, lang, spec);
+  }
+
+  // Fallback for empty-variation edge case (defensive)
+  const famName = localizeOpeningName(family.id, family.name, lang);
+  return {
+    familyId: family.id,
+    side: targetSide,
+    handcrafted: false,
+    tagline: famName,
+    steps: [
+      {
+        kind: 'intro',
+        title: famName,
+        narratorText: famName,
+        fen: family.rootFen,
+        lastMove: null,
+        arrows: [],
+      },
+    ],
   };
 }

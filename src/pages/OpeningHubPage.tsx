@@ -545,13 +545,19 @@ export function OpeningHubPage() {
           ? 'Почати'
           : 'Start';
 
-  const primaryBtnText = focusedStage.locked
+  const primaryBtnText = focusedStage.comingSoon
     ? lang === 'ru'
-      ? 'Заверши этапы 1–5'
+      ? 'Будет сделано позже'
       : lang === 'uk'
-        ? 'Заверши етапи 1–5'
-        : 'Complete stages 1–5'
-    : `${ctaVerb} · ${stageLabels[focusedStage.id]}`;
+        ? 'Буде зроблено пізніше'
+        : 'Coming soon'
+    : focusedStage.locked
+      ? lang === 'ru'
+        ? 'Заверши предыдущие этапы'
+        : lang === 'uk'
+          ? 'Заверши попередні етапи'
+          : 'Complete earlier stages'
+      : `${ctaVerb} · ${stageLabels[focusedStage.id]}`;
 
   const sideOptions: Array<{ side: Side; label: string }> =
     family.side === 'black'
@@ -856,27 +862,35 @@ export function OpeningHubPage() {
                   {stageLabels[st.id]}
                 </span>
 
-                {/* Progress Readout: Count + Mastery Weight */}
+                {/* Progress Readout: Count + Mastery Weight (or Coming Soon pill) */}
                 <div className="relative z-10 flex shrink-0 items-center gap-2">
-                  <span
-                    className={`font-mono text-xs font-black ${
-                      st.locked
-                        ? 'text-[#6c788e]'
-                        : st.done
-                          ? 'text-[#b0ec74]'
-                          : fillPct > 0
-                            ? 'text-white'
-                            : isSelected
-                              ? 'text-[#9fd0ff]'
-                              : 'text-[#8490a6]'
-                    }`}
-                  >
-                    {countText}
-                  </span>
-                  {!st.done && (
-                    <span className="rounded-md bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-black text-[#8d99ae]">
-                      +{st.maxPoints}%
+                  {st.comingSoon ? (
+                    <span className="rounded-md bg-black/30 px-2 py-0.5 text-[11px] font-bold text-[#8d99ae]">
+                      {lang === 'ru' ? 'Скоро' : lang === 'uk' ? 'Скоро' : 'Soon'}
                     </span>
+                  ) : (
+                    <>
+                      <span
+                        className={`font-mono text-xs font-black ${
+                          st.locked
+                            ? 'text-[#6c788e]'
+                            : st.done
+                              ? 'text-[#b0ec74]'
+                              : fillPct > 0
+                                ? 'text-white'
+                                : isSelected
+                                  ? 'text-[#9fd0ff]'
+                                  : 'text-[#8490a6]'
+                        }`}
+                      >
+                        {countText}
+                      </span>
+                      {!st.done && (
+                        <span className="rounded-md bg-black/25 px-1.5 py-0.5 font-mono text-[11px] font-black text-[#8d99ae]">
+                          +{st.maxPoints}%
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
               </button>

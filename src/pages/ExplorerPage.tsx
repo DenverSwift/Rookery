@@ -138,8 +138,32 @@ export function ExplorerPage() {
   const [activeVarId, setActiveVarId] = useState<string | null>(null);
   const [activeNodeId, setActiveNodeId] = useState<string | null>(null);
   const [previewFen, setPreviewFen] = useState<string | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const [orientation, setOrientation] = useState<Side>('white');
+
+  const scheduleCardPreview = useCallback((fen: string | null) => {
+    if (previewTimerRef.current !== null) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    if (fen === null) {
+      setPreviewFen((prev) => (prev === null ? prev : null));
+      return;
+    }
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTimerRef.current = null;
+      setPreviewFen(fen);
+    }, 115);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setHoverMoveRef(null);
@@ -1408,8 +1432,11 @@ export function ExplorerPage() {
               onToggleExpand={() => setGraphExpanded((prev) => !prev)}
             />
           ) : treeViewMode === 'cards' && !selectedVarId && family ? (
-            /* LEVEL 1: BIG VISUAL VARIATION CARDS */
-            <div className="flex h-full flex-col gap-3 overflow-y-auto px-1">
+            /* LEVEL 1: BIG VISUAL VARIATION CARDS (Scroll-safe debounced preview + content-visibility) */
+            <div
+              className="flex h-full flex-col gap-3 overflow-y-auto px-1"
+              onScroll={() => scheduleCardPreview(null)}
+            >
               <div className="flex items-center justify-between">
                 <h2 className="text-[16px] font-black text-white">{t.explorer.pickVariation}</h2>
                 <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
@@ -1422,10 +1449,10 @@ export function ExplorerPage() {
                   <button
                     key={v.id}
                     type="button"
-                    onMouseEnter={() => setPreviewFen(v.fen)}
-                    onMouseLeave={() => setPreviewFen(null)}
+                    onMouseEnter={() => scheduleCardPreview(v.fen)}
+                    onMouseLeave={() => scheduleCardPreview(null)}
                     onClick={() => {
-                      setPreviewFen(null);
+                      scheduleCardPreview(null);
                       setSelectedVarId(v.id);
                       setActiveVarId(v.id);
                       setExpandedVarIds((prev) => new Set(prev).add(v.id));
@@ -1436,7 +1463,8 @@ export function ExplorerPage() {
                         setActiveNodeId(null);
                       }
                     }}
-                    className="card-tactile group flex w-full shrink-0 items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition hover:-translate-y-0.5 hover:border-[#81b64c] hover:bg-[#353d4e]"
+                    style={{ contentVisibility: 'auto', containIntrinsicSize: '0 98px' }}
+                    className="card-tactile group flex w-full shrink-0 items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition-colors hover:border-[#81b64c] hover:bg-[#353d4e]"
                   >
                     <MiniBoard fen={v.fen} orientation={orientation} size={74} />
 
