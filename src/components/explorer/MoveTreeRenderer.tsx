@@ -23,9 +23,20 @@ export function MoveTreeRenderer({
 
   if (!nodes.length) return null;
 
-  // Keep deep/wide trees crisp: show top 5 sibling branches first, with a "+N" expander
+  // Keep deep/wide trees crisp: show top N sibling branches first, with a "+N" expander,
+  // while ALWAYS surfacing temporary off-book branches & active-path moves right at the top!
   const maxVisible = depth === 0 ? 8 : 5;
-  const visibleNodes = expandedOverflow ? nodes : nodes.slice(0, maxVisible);
+  const tempNodes = nodes.filter((n) => n.isTemp);
+  const bookNodes = nodes.filter((n) => !n.isTemp);
+  let visibleNodes: MoveTreeNode[];
+  if (expandedOverflow || bookNodes.length <= maxVisible) {
+    visibleNodes = [...tempNodes, ...bookNodes];
+  } else {
+    const baseSlice = bookNodes.slice(0, maxVisible);
+    const baseIds = new Set(baseSlice.map((n) => n.id));
+    const activeExtras = bookNodes.filter((n) => !baseIds.has(n.id) && activePathIds.has(n.id));
+    visibleNodes = [...tempNodes, ...activeExtras, ...baseSlice];
+  }
   const hiddenCount = nodes.length - visibleNodes.length;
 
   return (

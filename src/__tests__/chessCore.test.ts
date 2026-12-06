@@ -13,6 +13,7 @@ import {
   updateNodeRating,
 } from '../utils/treeHelpers';
 import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
+import { formatCountWord } from '../i18n/translations';
 import type { EngineEval, MoveTreeNode, OpeningFamilyTree, OpeningsIndexPayload, SrsCard } from '../types/chess';
 
 describe('Curated Opening Puzzles integrity', () => {
@@ -175,6 +176,15 @@ describe('Tree Helpers & Rule Coach', () => {
     }
     expect(formatEvalLabel(135, null)).toBe('+1.4');
     expect(formatEvalLabel(0, 3)).toBe('+M3');
+    expect(formatCountWord('ru', 1, 'variations')).toBe('1 вариация');
+    expect(formatCountWord('ru', 3, 'variations')).toBe('3 вариации');
+    expect(formatCountWord('ru', 24, 'variations')).toBe('24 вариации');
+    expect(formatCountWord('ru', 18, 'variations')).toBe('18 вариаций');
+    expect(formatCountWord('ru', 31, 'lines')).toBe('31 линия');
+    expect(formatCountWord('ru', 22, 'lines')).toBe('22 линии');
+    expect(formatCountWord('ru', 137, 'lines')).toBe('137 линий');
+    expect(formatCountWord('uk', 2, 'variations')).toBe('2 варіації');
+    expect(formatCountWord('en', 1, 'lines')).toBe('1 line');
   });
 });
 

@@ -2,13 +2,25 @@ import { db, normalizeFenKey } from '../db/database';
 import { getTurnFromFen } from '../utils/chessHelpers';
 import type { EngineEval } from '../types/chess';
 
-interface PendingJob {
-  id: number;
-  fen: string;
-  depth: number;
+export class StockfishCancelledError extends Error {
+  constructor() {
+    super('Stockfish search superseded');
+    this.name = 'StockfishCancelledError';
+  }
+}
+
+interface JobSubscriber {
   resolve: (result: EngineEval) => void;
   reject: (err: Error) => void;
   onProgress?: (partial: EngineEval) => void;
+}
+
+interface RunningJob {
+  id: number;
+  fen: string;
+  fenKey: string;
+  depth: number;
+  subscribers: JobSubscriber[];
   latest: EngineEval;
 }
 
@@ -16,7 +28,9 @@ class StockfishClient {
   private worker: Worker | null = null;
   private ready = false;
   private readyResolvers: (() => void)[] = [];
-  private activeJob: PendingJob | null = null;
+  private awaitingBarrier = false;
+  private activeJob: RunningJob | null = null;
+  private queuedJob: RunningJob | null = null;
   private nextJobId = 1;
 
   private ensureWorker(): Promise<void> {
@@ -29,10 +43,11 @@ class StockfishClient {
         this.handleLine(line);
       };
       this.worker.onerror = () => {
-        if (this.activeJob) {
-          this.activeJob.reject(new Error('Stockfish worker error'));
-          this.activeJob = null;
-        }
+        this.failJob(this.activeJob, new Error('Stockfish worker error'));
+        this.activeJob = null;
+        this.failJob(this.queuedJob, new Error('Stockfish worker error'));
+        this.queuedJob = null;
+        this.awaitingBarrier = false;
       };
       this.worker.postMessage('uci');
     }
@@ -46,6 +61,20 @@ class StockfishClient {
     });
   }
 
+  private failJob(job: RunningJob | null, err: Error) {
+    if (!job) return;
+    const subs = job.subscribers.splice(0);
+    for (const sub of subs) {
+      sub.reject(err);
+    }
+  }
+
+  private startJob(job: RunningJob) {
+    this.activeJob = job;
+    this.worker?.postMessage(`position fen ${job.fen}`);
+    this.worker?.postMessage(`go depth ${job.depth}`);
+  }
+
   private handleLine(line: string) {
     if (line === 'uciok') {
       this.worker?.postMessage('isready');
@@ -53,11 +82,24 @@ class StockfishClient {
     }
 
     if (line === 'readyok') {
-      this.ready = true;
-      const waiting = this.readyResolvers.splice(0);
-      waiting.forEach((fn) => fn());
+      if (!this.ready) {
+        this.ready = true;
+        const waiting = this.readyResolvers.splice(0);
+        waiting.forEach((fn) => fn());
+      }
+      if (this.awaitingBarrier) {
+        this.awaitingBarrier = false;
+        const next = this.queuedJob;
+        this.queuedJob = null;
+        if (next) {
+          this.startJob(next);
+        }
+      }
       return;
     }
+
+    // Ignore stale info/bestmove lines emitted by a stopped search before readyok
+    if (this.awaitingBarrier) return;
 
     const job = this.activeJob;
     if (!job) return;
@@ -93,7 +135,9 @@ class StockfishClient {
         bestMoveUci,
         pvUci,
       };
-      job.onProgress?.(job.latest);
+      for (const sub of job.subscribers) {
+        sub.onProgress?.(job.latest);
+      }
       return;
     }
 
@@ -108,24 +152,37 @@ class StockfishClient {
       const finished = job;
       this.activeJob = null;
 
-      // Persist evaluation to IndexedDB cache
-      const fenKey = normalizeFenKey(finished.fen);
-      void db.evalCache.put({
-        ...finished.latest,
-        fenKey,
-        updatedAt: Date.now(),
-      }).catch(() => { /* ignore cache write failures */ });
+      if (finished.latest.depth > 0 && finished.latest.bestMoveUci) {
+        void db.evalCache
+          .put({
+            ...finished.latest,
+            fenKey: finished.fenKey,
+            updatedAt: Date.now(),
+          })
+          .catch(() => {
+            /* ignore cache write failures */
+          });
+      }
 
-      finished.resolve(finished.latest);
+      const subs = finished.subscribers.splice(0);
+      for (const sub of subs) {
+        sub.resolve(finished.latest);
+      }
     }
   }
 
   public stop() {
+    this.failJob(this.queuedJob, new StockfishCancelledError());
+    this.queuedJob = null;
+
     if (this.activeJob) {
-      this.worker?.postMessage('stop');
-      const cancelled = this.activeJob;
+      this.failJob(this.activeJob, new StockfishCancelledError());
       this.activeJob = null;
-      cancelled.resolve(cancelled.latest);
+      if (!this.awaitingBarrier) {
+        this.awaitingBarrier = true;
+        this.worker?.postMessage('stop');
+        this.worker?.postMessage('isready');
+      }
     }
   }
 
@@ -149,22 +206,40 @@ class StockfishClient {
 
     await this.ensureWorker();
 
-    // Stop any previous search
-    if (this.activeJob) {
-      this.worker?.postMessage('stop');
-      const prev = this.activeJob;
-      this.activeJob = null;
-      prev.resolve(prev.latest);
-    }
-
     return new Promise<EngineEval>((resolve, reject) => {
-      const job: PendingJob = {
-        id: this.nextJobId++,
-        fen,
-        depth: targetDepth,
+      const subscriber: JobSubscriber = {
         resolve,
         reject,
         onProgress: options.onProgress,
+      };
+
+      // 2. Coalesce with an identical queued job
+      if (this.queuedJob && this.queuedJob.fenKey === fenKey && this.queuedJob.depth >= targetDepth) {
+        this.queuedJob.subscribers.push(subscriber);
+        return;
+      }
+
+      // 3. Coalesce with an identical active job
+      if (
+        !this.awaitingBarrier &&
+        !this.queuedJob &&
+        this.activeJob &&
+        this.activeJob.fenKey === fenKey &&
+        this.activeJob.depth >= targetDepth
+      ) {
+        this.activeJob.subscribers.push(subscriber);
+        if (this.activeJob.latest.depth > 0) {
+          options.onProgress?.(this.activeJob.latest);
+        }
+        return;
+      }
+
+      const newJob: RunningJob = {
+        id: this.nextJobId++,
+        fen,
+        fenKey,
+        depth: targetDepth,
+        subscribers: [subscriber],
         latest: {
           fen,
           depth: 0,
@@ -174,9 +249,32 @@ class StockfishClient {
           pvUci: [],
         },
       };
-      this.activeJob = job;
-      this.worker?.postMessage(`position fen ${fen}`);
-      this.worker?.postMessage(`go depth ${targetDepth}`);
+
+      // Supersede any queued job
+      if (this.queuedJob) {
+        this.failJob(this.queuedJob, new StockfishCancelledError());
+        this.queuedJob = null;
+      }
+
+      // Supersede active search behind a strict UCI stop -> isready -> readyok barrier
+      if (this.activeJob) {
+        this.failJob(this.activeJob, new StockfishCancelledError());
+        this.activeJob = null;
+        this.queuedJob = newJob;
+        if (!this.awaitingBarrier) {
+          this.awaitingBarrier = true;
+          this.worker?.postMessage('stop');
+          this.worker?.postMessage('isready');
+        }
+        return;
+      }
+
+      if (this.awaitingBarrier) {
+        this.queuedJob = newJob;
+        return;
+      }
+
+      this.startJob(newJob);
     });
   }
 }

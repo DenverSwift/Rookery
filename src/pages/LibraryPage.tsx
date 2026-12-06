@@ -5,6 +5,7 @@ import { loadOpeningsIndex } from '../data/openingsLoader';
 import { db } from '../db/database';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { useT } from '../i18n/useT';
+import { formatCountWord } from '../i18n/translations';
 import { useAppStore } from '../store/useAppStore';
 import type { FirstMoveBucket, OpeningFamilySummary, Side } from '../types/chess';
 
@@ -20,6 +21,7 @@ const FIRST_MOVES: { id: FirstMoveBucket; label: string }[] = [
 export function LibraryPage() {
   const t = useT();
   const navigate = useNavigate();
+  const lang = useAppStore((s) => s.lang);
   const setLastFamilyId = useAppStore((s) => s.setLastFamilyId);
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
@@ -245,9 +247,7 @@ export function LibraryPage() {
                             alt=""
                             className="h-3.5 w-3.5"
                           />
-                          <span>
-                            {fam.variationCount} {t.library.variations}
-                          </span>
+                          <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                         </span>
                       </div>
                     </div>

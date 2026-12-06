@@ -25,6 +25,7 @@ import { classifyMove } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
 import { useAppStore } from '../store/useAppStore';
 import { useT } from '../i18n/useT';
+import { formatCountWord } from '../i18n/translations';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
 import {
   appendTempNode,
@@ -79,6 +80,7 @@ export function ExplorerPage() {
   const [puzzleSaved, setPuzzleSaved] = useState(false);
   const evalReqRef = useRef(0);
   const evalCacheMem = useRef<Map<string, EngineEval>>(new Map());
+  const skipAutoEvalFenRef = useRef<string | null>(null);
 
   // Load opening index for quick switcher
   useEffect(() => {
@@ -217,7 +219,7 @@ export function ExplorerPage() {
             }
           },
         });
-        evalCacheMem.current.set(fen, res);
+        if (res.depth > 0) evalCacheMem.current.set(fen, res);
         if (reqId === evalReqRef.current) {
           setCurrentEval(res);
           setThinking(false);
@@ -235,6 +237,10 @@ export function ExplorerPage() {
   useEffect(() => {
     if (!family || previewFen) return;
     setPuzzleSaved(false);
+    if (skipAutoEvalFenRef.current === currentFen) {
+      skipAutoEvalFenRef.current = null;
+      return;
+    }
     void runPositionEvaluation(currentFen).then((ev) => {
       const bestSan = ev?.bestMoveUci ? uciToSan(currentFen, ev.bestMoveUci) ?? undefined : undefined;
       setPromptContext({
@@ -338,6 +344,8 @@ export function ExplorerPage() {
         children: [],
       };
 
+      // Prevent the [currentFen] effect from racing our beforeEv -> afterEv sequence
+      skipAutoEvalFenRef.current = fenAfter;
       setWorkingTrees((prev) => ({
         ...prev,
         [targetVarId]: appendTempNode(prev[targetVarId] ?? [], activeNodeId, tempNode),
@@ -347,13 +355,20 @@ export function ExplorerPage() {
       setExpandedVarIds((prev) => new Set(prev).add(targetVarId));
       setActiveNodeId(tempId);
 
-      // Evaluate before + after to produce Chess.com rating & 1-line Coach explanation
+      // Evaluate before + after sequentially to produce accurate Chess.com rating & Coach explanation
       void (async () => {
-        const beforeEv =
-          evalCacheMem.current.get(fenBefore) ?? (await stockfish.evaluate(fenBefore, { depth: 11 }));
-        evalCacheMem.current.set(fenBefore, beforeEv);
+        let beforeEv = evalCacheMem.current.get(fenBefore) ?? null;
+        if (!beforeEv) {
+          try {
+            beforeEv = await stockfish.evaluate(fenBefore, { depth: 11 });
+            if (beforeEv.depth > 0) evalCacheMem.current.set(fenBefore, beforeEv);
+          } catch {
+            return;
+          }
+        }
+
         const afterEv = await runPositionEvaluation(fenAfter);
-        if (!afterEv) return;
+        if (!beforeEv || !afterEv || beforeEv.depth === 0 || afterEv.depth === 0) return;
 
         const rating = classifyMove({
           mover,
@@ -732,7 +747,7 @@ export function ExplorerPage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-black text-white">{t.explorer.pickVariation}</h2>
                 <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
-                  {family.variations.length} {t.library.variations}
+                  {formatCountWord(lang, family.variations.length, 'variations')}
                 </span>
               </div>
 
@@ -778,7 +793,7 @@ export function ExplorerPage() {
                           />
                         </div>
                         <span className="shrink-0 text-xs font-extrabold text-[#98a4b8]">
-                          {v.lineCount} {t.explorer.allLines}
+                          {formatCountWord(lang, v.lineCount, 'lines')}
                         </span>
                       </div>
                     </div>
@@ -835,7 +850,7 @@ export function ExplorerPage() {
                 return (
                   <div
                     key={v.id}
-                    className={`overflow-hidden rounded-2xl border-2 bg-[#2e3442] transition ${
+                    className={`shrink-0 overflow-hidden rounded-2xl border-2 bg-[#2e3442] transition ${
                       isOpen && isCurrentVar ? 'border-[#81b64c]' : 'border-transparent'
                     }`}
                   >
@@ -854,8 +869,8 @@ export function ExplorerPage() {
                           {v.trigger}
                         </span>
                       </div>
-                      <span className="text-xs font-extrabold text-[#98a4b8]">
-                        {v.lineCount} {t.explorer.allLines}
+                      <span className="shrink-0 text-xs font-extrabold text-[#98a4b8]">
+                        {formatCountWord(lang, v.lineCount, 'lines')}
                       </span>
                     </button>
 

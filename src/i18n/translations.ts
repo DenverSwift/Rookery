@@ -1,5 +1,39 @@
 import type { Lang, MoveRating } from '../types/chess';
 
+/**
+ * Grammar-accurate count formatting for RU, UK, and EN.
+ */
+export function formatCountWord(lang: Lang, count: number, kind: 'variations' | 'lines'): string {
+  const abs = Math.abs(count);
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+
+  if (lang === 'en') {
+    if (kind === 'variations') return `${count} ${abs === 1 ? 'variation' : 'variations'}`;
+    return `${count} ${abs === 1 ? 'line' : 'lines'}`;
+  }
+
+  const form =
+    mod10 === 1 && mod100 !== 11
+      ? 'one'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'few'
+        : 'many';
+
+  if (lang === 'uk') {
+    if (kind === 'variations') {
+      return `${count} ${form === 'one' ? 'варіація' : form === 'few' ? 'варіації' : 'варіацій'}`;
+    }
+    return `${count} ${form === 'one' ? 'лінія' : form === 'few' ? 'лінії' : 'ліній'}`;
+  }
+
+  // ru
+  if (kind === 'variations') {
+    return `${count} ${form === 'one' ? 'вариация' : form === 'few' ? 'вариации' : 'вариаций'}`;
+  }
+  return `${count} ${form === 'one' ? 'линия' : form === 'few' ? 'линии' : 'линий'}`;
+}
+
 export interface Translations {
   nav: {
     openings: string;
