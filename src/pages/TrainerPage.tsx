@@ -191,6 +191,8 @@ export function TrainerPage() {
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const [pinnedArrow, setPinnedArrow] = useState<BoardArrow | null>(null);
   const [previewBaseBoard, setPreviewBaseBoard] = useState(false);
+  const [reviewIdx, setReviewIdx] = useState<number | null>(null);
+  const moveTapeRef = useRef<HTMLDivElement | null>(null);
   const suppressHoverRef = useRef(false);
   const [puzzleSaved, setPuzzleSaved] = useState(false);
   const [showBranchMap, setShowBranchMap] = useState(false);
@@ -234,6 +236,7 @@ export function TrainerPage() {
     setHoverMoveRef(null);
     setPinnedArrow(null);
     setPreviewBaseBoard(false);
+    setReviewIdx(null);
     suppressHoverRef.current = false;
     setPuzzleSaved(false);
   }, [clearPendingTimers]);
@@ -619,11 +622,139 @@ export function TrainerPage() {
     return currentLine[stepIdx - 1]?.fen ?? INITIAL_FEN;
   }, [currentCard?.fen, currentLine, family?.rootFen, mode, sparringFen, stepIdx]);
 
+  const reviewHistory = useMemo(() => {
+    if (mode === 'learn') {
+      return currentLine.slice(0, stepIdx).map((s) => ({
+        ply: s.ply,
+        san: s.san,
+        uci: s.uci,
+        fen: s.fen,
+        side: (s.ply % 2 === 1 ? 'white' : 'black') as Side,
+        tone: 'normal' as const,
+      }));
+    }
+    if (mode === 'sparring') {
+      return sparringHistory.map((m) => ({
+        ply: m.ply,
+        san: m.isOpponentMistake ? `${m.san}?` : m.san,
+        uci: m.uci,
+        fen: m.fen,
+        side: m.mover,
+        tone: (m.isOpponentMistake ? 'danger' : 'normal') as 'danger' | 'normal',
+      }));
+    }
+    if (mode === 'practice' && currentCard) {
+      const moves = status === 'complete' ? currentCard.lineMoves : currentCard.lineMoves.slice(0, -1);
+      return moves.map((m) => ({
+        ply: m.ply,
+        san: m.san,
+        uci: m.uci,
+        fen: m.fen,
+        side: (m.ply % 2 === 1 ? 'white' : 'black') as Side,
+        tone: 'normal' as const,
+      }));
+    }
+    return [];
+  }, [currentCard, currentLine, mode, sparringHistory, status, stepIdx]);
+
+  // Snap back to live position whenever active move/branch/mode changes
+  useEffect(() => {
+    setReviewIdx(null);
+  }, [activeVariation?.id, cardIdx, demoPlaying, lineIdx, mode, sparringHistory.length, status, stepIdx]);
+
+  const activeHistoryIdx =
+    reviewIdx === null ? reviewHistory.length : Math.max(0, Math.min(reviewIdx, reviewHistory.length));
+  const isReviewingHistory = reviewIdx !== null && activeHistoryIdx < reviewHistory.length;
+  const canStepHistoryBack = activeHistoryIdx > 0 && !demoPlaying;
+  const canStepHistoryForward = isReviewingHistory && !demoPlaying;
+
+  const handleHistoryStepBack = useCallback(() => {
+    if (!canStepHistoryBack) return;
+    setHoverMoveRef(null);
+    setReviewIdx(activeHistoryIdx - 1);
+    playMoveSound(false);
+  }, [activeHistoryIdx, canStepHistoryBack]);
+
+  const handleHistoryStepForward = useCallback(() => {
+    if (!canStepHistoryForward) return;
+    const next = activeHistoryIdx + 1;
+    setHoverMoveRef(null);
+    if (next >= reviewHistory.length) {
+      setReviewIdx(null);
+    } else {
+      setReviewIdx(next);
+    }
+    const mv = reviewHistory[next - 1];
+    playMoveSound(Boolean(mv?.san.includes('x')));
+  }, [activeHistoryIdx, canStepHistoryForward, reviewHistory]);
+
+  const handleHistoryJumpTo = useCallback(
+    (targetIdx: number) => {
+      if (demoPlaying) return;
+      setHoverMoveRef(null);
+      if (targetIdx >= reviewHistory.length) {
+        setReviewIdx(null);
+      } else {
+        setReviewIdx(Math.max(0, targetIdx));
+      }
+      playMoveSound(false);
+    },
+    [demoPlaying, reviewHistory.length],
+  );
+
+  // Keyboard ArrowLeft / ArrowRight / Escape scrubbing through played moves
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft' && canStepHistoryBack) {
+        e.preventDefault();
+        handleHistoryStepBack();
+      } else if (e.key === 'ArrowRight' && canStepHistoryForward) {
+        e.preventDefault();
+        handleHistoryStepForward();
+      } else if (e.key === 'Escape' && isReviewingHistory) {
+        e.preventDefault();
+        setReviewIdx(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canStepHistoryBack, canStepHistoryForward, handleHistoryStepBack, handleHistoryStepForward, isReviewingHistory]);
+
+  // Keep active move chip scrolled into view inside the move tape
+  useEffect(() => {
+    const container = moveTapeRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>('[data-active-history="true"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeHistoryIdx, reviewHistory.length]);
+
+  const reviewedFen = useMemo(() => {
+    if (!isReviewingHistory) return null;
+    if (activeHistoryIdx === 0) return INITIAL_FEN;
+    return reviewHistory[activeHistoryIdx - 1]?.fen ?? null;
+  }, [activeHistoryIdx, isReviewingHistory, reviewHistory]);
+
+  const reviewedLastMove = useMemo(() => {
+    if (!isReviewingHistory || activeHistoryIdx === 0) return null;
+    const mv = reviewHistory[activeHistoryIdx - 1];
+    if (!mv?.uci || mv.uci.length < 4) return null;
+    return { from: mv.uci.slice(0, 2), to: mv.uci.slice(2, 4) };
+  }, [activeHistoryIdx, isReviewingHistory, reviewHistory]);
+
   const stableBoardFen = overrideFen ?? baseFen;
-  const displayedFen = previewBaseBoard ? baseFen : (hoverMoveRef?.fen ?? stableBoardFen);
+  const displayedFen = previewBaseBoard
+    ? baseFen
+    : (hoverMoveRef?.fen ?? reviewedFen ?? stableBoardFen);
   const displayedLastMove = hoverMoveRef
     ? { from: hoverMoveRef.from, to: hoverMoveRef.to }
-    : lastMove;
+    : isReviewingHistory
+      ? reviewedLastMove
+      : lastMove;
 
   // Interactive move catalog so EVERY move chip in TrainerPage previews live on the board on hover!
   const trainerInteractiveMoves = useMemo<InteractiveMoveRef[]>(() => {
@@ -1426,6 +1557,7 @@ export function TrainerPage() {
   };
 
   const handleProgressiveHint = () => {
+    setReviewIdx(null);
     setHintLevel((prev) => {
       if (prev === 0) return 1;
       setLineUsedFullHintOrError(true);
@@ -1871,11 +2003,11 @@ export function TrainerPage() {
           <ChessBoard
             fen={displayedFen}
             orientation={playSide}
-            interactive={status === 'turn' && !sparringOpponentThinking && !demoPlaying}
+            interactive={status === 'turn' && !sparringOpponentThinking && !demoPlaying && !isReviewingHistory}
             lastMove={displayedLastMove}
-            moveRating={hoverMoveRef ? null : ratingBadge}
-            arrows={arrows}
-            hintSquare={hintSquare}
+            moveRating={hoverMoveRef || isReviewingHistory ? null : ratingBadge}
+            arrows={isReviewingHistory && !hoverMoveRef ? [] : arrows}
+            hintSquare={isReviewingHistory ? null : hintSquare}
             onMove={handleBoardMove}
           />
         </div>
@@ -2792,59 +2924,6 @@ export function TrainerPage() {
                 </span>
               </div>
             )}
-
-            {/* Compact Move Trail Strip (Hover any move chip to preview that position!) */}
-            {mode === 'sparring' && sparringHistory.length > 0 && (
-              <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {sparringHistory.slice(-10).map((m) => (
-                    <MoveTokenBadge
-                      key={`${m.ply}-${m.uci}`}
-                      san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
-                      side={m.mover}
-                      theme="dark"
-                      interactiveRef={{
-                        san: m.san,
-                        from: m.uci.slice(0, 2),
-                        to: m.uci.slice(2, 4),
-                        fen: m.fen,
-                        ply: m.ply,
-                        side: m.mover,
-                        tone: m.isOpponentMistake ? 'danger' : 'normal',
-                      }}
-                      onHoverMove={setHoverMoveRef}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {mode === 'learn' && playedStepsInLearn.length > 0 && (
-              <div className="mt-auto rounded-xl bg-[#1b1f27] p-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {playedStepsInLearn.slice(-12).map((s) => {
-                    const stSide: Side = s.ply % 2 === 1 ? 'white' : 'black';
-                    return (
-                      <MoveTokenBadge
-                        key={`${s.ply}-${s.uci}`}
-                        san={formatPlySan(s.ply, s.san)}
-                        side={stSide}
-                        theme="dark"
-                        interactiveRef={{
-                          san: s.san,
-                          from: s.uci.slice(0, 2),
-                          to: s.uci.slice(2, 4),
-                          fen: s.fen,
-                          ply: s.ply,
-                          side: stSide,
-                        }}
-                        onHoverMove={setHoverMoveRef}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         ) : (
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-5">
@@ -3074,29 +3153,6 @@ export function TrainerPage() {
                   <RichChessText text={sparringBanner.detail} theme="dark" {...richMoveProps} />
                 </p>
               )}
-
-              {sparringHistory.length > 0 && (
-                <div className="mt-1 flex max-h-16 flex-wrap justify-center gap-1 overflow-y-auto">
-                  {sparringHistory.slice(-8).map((m) => (
-                    <MoveTokenBadge
-                      key={`${m.ply}-${m.uci}`}
-                      san={m.isOpponentMistake ? `${formatPlySan(m.ply, m.san)}?` : formatPlySan(m.ply, m.san)}
-                      side={m.mover}
-                      theme="dark"
-                      interactiveRef={{
-                        san: m.san,
-                        from: m.uci.slice(0, 2),
-                        to: m.uci.slice(2, 4),
-                        fen: m.fen,
-                        ply: m.ply,
-                        side: m.mover,
-                        tone: m.isOpponentMistake ? 'danger' : 'normal',
-                      }}
-                      onHoverMove={setHoverMoveRef}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
           ) : demoPlaying ? (
             /* === LIVE ANIMATED DEMO OF CURRENT BRANCH === */
@@ -3115,27 +3171,6 @@ export function TrainerPage() {
                 )}
                 <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="dark" {...richMoveProps} />
               </p>
-              {playedStepsInLearn.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {playedStepsInLearn.map((s) => (
-                    <MoveTokenBadge
-                      key={`${s.ply}-${s.uci}`}
-                      san={formatPlySan(s.ply, s.san)}
-                      side={s.ply % 2 === 1 ? 'white' : 'black'}
-                      theme="dark"
-                      interactiveRef={{
-                        san: s.san,
-                        from: s.uci.slice(0, 2),
-                        to: s.uci.slice(2, 4),
-                        fen: s.fen,
-                        ply: s.ply,
-                        side: s.ply % 2 === 1 ? 'white' : 'black',
-                      }}
-                      onHoverMove={setHoverMoveRef}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
           ) : isOpponentLearnTurn ? (
             <div className="flex flex-col items-center gap-2 py-4 text-center">
@@ -3258,28 +3293,6 @@ export function TrainerPage() {
                   )}
                 </div>
               )}
-
-              {playedStepsInLearn.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {playedStepsInLearn.slice(-8).map((s) => (
-                    <MoveTokenBadge
-                      key={`${s.ply}-${s.uci}`}
-                      san={formatPlySan(s.ply, s.san)}
-                      side={s.ply % 2 === 1 ? 'white' : 'black'}
-                      theme="dark"
-                      interactiveRef={{
-                        san: s.san,
-                        from: s.uci.slice(0, 2),
-                        to: s.uci.slice(2, 4),
-                        fen: s.fen,
-                        ply: s.ply,
-                        side: s.ply % 2 === 1 ? 'white' : 'black',
-                      }}
-                      onHoverMove={setHoverMoveRef}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
               );
             })()
@@ -3296,31 +3309,128 @@ export function TrainerPage() {
                   {buildMoveIdeaHint(baseFen, currentCard.expectedUci, lang).pieceNudge}
                 </p>
               )}
+            </div>
+          )}
+        </div>
+        )}
 
-              {currentCard && currentCard.lineMoves.length > 1 && (
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  {currentCard.lineMoves.slice(0, -1).slice(-6).map((m) => (
+        {/* Unified Interactive Move History Tape + Back/Forward Stepper (← / →) */}
+        {!showBranchMap && reviewHistory.length > 0 && (
+          <div className="flex shrink-0 flex-col gap-2 rounded-xl bg-[#1b1f27] p-2.5">
+            <div
+              ref={moveTapeRef}
+              className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto pr-0.5"
+            >
+              {reviewHistory.map((m, idx) => {
+                const isCurrentViewed = activeHistoryIdx === idx + 1;
+                return (
+                  <span
+                    key={`${m.ply}-${m.uci}-${idx}`}
+                    data-active-history={isCurrentViewed ? 'true' : undefined}
+                  >
                     <MoveTokenBadge
-                      key={`${m.ply}-${m.uci}`}
                       san={formatPlySan(m.ply, m.san)}
-                      side={m.ply % 2 === 1 ? 'white' : 'black'}
+                      side={m.side}
                       theme="dark"
+                      className={
+                        isCurrentViewed
+                          ? '!bg-[#1f2e42] !text-white ring-2 ring-[#4aa3ff]'
+                          : ''
+                      }
                       interactiveRef={{
-                        san: m.san,
+                        san: m.san.replace(/\?$/, ''),
                         from: m.uci.slice(0, 2),
                         to: m.uci.slice(2, 4),
                         fen: m.fen,
                         ply: m.ply,
-                        side: m.ply % 2 === 1 ? 'white' : 'black',
+                        side: m.side,
+                        tone: m.tone,
                       }}
                       onHoverMove={setHoverMoveRef}
+                      onClickMove={() => handleHistoryJumpTo(idx + 1)}
                     />
-                  ))}
-                </div>
-              )}
+                  </span>
+                );
+              })}
             </div>
-          )}
-        </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-white/6 pt-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-mono text-[11px] font-bold text-[#8d99ae]">
+                  {activeHistoryIdx === 0
+                    ? lang === 'ru'
+                      ? 'Старт'
+                      : lang === 'uk'
+                        ? 'Старт'
+                        : 'Start'
+                    : `${activeHistoryIdx} / ${reviewHistory.length}`}
+                </span>
+                {isReviewingHistory && (
+                  <button
+                    type="button"
+                    onClick={() => handleHistoryJumpTo(reviewHistory.length)}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#1f2e42] px-2 py-0.5 text-[11px] font-bold text-[#9fd0ff] transition hover:bg-[#273a54] hover:text-white"
+                  >
+                    <span>
+                      {lang === 'ru'
+                        ? 'К текущему'
+                        : lang === 'uk'
+                          ? 'До поточного'
+                          : 'Back to live'}
+                    </span>
+                    <ChevronRight className="h-3 w-3 shrink-0" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleHistoryStepBack}
+                  disabled={!canStepHistoryBack}
+                  className="flex h-7 w-8 items-center justify-center rounded-lg bg-[#252b38] text-[#cbd5e1] transition hover:bg-[#31394a] hover:text-white disabled:opacity-35"
+                  title={
+                    lang === 'ru'
+                      ? 'Ход назад (←)'
+                      : lang === 'uk'
+                        ? 'Хід назад (←)'
+                        : 'Previous move (←)'
+                  }
+                  aria-label={
+                    lang === 'ru'
+                      ? 'Ход назад'
+                      : lang === 'uk'
+                        ? 'Хід назад'
+                        : 'Previous move'
+                  }
+                >
+                  <ChevronLeft className="h-4 w-4" strokeWidth={2.6} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleHistoryStepForward}
+                  disabled={!canStepHistoryForward}
+                  className="flex h-7 w-8 items-center justify-center rounded-lg bg-[#252b38] text-[#cbd5e1] transition hover:bg-[#31394a] hover:text-white disabled:opacity-35"
+                  title={
+                    lang === 'ru'
+                      ? 'Ход вперёд (→)'
+                      : lang === 'uk'
+                        ? 'Хід уперед (→)'
+                        : 'Next move (→)'
+                  }
+                  aria-label={
+                    lang === 'ru'
+                      ? 'Ход вперёд'
+                      : lang === 'uk'
+                        ? 'Хід уперед'
+                        : 'Next move'
+                  }
+                >
+                  <ChevronRight className="h-4 w-4" strokeWidth={2.6} />
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Bottom Action Buttons */}
