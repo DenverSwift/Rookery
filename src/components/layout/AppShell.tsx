@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BookOpen, Flame, GitBranch, History, Puzzle, Sparkles } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/useT';
@@ -14,7 +14,9 @@ const LANGS: { id: Lang; label: string }[] = [
 
 export function AppShell() {
   const t = useT();
+  const location = useLocation();
   const { lang, setLang, setCoachModalOpen, lastFamilyId } = useAppStore();
+  const isOpeningRoute = location.pathname.startsWith('/opening/');
 
   useEffect(() => {
     document.title =
@@ -54,13 +56,14 @@ export function AppShell() {
                 key={item.to}
                 to={item.to}
                 end={item.end}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-extrabold transition ${
-                    isActive
+                className={({ isActive }) => {
+                  const active = isActive || (item.to === '/' && isOpeningRoute);
+                  return `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-extrabold transition ${
+                    active
                       ? 'bg-[#2e3442] text-white shadow-[0_3px_0_rgba(0,0,0,0.28)]'
                       : 'text-[#c2cbd9] hover:bg-[#2a303d] hover:text-white'
-                  }`
-                }
+                  }`;
+                }}
               >
                 <Icon className="h-6 w-6 shrink-0" style={{ color: item.color }} strokeWidth={2.4} />
                 <span className="truncate">{item.label}</span>
@@ -154,22 +157,26 @@ export function AppShell() {
               key={item.to}
               to={item.to}
               end={item.end}
-              className={({ isActive }) =>
-                `flex flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-extrabold ${
-                  isActive ? 'text-white' : 'text-[#98a4b8]'
-                }`
-              }
+              className={({ isActive }) => {
+                const active = isActive || (item.to === '/' && isOpeningRoute);
+                return `flex flex-col items-center gap-1 rounded-xl py-1 text-[11px] font-extrabold ${
+                  active ? 'text-white' : 'text-[#98a4b8]'
+                }`;
+              }}
             >
-              {({ isActive }) => (
-                <>
-                  <Icon
-                    className="h-5 w-5"
-                    style={{ color: isActive ? item.color : undefined }}
-                    strokeWidth={2.4}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </>
-              )}
+              {({ isActive }) => {
+                const active = isActive || (item.to === '/' && isOpeningRoute);
+                return (
+                  <>
+                    <Icon
+                      className="h-5 w-5"
+                      style={{ color: active ? item.color : undefined }}
+                      strokeWidth={2.4}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </>
+                );
+              }}
             </NavLink>
           );
         })}

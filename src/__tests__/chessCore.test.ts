@@ -10,6 +10,8 @@ import { buildMoveIdeaHint } from '../engine/moveHints';
 import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
 import { computePuzzleElo, pickAdaptivePuzzle, pickRushPuzzle } from '../engine/puzzleEngine';
+import { computeLibraryMasteryMap, computeOpeningMastery } from '../engine/masteryEngine';
+import { buildOpeningBriefing, HANDCRAFTED_BRIEFINGS } from '../data/openingBriefings';
 import { findOpeningFamilyByMoves, getRootOpeningData } from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
 import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
@@ -634,5 +636,157 @@ describe('Verified Lichess CC0 Puzzle Pack & Adaptive Elo / Rush Engine', () => 
         expect(overlapX && overlapY, `Overlap between ${a.id} and ${b.id}`).toBe(false);
       }
     }
+  });
+});
+
+describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
+  it('validates all handcrafted Top-20+ briefings and all 108 auto-briefings with chess.js legality', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+
+    expect(Object.keys(HANDCRAFTED_BRIEFINGS).length).toBeGreaterThanOrEqual(20);
+
+    for (const fam of index.families) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${fam.id}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+
+      const resolved = buildOpeningBriefing(tree, 'ru');
+      expect(resolved.steps.length).toBeGreaterThanOrEqual(3);
+
+      for (const step of resolved.steps) {
+        const chess = new Chess(step.fen);
+        if (step.kind === 'move_challenge') {
+          expect(step.acceptedUcis?.length ?? 0, `No accepted UCI in ${fam.id}`).toBeGreaterThan(0);
+          for (const uci of step.acceptedUcis ?? []) {
+            const c = new Chess(step.fen);
+            const m = c.move({
+              from: uci.slice(0, 2),
+              to: uci.slice(2, 4),
+              promotion: uci.length >= 5 ? uci[4] : undefined,
+            });
+            expect(m, `Illegal briefing move ${uci} in ${fam.id}`).not.toBeNull();
+          }
+          // Handcrafted briefings must challenge the opening's own side!
+          if (resolved.handcrafted) {
+            expect(chess.turn() === 'w' ? 'white' : 'black', `Wrong turn in ${fam.id}`).toBe(resolved.side);
+          }
+        }
+      }
+    }
+  });
+
+  it('computes honest 25/20/20/35 mastery scores, capping local prep at 65% and unlocking 100% with real games', () => {
+    const sicPath = path.resolve(process.cwd(), 'public/data/trees/sicilian-defense.json');
+    const sic = JSON.parse(fs.readFileSync(sicPath, 'utf8')) as OpeningFamilyTree;
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    // 1. Fresh user: 0%, nextStep = briefing, realGames locked
+    const empty = computeOpeningMastery({
+      family: sic,
+      briefing: null,
+      srsCards: [],
+      sparringResults: [],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: new Set(),
+      savedPuzzles: [],
+      analyzedGames: [],
+    });
+    expect(empty.totalPercent).toBe(0);
+    expect(empty.pillars.realGames.locked).toBe(true);
+    expect(empty.nextStep.kind).toBe('briefing');
+
+    // 2. Maxed local prep (briefing + mastered SRS across top 8 vars + 2x100% sparring + 5 solved puzzles), 0 real games -> strictly 65%
+    const top8 = [...sic.variations].sort((a, b) => b.lineCount - a.lineCount).slice(0, 8);
+    const masteredSrs: SrsCard[] = top8.flatMap((v) =>
+      [0, 1].map((idx) => ({
+        id: `${sic.id}::${v.id}::${idx}`,
+        familyId: sic.id,
+        familyName: sic.name,
+        variationId: v.id,
+        variationName: v.name,
+        side: 'black' as const,
+        fen: sic.rootFen,
+        expectedUci: 'c7c5',
+        expectedSan: 'c5',
+        lineMoves: [],
+        ease: 2.5,
+        intervalDays: 6,
+        reps: 3,
+        lapses: 0,
+        dueAt: Date.now() + 86400_000,
+        lastReviewedAt: Date.now(),
+      })),
+    );
+    const sicPuzzleIds = new Set(pack.puzzles.filter((p) => p.familyId === sic.id).slice(0, 5).map((p) => p.id));
+
+    const localMax = computeOpeningMastery({
+      family: sic,
+      briefing: { familyId: sic.id, completedAt: Date.now(), quizScore: 2, quizTotal: 2 },
+      srsCards: masteredSrs,
+      sparringResults: [
+        { id: 's1', familyId: sic.id, side: 'black', style: 'club', accuracy: 96, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+        { id: 's2', familyId: sic.id, side: 'black', style: 'traps', accuracy: 95, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+      ],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: sicPuzzleIds,
+      savedPuzzles: [],
+      analyzedGames: [],
+    });
+    expect(localMax.localPercent).toBe(65);
+    expect(localMax.totalPercent).toBe(65);
+    expect(localMax.pillars.realGames.locked).toBe(true);
+    expect(localMax.nextStep.kind).toBe('review');
+
+    // 3. Adding 10 strong real games unlocks full 35% battle pillar -> 100%!
+    const realGames = Array.from({ length: 10 }, (_, i) => ({
+      id: `g-${i}`,
+      source: 'lichess' as const,
+      playedAt: Date.now() - i * 1000,
+      playerSide: 'black' as const,
+      opponentName: `opp${i}`,
+      result: 'win' as const,
+      familyId: sic.id,
+      familyName: sic.name,
+      pgn: '1. e4 c5',
+      openingAccuracy: 98,
+      openingEvalCp: 80,
+      mistakesCount: 0,
+      blundersCount: 0,
+      analyzedAt: Date.now(),
+    }));
+
+    const fullMastery = computeOpeningMastery({
+      family: sic,
+      briefing: { familyId: sic.id, completedAt: Date.now(), quizScore: 2, quizTotal: 2 },
+      srsCards: masteredSrs,
+      sparringResults: [
+        { id: 's1', familyId: sic.id, side: 'black', style: 'club', accuracy: 96, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+        { id: 's2', familyId: sic.id, side: 'black', style: 'traps', accuracy: 95, movesPlayed: 8, punishedBlunders: 1, completedAt: Date.now() },
+      ],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: sicPuzzleIds,
+      savedPuzzles: [],
+      analyzedGames: realGames,
+    });
+    expect(fullMastery.pillars.realGames.locked).toBe(false);
+    expect(fullMastery.pillars.realGames.points).toBeGreaterThanOrEqual(34);
+    expect(fullMastery.totalPercent).toBeGreaterThanOrEqual(99);
+
+    // 4. Lightweight library mastery map agrees closely
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    const libMap = computeLibraryMasteryMap({
+      families: index.families,
+      briefings: [{ familyId: sic.id, completedAt: Date.now(), quizScore: 2, quizTotal: 2 }],
+      srsCards: masteredSrs,
+      sparringResults: [],
+      puzzlePack: pack.puzzles,
+      solvedPuzzleIds: sicPuzzleIds,
+      savedPuzzles: [],
+      analyzedGames: [],
+    });
+    expect(libMap[sic.id]).toBeGreaterThan(30);
+    expect(libMap['kings-gambit']).toBe(0);
   });
 });

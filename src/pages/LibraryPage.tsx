@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Flame, GitBranch, Network, Search, Star, X } from 'lucide-react';
+import { BookOpen, Flame, GitBranch, Network, Search, Star, X } from 'lucide-react';
 import { loadOpeningsIndex } from '../data/openingsLoader';
-import { db } from '../db/database';
+import { loadPuzzlePack } from '../engine/puzzleEngine';
+import { computeLibraryMasteryMap } from '../engine/masteryEngine';
+import { db, getPuzzleStats } from '../db/database';
 import { MiniBoard } from '../components/chess/MiniBoard';
 import { SideIcon } from '../components/chess/SideIcon';
 import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { useAppStore } from '../store/useAppStore';
-import type { FirstMoveBucket, OpeningFamilySummary, Side } from '../types/chess';
+import type { FirstMoveBucket, OpeningFamilySummary, PuzzlePackItem, Side } from '../types/chess';
 
 type ScopeFilter = 'featured' | 'all' | 'favourites';
 
@@ -28,6 +30,7 @@ export function LibraryPage() {
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
   const [favIds, setFavIds] = useState<Set<string>>(new Set());
+  const [masteryMap, setMasteryMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<ScopeFilter>('featured');
@@ -36,11 +39,33 @@ export function LibraryPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadOpeningsIndex(), db.favourites.toArray()])
-      .then(([index, favs]) => {
+    Promise.all([
+      loadOpeningsIndex(),
+      db.favourites.toArray(),
+      db.briefingProgress.toArray(),
+      db.srsCards.toArray(),
+      db.sparringResults.toArray(),
+      loadPuzzlePack().catch(() => [] as PuzzlePackItem[]),
+      getPuzzleStats(),
+      db.puzzles.toArray(),
+      db.analyzedGames.toArray(),
+    ])
+      .then(([index, favs, briefings, srsCards, sparringResults, puzzlePack, pStats, savedPuzzles, analyzedGames]) => {
         if (!active) return;
         setFamilies(index.families);
         setFavIds(new Set(favs.map((f) => f.familyId)));
+        setMasteryMap(
+          computeLibraryMasteryMap({
+            families: index.families,
+            briefings,
+            srsCards,
+            sparringResults,
+            puzzlePack,
+            solvedPuzzleIds: new Set(pStats.solvedIds),
+            savedPuzzles,
+            analyzedGames,
+          }),
+        );
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -81,7 +106,13 @@ export function LibraryPage() {
     });
   }, [families, favIds, firstMoveFilter, lang, scope, search, sideFilter]);
 
-  function openExplorer(id: string) {
+  function openHub(id: string) {
+    setLastFamilyId(id);
+    navigate(`/opening/${id}`);
+  }
+
+  function openExplorer(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
     setLastFamilyId(id);
     navigate(`/explore/${id}`);
   }
@@ -218,10 +249,11 @@ export function LibraryPage() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((fam) => {
               const isFav = favIds.has(fam.id);
+              const masteryPct = masteryMap[fam.id] ?? 0;
               return (
                 <article
                   key={fam.id}
-                  onClick={() => openExplorer(fam.id)}
+                  onClick={() => openHub(fam.id)}
                   className="card-tactile group flex cursor-pointer flex-col gap-3.5 rounded-2xl border-2 border-transparent p-4 transition hover:-translate-y-0.5 hover:border-[#81b64c]/70 hover:bg-[#343b4b]"
                 >
                   <div className="flex items-start gap-4">
@@ -245,7 +277,7 @@ export function LibraryPage() {
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-[13px] font-extrabold text-[#b0ec74]">
+                        <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 font-mono text-[13px] font-extrabold text-[#dce4f0]">
                           {fam.rootPgn}
                         </span>
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-[13px] font-extrabold text-[#c4cedf]">
@@ -253,28 +285,55 @@ export function LibraryPage() {
                           <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                         </span>
                       </div>
+
+                      {/* Compact Mastery Progress Meter */}
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181b22]">
+                          <div
+                            className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
+                            style={{ width: `${masteryPct}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`shrink-0 font-mono text-[11px] font-black ${
+                            masteryPct > 0 ? 'text-[#cbd5e1]' : 'text-[#7c879b]'
+                          }`}
+                        >
+                          {masteryPct}%
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-auto flex gap-2.5 pt-1">
+                  <div className="mt-auto flex gap-2 pt-1">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        openExplorer(fam.id);
+                        openHub(fam.id);
                       }}
-                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-black"
+                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black"
                     >
-                      <GitBranch className="h-4.5 w-4.5" strokeWidth={2.5} />
+                      <BookOpen className="h-4 w-4 shrink-0" strokeWidth={2.5} />
+                      <span>{lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Study'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => openExplorer(e, fam.id)}
+                      className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                      title={t.library.explore}
+                    >
+                      <GitBranch className="h-4 w-4 shrink-0 text-[#cbd5e1]" strokeWidth={2.5} />
                       <span>{t.library.explore}</span>
                     </button>
                     <button
                       type="button"
                       onClick={(e) => openTrainer(e, fam.id)}
-                      className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-black"
+                      className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-3 py-2.5 text-sm font-black"
+                      title={t.library.train}
+                      aria-label={t.library.train}
                     >
-                      <Flame className="h-4.5 w-4.5 text-[#ffa459]" strokeWidth={2.5} />
-                      <span>{t.library.train}</span>
+                      <Flame className="h-4 w-4 text-[#ffa459]" strokeWidth={2.5} />
                     </button>
                   </div>
                 </article>

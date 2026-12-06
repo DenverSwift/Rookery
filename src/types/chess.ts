@@ -170,3 +170,101 @@ export interface CustomPuzzle {
   attempts: number;
   createdAt: number;
 }
+
+export interface BriefingProgressRecord {
+  familyId: string;
+  completedAt: number;
+  quizScore: number;
+  quizTotal: number;
+}
+
+export interface SparringResultRecord {
+  id: string;
+  familyId: string;
+  side: Side;
+  style: 'club' | 'traps' | 'master';
+  accuracy: number;
+  movesPlayed: number;
+  punishedBlunders: number;
+  completedAt: number;
+}
+
+export interface AnalyzedGameRecord {
+  id: string;
+  source: 'chesscom' | 'lichess' | 'pgn';
+  externalId?: string;
+  username?: string;
+  playedAt: number;
+  timeClass?: string;
+  playerSide: Side;
+  opponentName: string;
+  result: 'win' | 'draw' | 'loss';
+  familyId: string | null;
+  familyName: string;
+  eco?: string;
+  pgn: string;
+  openingAccuracy: number;
+  openingEvalCp: number;
+  mistakesCount: number;
+  blundersCount: number;
+  analyzedAt: number;
+}
+
+export interface PillarScore {
+  points: number;
+  maxPoints: number;
+  percent: number;
+}
+
+export interface VariationMasteryItem {
+  variationId: string;
+  name: string;
+  trigger: string;
+  lineCount: number;
+  masteredCards: number;
+  totalCards: number;
+  percent: number;
+}
+
+export type NextStepKind = 'briefing' | 'learn' | 'puzzles' | 'sparring' | 'review' | 'practice';
+
+export interface OpeningMasteryBreakdown {
+  familyId: string;
+  totalPercent: number;
+  localPercent: number;
+  pillars: {
+    principlesAndLines: PillarScore & {
+      briefingDone: boolean;
+      masteredCards: number;
+      totalCards: number;
+      coveredVariations: number;
+      trackedVariations: number;
+    };
+    sparring: PillarScore & {
+      sessionsCount: number;
+      avgAccuracy: number;
+      punishedBlunders: number;
+    };
+    tactics: PillarScore & {
+      packSolved: number;
+      packTotal: number;
+      myCleared: number;
+      myPending: number;
+    };
+    realGames: PillarScore & {
+      locked: boolean;
+      gamesCount: number;
+      targetGames: number;
+      wins: number;
+      draws: number;
+      losses: number;
+      avgOpeningAccuracy: number;
+      avgOpeningEvalCp: number;
+    };
+  };
+  variations: VariationMasteryItem[];
+  nextStep: {
+    kind: NextStepKind;
+    variationId?: string;
+  };
+}

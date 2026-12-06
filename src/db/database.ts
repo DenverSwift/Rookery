@@ -1,5 +1,13 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { CustomPuzzle, EngineEval, SrsCard } from '../types/chess';
+import type {
+  AnalyzedGameRecord,
+  BriefingProgressRecord,
+  CustomPuzzle,
+  EngineEval,
+  Side,
+  SparringResultRecord,
+  SrsCard,
+} from '../types/chess';
 
 export interface FavouriteRecord {
   familyId: string;
@@ -29,6 +37,9 @@ class RookeryDatabase extends Dexie {
   puzzles!: EntityTable<CustomPuzzle, 'id'>;
   evalCache!: EntityTable<EvalCacheRecord, 'fenKey'>;
   userStats!: EntityTable<UserStatsRecord, 'key'>;
+  briefingProgress!: EntityTable<BriefingProgressRecord, 'familyId'>;
+  sparringResults!: EntityTable<SparringResultRecord, 'id'>;
+  analyzedGames!: EntityTable<AnalyzedGameRecord, 'id'>;
 
   constructor() {
     super('RookeryDB');
@@ -38,6 +49,16 @@ class RookeryDatabase extends Dexie {
       puzzles: 'id, familyId, source, createdAt',
       evalCache: 'fenKey, updatedAt',
       userStats: 'key',
+    });
+    this.version(2).stores({
+      favourites: 'familyId, addedAt',
+      srsCards: 'id, familyId, variationId, dueAt',
+      puzzles: 'id, familyId, source, createdAt',
+      evalCache: 'fenKey, updatedAt',
+      userStats: 'key',
+      briefingProgress: 'familyId, completedAt',
+      sparringResults: 'id, familyId, side, completedAt',
+      analyzedGames: 'id, familyId, source, playedAt, externalId',
     });
   }
 }
@@ -147,4 +168,43 @@ export async function saveRushBestScore(score: number): Promise<number> {
   };
   await db.userStats.put(updated);
   return best;
+}
+
+export async function saveBriefingCompletion(params: {
+  familyId: string;
+  quizScore: number;
+  quizTotal: number;
+}): Promise<BriefingProgressRecord> {
+  const existing = await db.briefingProgress.get(params.familyId);
+  const record: BriefingProgressRecord = {
+    familyId: params.familyId,
+    completedAt: Date.now(),
+    quizScore: Math.max(existing?.quizScore ?? 0, params.quizScore),
+    quizTotal: params.quizTotal,
+  };
+  await db.briefingProgress.put(record);
+  await recordActivity('drill');
+  return record;
+}
+
+export async function saveSparringResult(params: {
+  familyId: string;
+  side: Side;
+  style: 'club' | 'traps' | 'master';
+  accuracy: number;
+  movesPlayed: number;
+  punishedBlunders: number;
+}): Promise<SparringResultRecord> {
+  const record: SparringResultRecord = {
+    id: `spar-${params.familyId}-${Date.now()}`,
+    familyId: params.familyId,
+    side: params.side,
+    style: params.style,
+    accuracy: Math.max(0, Math.min(100, Math.round(params.accuracy))),
+    movesPlayed: params.movesPlayed,
+    punishedBlunders: params.punishedBlunders,
+    completedAt: Date.now(),
+  };
+  await db.sparringResults.put(record);
+  return record;
 }

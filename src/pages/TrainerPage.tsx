@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   BookmarkPlus,
   Check,
   CheckCircle2,
@@ -25,7 +26,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
-import { db, recordActivity } from '../db/database';
+import { db, recordActivity, saveSparringResult } from '../db/database';
 import {
   ensureSrsCardsForVariation,
   extractLineMatchingBranch,
@@ -81,18 +82,22 @@ const SPARRING_PLAYER_MOVES_TARGET = 8;
 
 export function TrainerPage() {
   const t = useT();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { lang, lastFamilyId, setLastFamilyId } = useAppStore();
 
   const initialOpening = searchParams.get('opening') || lastFamilyId || 'kings-gambit';
   const initialVariation = searchParams.get('variation') || '';
+  const rawMode = searchParams.get('mode');
+  const initialMode: TrainMode =
+    rawMode === 'practice' || rawMode === 'sparring' || rawMode === 'learn' ? rawMode : 'learn';
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
   const [selectedFamilyId, setSelectedFamilyId] = useState(initialOpening);
   const [selectedVarId, setSelectedVarId] = useState(initialVariation);
   const [playSide, setPlaySide] = useState<Side>('white');
-  const [mode, setMode] = useState<TrainMode>('learn');
+  const [mode, setMode] = useState<TrainMode>(initialMode);
   const initialVarRef = useRef(initialVariation);
   const userPickedSideRef = useRef(false);
 
@@ -123,6 +128,8 @@ export function TrainerPage() {
     detail?: string;
   } | null>(null);
   const [sparringScores, setSparringScores] = useState<number[]>([]);
+  const [sparringPunishedCount, setSparringPunishedCount] = useState(0);
+  const sparringSavedRef = useRef(false);
 
   // Shared interactive board & refutation state
   const [status, setStatus] = useState<DrillStatus>('turn');
@@ -312,6 +319,8 @@ export function TrainerPage() {
       setSparringAlreadyBlundered(false);
       setSparringEvalText('0.0');
       setSparringScores([]);
+      setSparringPunishedCount(0);
+      sparringSavedRef.current = false;
       setSparringBanner({
         tone: 'neutral',
         title: localizeOpeningName(fam.id, fam.name, lang),
@@ -817,6 +826,9 @@ export function TrainerPage() {
               setSparringScores((prev) => [...prev, score]);
 
               const punished = sparringOpponentSlipped;
+              if (punished) {
+                setSparringPunishedCount((c) => c + 1);
+              }
               setSparringOpponentSlipped(false);
               setSparringBanner({
                 tone: 'good',
@@ -1200,6 +1212,28 @@ export function TrainerPage() {
     return Math.round(sum / sparringScores.length);
   }, [sparringScores]);
 
+  // Persist completed Sparring sessions into IndexedDB for Pillar 2 Opening Mastery
+  useEffect(() => {
+    if (
+      mode !== 'sparring' ||
+      status !== 'complete' ||
+      !family ||
+      sparringScores.length === 0 ||
+      sparringSavedRef.current
+    ) {
+      return;
+    }
+    sparringSavedRef.current = true;
+    void saveSparringResult({
+      familyId: family.id,
+      side: playSide,
+      style: sparringStyle,
+      accuracy: sparringAccuracy,
+      movesPlayed: sparringScores.length,
+      punishedBlunders: sparringPunishedCount,
+    });
+  }, [family, mode, playSide, sparringAccuracy, sparringPunishedCount, sparringScores.length, sparringStyle, status]);
+
   const playedStepsInLearn = useMemo(
     () => (mode === 'learn' ? currentLine.slice(0, stepIdx) : []),
     [currentLine, mode, stepIdx],
@@ -1304,6 +1338,17 @@ export function TrainerPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate(`/opening/${encodeURIComponent(selectedFamilyId)}`)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#98a4b8] transition hover:bg-[#2e3442] hover:text-white"
+              title={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
+            >
+              <BookOpen className="h-4 w-4 text-[#81b64c]" />
+              <span className="hidden sm:inline">
+                {lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Hub'}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setShowBranchMap((prev) => !prev)}

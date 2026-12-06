@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
@@ -121,6 +121,7 @@ function formatTimer(sec: number): string {
 export function PuzzlesPage() {
   const t = useT();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const lang = useAppStore((s) => s.lang);
 
   // Data & profile
@@ -136,7 +137,7 @@ export function PuzzlesPage() {
 
   // Navigation & Filters
   const [tab, setTab] = useState<PuzzleTab>('rated');
-  const [familyFilter, setFamilyFilter] = useState<string>('all');
+  const [familyFilter, setFamilyFilter] = useState<string>(() => searchParams.get('opening') || 'all');
   const [themeFilter, setThemeFilter] = useState<PuzzleTheme | 'all'>('all');
   const [savedIdx, setSavedIdx] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);

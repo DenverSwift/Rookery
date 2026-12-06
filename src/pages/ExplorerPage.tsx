@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft,
   ArrowUpDown,
+  BookOpen,
   BookmarkPlus,
   Check,
   ChevronLeft,
@@ -73,6 +74,7 @@ export function ExplorerPage() {
   const { familyId = 'kings-gambit' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const t = useT();
   const { lang, treeViewMode, setTreeViewMode, setLastFamilyId, setPromptContext } = useAppStore();
 
@@ -174,8 +176,11 @@ export function ExplorerPage() {
           trees[v.id] = v.tree;
         }
         setWorkingTrees(trees);
-        const firstVar = data.variations[0]?.id ?? null;
+        const requestedVar = searchParams.get('variation');
+        const matchedVar = requestedVar ? data.variations.find((v) => v.id === requestedVar)?.id ?? null : null;
+        const firstVar = matchedVar ?? data.variations[0]?.id ?? null;
         setActiveVarId(firstVar);
+        setSelectedVarId(matchedVar);
         setExpandedVarIds(firstVar ? new Set([firstVar]) : new Set());
       })
       .catch(() => {
@@ -189,7 +194,7 @@ export function ExplorerPage() {
       alive = false;
       stockfish.stop();
     };
-  }, [familyId, isFreeStartMode, setLastFamilyId]);
+  }, [familyId, isFreeStartMode, searchParams, setLastFamilyId]);
 
   const activeVariation: OpeningVariation | null = useMemo(() => {
     if (!family) return null;
@@ -1220,20 +1225,31 @@ export function ExplorerPage() {
             />
 
             {family && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    `/train?opening=${encodeURIComponent(family.id)}${
-                      activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
-                    }`,
-                  )
-                }
-                className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
-              >
-                <Flame className="h-4 w-4 fill-current" />
-                <span>{t.explorer.trainBtn}</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/opening/${encodeURIComponent(family.id)}`)}
+                  className="btn-tactile btn-slate flex h-10 w-10 items-center justify-center rounded-xl"
+                  title={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
+                  aria-label={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
+                >
+                  <BookOpen className="h-4.5 w-4.5 text-[#81b64c]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/train?opening=${encodeURIComponent(family.id)}${
+                        activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
+                      }`,
+                    )
+                  }
+                  className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                >
+                  <Flame className="h-4 w-4 fill-current" />
+                  <span>{t.explorer.trainBtn}</span>
+                </button>
+              </div>
             )}
           </div>
 

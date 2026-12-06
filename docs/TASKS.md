@@ -1,11 +1,22 @@
-# Rookery — Phase 1 Task Breakdown
+# Rookery — Release Plan & Task Tracker
 
-- [x] **T1:** Scaffold Vite + React + TypeScript + Tailwind v4 project, docs (`SPEC.md`, `PLAN.md`, `TASKS.md`), and git repo.
-- [x] **T2:** Bundle real Staunton SVG chess pieces (`public/pieces/`), copy Stockfish 19 WASM worker files (`public/stockfish/`), build design system tokens, crisp Chess.com SVG rating badges, EN/UK/RU i18n, and responsive desktop+mobile AppShell.
-- [x] **T3:** Build & run `scripts/build-openings.mjs` to ingest Lichess CC0 ECO openings (`a.tsv`–`e.tsv`), validate 3,865 lines with `chess.js`, and emit `openings-index.json` + per-family `trees/*.json`.
-- [x] **T4:** Build interactive SVG `ChessBoard` (pointer drag-and-drop, click-to-click, legal dots, promotion modal, tactical arrows, corner move-rating badge, flip) + `MiniBoard` + smooth `EvalBar`.
-- [x] **T5:** Build Stockfish 19 WASM Web Worker engine client, Chess.com win-probability `moveClassifier`, localized 1-line `ruleCoach`, Dexie IndexedDB store, and clean `AiCoachModal` (including 1-click ChatGPT/Claude prompt export).
-- [x] **T6:** Build visual Opening Library page (featured & full 108-family ECO catalog, Staunton mini-boards, instant search, side/first-move/favourites filters).
-- [x] **T7:** Build Hybrid 2-Level Opening Explorer (Variation Cards → Move Tree drill-down + 1-click inline expand toggle + off-book temporary branches with live Stockfish ratings & Coach bubble).
-- [x] **T8:** Build ChessReps-style SRS Trainer (Learn + SRS Active Recall Practice) and Custom Opening Puzzles page (10 verified curated opening challenges + user-saved positions from Explorer).
-- [x] **T9:** Add Vitest unit tests and verify `tsc -b`, `vitest run`, and `vite build`.
+## Phase 1 — Core Opening Workbench (DONE)
+- [x] **P1.1:** Verified ECO A00–E99 catalog (108 families, 993 variations, 3,865+ `chess.js`-verified lines, 0 transposition ply bugs).
+- [x] **P1.2:** Interactive SVG `ChessBoard`, Maestro piece set, `MiniBoard`, `EvalBar`, Chess.com move badges (`!!`..`??`), EN/UK/RU i18n.
+- [x] **P1.3:** Stockfish 19 WASM Web Worker, true piece-sacrifice `moveClassifier`, localized `ruleCoach`, Dexie IndexedDB, and `AiCoachModal` prompt export.
+- [x] **P1.4:** Top-Down Merged Opening Graph Tree (Miro touchpad pan/zoom, Fullscreen canvas + PiP board, Cards & List views, off-book branches).
+- [x] **P1.5:** ChessReps-style Trainer (`Learn` + `Practice SRS` + live `Sparring`), `InlineMovePill` hover/pin arrows, and 500 verified Lichess CC0 opening puzzles + Adaptive Elo + Puzzle Rush + `My Puzzles`.
+
+## Phase 2 — Opening Mastery & Real Game Review (IN PROGRESS)
+- [x] **P2.1 (Opening Hub, 4-Pillar Mastery & 60s Briefings):**
+  - Dedicated `/opening/:familyId` Course Hub with variation tracks and guided next-step CTA.
+  - 4-Pillar Mastery Engine (`25%` Principles & Lines + `20%` Sparring Resilience + `20%` Opening Tactics + `35%` Real Human Games) + catalog mastery bars.
+  - 60-second interactive on-board Briefings (24 handcrafted Top openings EN/UK/RU + deterministic structural briefings for all 108 families).
+- [ ] **P2.2 (Real Game Import & Opening Leak Finder — `/review`):**
+  - Chess.com & Lichess public username import + PGN upload (100% browser-side, $0/mo).
+  - Background Stockfish 19 WASM opening-phase analyzer (moves 1–12) with IndexedDB eval cache & checkpoints.
+  - Recurring opening leak detector + Play-Style breakdown + automatic personal puzzle generation into `Мои` + live unlock of the final `35%` Mastery pillar.
+
+## Phase 3 — BYO-AI Coach & Local MCP Companion (NEXT)
+- [ ] **P3.1:** Live browser BYOK LLM calls (Gemini / OpenAI / Anthropic / OpenRouter / Ollama) inside `AiCoachModal` with position + tree + opening leak context.
+- [ ] **P3.2:** Optional local Node MCP companion server exposing exported games, mastery scores, and recurring leaks to Antigravity / Claude Desktop / Codex.
