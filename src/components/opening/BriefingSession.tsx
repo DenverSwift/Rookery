@@ -684,7 +684,7 @@ export function BriefingSession({
             </button>
 
             <div
-              className="grid flex-1 gap-1.5"
+              className={`grid flex-1 ${totalSteps > 16 ? 'gap-1' : 'gap-1.5'}`}
               style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}
             >
               {briefing.steps.map((_, idx) => {

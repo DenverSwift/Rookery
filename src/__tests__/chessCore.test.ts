@@ -809,8 +809,15 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
             fenAfterChain = testC.fen();
           }
           if (step.afterSolveMoves && step.afterSolveMoves.length > 0) {
+            // IRONCLAD RULE: Never auto-play the user's own moves in traps — only 1 opponent reply max!
+            expect(
+              step.afterSolveMoves.length,
+              `Trap step "${step.title}" in ${key} must not auto-play user moves (max 1 opponent reply)`,
+            ).toBe(1);
             const afterC = new Chess(fenAfterChain);
             for (const am of step.afterSolveMoves) {
+              const amSide = am.ply % 2 === 1 ? 'white' : 'black';
+              expect(amSide, `afterSolveMove ${am.san} must belong to opponent`).not.toBe(spec.side);
               expect(
                 afterC.move({ from: am.from, to: am.to }),
                 `Illegal trap afterSolve move ${am.san} in ${key}`,
@@ -818,6 +825,13 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
               expect(afterC.fen()).toBe(am.fen);
             }
             fenAfterChain = afterC.fen();
+          }
+          // IRONCLAD RULE: No fake Brilliant (!!) on routine captures like Nxd4 or Rxc4
+          if (step.solvedRating === 'brilliant') {
+            expect(
+              ['Bf5', 'Bxc3', 'Rxc3'].includes(step.canonicalSan ?? ''),
+              `Only genuine sacrifices may be rated brilliant (got ${step.canonicalSan})`,
+            ).toBe(true);
           }
           // Verify seamless FEN handoff within each multi-move trap chapter!
           const next = lesson!.steps[idx + 1];
