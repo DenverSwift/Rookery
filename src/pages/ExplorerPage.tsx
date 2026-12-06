@@ -3,11 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft,
+  BookmarkPlus,
+  Check,
   ChevronLeft,
   ChevronRight,
   FlipVertical2,
   Flame,
-  GitBranch,
   LayoutGrid,
   ListTree,
   RotateCcw,
@@ -573,170 +574,95 @@ export function ExplorerPage() {
     );
   }
 
+  const evalBadgeText = currentEval ? formatEvalLabel(currentEval.cp, currentEval.mate) : undefined;
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-      {/* Top Action Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#242934] px-4 py-3 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#81b64c] shadow-[0_3px_0_#5c8a31]">
-            <GitBranch className="h-5 w-5 text-white" strokeWidth={2.6} />
-          </span>
-
-          <select
-            value={family.id}
-            onChange={(e) => navigate(`/explore/${e.target.value}`)}
-            aria-label="Opening"
-            className="max-w-[240px] cursor-pointer rounded-xl bg-[#2e3442] px-3 py-2 text-sm font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c] sm:max-w-xs sm:text-base"
-          >
-            {allFamilies.map((f) => (
-              <option key={f.id} value={f.id}>
-                {localizeOpeningName(f.id, f.name, lang)}
-              </option>
-            ))}
-          </select>
-
-          <span className="hidden rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-xs font-extrabold text-[#b0ec74] sm:inline-block">
-            {family.rootPgn}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Hybrid Tree Mode Toggle */}
-          <div className="inline-flex rounded-xl bg-[#1b1f27] p-1">
-            <button
-              type="button"
-              onClick={() => setTreeViewMode('cards')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                treeViewMode === 'cards' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span>{t.explorer.variationsMode}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTreeViewMode('inline')}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                treeViewMode === 'inline' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-              }`}
-            >
-              <ListTree className="h-3.5 w-3.5" />
-              <span>{t.explorer.inlineMode}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              navigate(
-                `/train?opening=${encodeURIComponent(family.id)}${
-                  activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
-                }`,
-              )
-            }
-            className="btn-tactile btn-green flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black sm:text-sm"
-          >
-            <Flame className="h-4 w-4 fill-current" />
-            <span>{t.explorer.trainBtn}</span>
-          </button>
+    <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
+      {/* LEFT: Full-Scale Chess.com EvalBar + Board */}
+      <div className="flex w-full shrink-0 items-stretch justify-center gap-2.5 lg:w-auto">
+        <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),800px)] lg:max-w-none">
+          <ChessBoard
+            fen={currentFen}
+            orientation={orientation}
+            lastMove={lastMove}
+            moveRating={moveRatingBadge}
+            arrows={boardArrows}
+            onMove={handleBoardMove}
+          />
         </div>
       </div>
 
-      {/* Main Split Workspace: Board Left | Hybrid Tree Right */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[420px_minmax(0,1fr)]">
-        {/* LEFT COLUMN: EvalBar + Interactive Board + Controls + Coach */}
-        <div className="flex flex-col gap-4">
-          <div className="rounded-2xl bg-[#242934] p-4 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-            <div className="flex items-stretch gap-2.5">
-              <EvalBar evaluation={currentEval} orientation={orientation} thinking={thinking} />
-              <div className="min-w-0 flex-1">
-                <ChessBoard
-                  fen={currentFen}
-                  orientation={orientation}
-                  lastMove={lastMove}
-                  moveRating={moveRatingBadge}
-                  arrows={boardArrows}
-                  onMove={handleBoardMove}
-                />
-              </div>
-            </div>
+      {/* RIGHT: Tall Unified Chess.com-style Inspector Panel */}
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[540px]">
+        {/* Panel Header: Opening Switcher + Train CTA + View Mode Toggle */}
+        <div className="flex shrink-0 flex-col gap-2.5 border-b border-white/8 bg-[#20252f] px-4 py-3.5">
+          <div className="flex items-center gap-2">
+            <select
+              value={family.id}
+              onChange={(e) => navigate(`/explore/${e.target.value}`)}
+              aria-label="Opening"
+              className="min-w-0 flex-1 cursor-pointer rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+            >
+              {allFamilies.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {localizeOpeningName(f.id, f.name, lang)}
+                </option>
+              ))}
+            </select>
 
-            {/* Clean Icon Navigation Bar */}
-            <div className="mt-3.5 grid grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={handleStepBack}
-                disabled={!activeNodeId}
-                title={t.explorer.prev}
-                className="btn-tactile btn-slate flex h-10 items-center justify-center rounded-xl disabled:opacity-40"
-              >
-                <ChevronLeft className="h-5 w-5" strokeWidth={2.8} />
-              </button>
-              <button
-                type="button"
-                onClick={handleStepForward}
-                title={t.explorer.next}
-                className="btn-tactile btn-slate flex h-10 items-center justify-center rounded-xl"
-              >
-                <ChevronRight className="h-5 w-5" strokeWidth={2.8} />
-              </button>
-              <button
-                type="button"
-                onClick={handleReset}
-                title={t.explorer.reset}
-                className="btn-tactile btn-slate flex h-10 items-center justify-center rounded-xl"
-              >
-                <RotateCcw className="h-4.5 w-4.5" strokeWidth={2.6} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
-                title={t.explorer.flip}
-                className="btn-tactile btn-slate flex h-10 items-center justify-center rounded-xl"
-              >
-                <FlipVertical2 className="h-4.5 w-4.5" strokeWidth={2.6} />
-              </button>
-            </div>
-
-            {/* Clickable Move Tape */}
-            {fullLineSteps.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5 rounded-xl bg-[#1b1f27] p-2.5">
-                {fullLineSteps.map((step) => {
-                  const isNode = !step.id.startsWith('root-');
-                  const isActive = step.id === activeNodeId;
-                  return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      onClick={() => {
-                        if (!isNode) {
-                          handleReset();
-                        } else if (activeVariation) {
-                          const path = findNodePathById(activeTreeRoots, step.id);
-                          const target = path?.[path.length - 1];
-                          if (target) handleSelectTreeNode(activeVariation.id, target);
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold transition ${
-                        isActive
-                          ? 'bg-[#81b64c] text-white'
-                          : step.isTemp
-                            ? 'bg-[#ffa459]/20 text-[#ffbe85]'
-                            : 'bg-[#2e3442] text-[#d5deed] hover:bg-[#384052]'
-                      }`}
-                    >
-                      <span>{formatPlySan(step.ply, step.san)}</span>
-                      {step.rating && <MoveRatingBadge rating={step.rating} size="xs" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                navigate(
+                  `/train?opening=${encodeURIComponent(family.id)}${
+                    activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
+                  }`,
+                )
+              }
+              className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
+            >
+              <Flame className="h-4 w-4 fill-current" />
+              <span>{t.explorer.trainBtn}</span>
+            </button>
           </div>
 
-          {/* Coach Speech Bubble */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-xs font-extrabold text-[#b0ec74]">
+              {family.rootPgn}
+            </span>
+
+            {/* Hybrid Tree Mode Toggle */}
+            <div className="inline-flex rounded-xl bg-[#181b22] p-1">
+              <button
+                type="button"
+                onClick={() => setTreeViewMode('cards')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                  treeViewMode === 'cards' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>{t.explorer.variationsMode}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTreeViewMode('inline')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                  treeViewMode === 'inline' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                }`}
+              >
+                <ListTree className="h-3.5 w-3.5" />
+                <span>{t.explorer.inlineMode}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Coach Bubble right at top of Inspector (like Chess.com Game Review) */}
+        <div className="shrink-0 border-b border-white/8 px-4 py-3.5">
           <CoachBubble
             feedback={feedback}
+            evalLabel={evalBadgeText}
             thinking={thinking}
             onShowBest={handleShowBestOnBoard}
             onSavePuzzle={() => void handleSavePuzzle()}
@@ -744,13 +670,13 @@ export function ExplorerPage() {
           />
         </div>
 
-        {/* RIGHT COLUMN: Hybrid 2-Level Opening Tree */}
-        <section className="flex flex-col rounded-2xl bg-[#242934] p-4 shadow-[0_4px_0_rgba(0,0,0,0.28)] sm:p-5">
+        {/* Center Scrollable Hybrid Opening Tree / Variation Cards */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
           {treeViewMode === 'cards' && !selectedVarId ? (
             /* LEVEL 1: BIG VISUAL VARIATION CARDS */
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-black text-white">{t.explorer.pickVariation}</h2>
+                <h2 className="text-[16px] font-black text-white">{t.explorer.pickVariation}</h2>
                 <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
                   {formatCountWord(lang, family.variations.length, 'variations')}
                 </span>
@@ -775,13 +701,13 @@ export function ExplorerPage() {
                         setActiveNodeId(null);
                       }
                     }}
-                    className="card-tactile group flex w-full items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition hover:-translate-y-0.5 hover:border-[#81b64c] hover:bg-[#353d4e]"
+                    className="card-tactile group flex w-full shrink-0 items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition hover:-translate-y-0.5 hover:border-[#81b64c] hover:bg-[#353d4e]"
                   >
-                    <MiniBoard fen={v.fen} orientation={orientation} size={68} />
+                    <MiniBoard fen={v.fen} orientation={orientation} size={74} />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[15px] font-black text-white">
+                        <span className="truncate text-[16px] font-black text-white">
                           {localizeVariationName(v.name, lang)}
                         </span>
                         <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
@@ -791,7 +717,7 @@ export function ExplorerPage() {
 
                       {/* Visual richness bar */}
                       <div className="mt-2.5 flex items-center gap-2.5">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
+                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
                           <div
                             className="h-full rounded-full bg-[#81b64c]"
                             style={{
@@ -814,43 +740,39 @@ export function ExplorerPage() {
             </div>
           ) : treeViewMode === 'cards' && activeVariation ? (
             /* LEVEL 2: MOVE TREE INSIDE SELECTED VARIATION */
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedVarId(null);
-                      setActiveNodeId(null);
-                      setFeedback(null);
-                      setShowBestArrow(false);
-                    }}
-                    className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black"
-                  >
-                    <ArrowLeft className="h-4 w-4" strokeWidth={2.8} />
-                    <span>{t.explorer.backToVariations}</span>
-                  </button>
-                  <h2 className="text-base font-black text-white">
-                    {localizeVariationName(activeVariation.name, lang)}
-                  </h2>
-                  <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
-                    {activeVariation.trigger}
-                  </span>
-                </div>
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-white/8 pb-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedVarId(null);
+                    setActiveNodeId(null);
+                    setFeedback(null);
+                    setShowBestArrow(false);
+                  }}
+                  className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black"
+                >
+                  <ArrowLeft className="h-4 w-4" strokeWidth={2.8} />
+                  <span>{t.explorer.backToVariations}</span>
+                </button>
+                <h2 className="text-[16px] font-black text-white">
+                  {localizeVariationName(activeVariation.name, lang)}
+                </h2>
+                <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
+                  {activeVariation.trigger}
+                </span>
               </div>
 
-              <div className="max-h-[560px] overflow-y-auto pr-1">
-                <MoveTreeRenderer
-                  nodes={activeTreeRoots}
-                  activeNodeId={activeNodeId}
-                  activePathIds={activePathIds}
-                  onSelectNode={(node) => handleSelectTreeNode(activeVariation.id, node)}
-                />
-              </div>
+              <MoveTreeRenderer
+                nodes={activeTreeRoots}
+                activeNodeId={activeNodeId}
+                activePathIds={activePathIds}
+                onSelectNode={(node) => handleSelectTreeNode(activeVariation.id, node)}
+              />
             </div>
           ) : (
             /* HYBRID MODE B: UNIFIED INLINE COLLAPSIBLE VARIATION TREE */
-            <div className="flex max-h-[620px] flex-col gap-2.5 overflow-y-auto pr-1">
+            <div className="flex flex-col gap-2.5">
               {family.variations.map((v) => {
                 const isOpen = expandedVarIds.has(v.id);
                 const roots = workingTrees[v.id] ?? v.tree;
@@ -866,14 +788,14 @@ export function ExplorerPage() {
                     <button
                       type="button"
                       onClick={() => toggleInlineCluster(v.id)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#384052]"
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[#384052]"
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
                         <ChevronRight
                           className={`h-5 w-5 text-[#81b64c] transition-transform ${isOpen ? 'rotate-90' : ''}`}
                           strokeWidth={2.8}
                         />
-                        <span className="text-[15px] font-black text-white">
+                        <span className="text-[16px] font-black text-white">
                           {localizeVariationName(v.name, lang)}
                         </span>
                         <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
@@ -900,8 +822,95 @@ export function ExplorerPage() {
               })}
             </div>
           )}
-        </section>
-      </div>
+        </div>
+
+        {/* Bottom Docked Move Tape + Big Chess.com Navigation Controls */}
+        <div className="flex shrink-0 flex-col gap-2.5 border-t border-white/8 bg-[#20252f] px-4 py-3">
+          {fullLineSteps.length > 0 && (
+            <div className="flex max-h-20 flex-wrap gap-1.5 overflow-y-auto rounded-xl bg-[#181b22] p-2">
+              {fullLineSteps.map((step) => {
+                const isNode = !step.id.startsWith('root-');
+                const isActive = step.id === activeNodeId;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isNode) {
+                        handleReset();
+                      } else if (activeVariation) {
+                        const path = findNodePathById(activeTreeRoots, step.id);
+                        const target = path?.[path.length - 1];
+                        if (target) handleSelectTreeNode(activeVariation.id, target);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-[13px] font-extrabold transition ${
+                      isActive
+                        ? 'bg-[#81b64c] text-white'
+                        : step.isTemp
+                          ? 'bg-[#ffa459]/20 text-[#ffbe85]'
+                          : 'bg-[#2e3442] text-[#d5deed] hover:bg-[#384052]'
+                    }`}
+                  >
+                    <span>{formatPlySan(step.ply, step.san)}</span>
+                    {step.rating && <MoveRatingBadge rating={step.rating} size="xs" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="grid grid-cols-5 gap-2">
+            <button
+              type="button"
+              onClick={handleReset}
+              title={t.explorer.reset}
+              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+            >
+              <RotateCcw className="h-5 w-5" strokeWidth={2.6} />
+            </button>
+            <button
+              type="button"
+              onClick={handleStepBack}
+              disabled={!activeNodeId}
+              title={t.explorer.prev}
+              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl disabled:opacity-40"
+            >
+              <ChevronLeft className="h-6 w-6" strokeWidth={2.8} />
+            </button>
+            <button
+              type="button"
+              onClick={handleStepForward}
+              title={t.explorer.next}
+              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+            >
+              <ChevronRight className="h-6 w-6" strokeWidth={2.8} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
+              title={t.explorer.flip}
+              className="btn-tactile btn-slate flex h-12 items-center justify-center rounded-xl"
+            >
+              <FlipVertical2 className="h-5 w-5" strokeWidth={2.6} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSavePuzzle()}
+              title={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
+              className={`btn-tactile flex h-12 items-center justify-center rounded-xl ${
+                puzzleSaved ? 'btn-green' : 'btn-slate'
+              }`}
+            >
+              {puzzleSaved ? (
+                <Check className="h-5 w-5 text-white" strokeWidth={2.8} />
+              ) : (
+                <BookmarkPlus className="h-5 w-5 text-[#ffa459]" strokeWidth={2.5} />
+              )}
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

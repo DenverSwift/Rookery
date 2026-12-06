@@ -205,9 +205,9 @@ export function ChessBoard({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => setDragState(null)}
-      className={`relative aspect-square w-full touch-none select-none overflow-hidden rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] ${className}`}
+      className={`relative aspect-square w-full touch-none select-none rounded-xl shadow-[0_14px_38px_rgba(0,0,0,0.48)] ${className}`}
     >
-      <div className="grid h-full w-full grid-cols-8 grid-rows-8">
+      <div className="grid h-full w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-xl">
         {Array.from({ length: 64 }, (_, idx) => {
           const displayRow = Math.floor(idx / 8);
           const displayCol = idx % 8;
@@ -265,7 +265,7 @@ export function ChessBoard({
               {/* Rank coordinate on left edge */}
               {displayCol === 0 && (
                 <span
-                  className="pointer-events-none absolute top-0.5 left-1 text-[10px] font-extrabold leading-none"
+                  className="pointer-events-none absolute top-1 left-1.5 text-[11px] font-black leading-none sm:text-[13px]"
                   style={{ color: isLight ? '#739552' : '#ebecd0' }}
                 >
                   {8 - r}
@@ -275,7 +275,7 @@ export function ChessBoard({
               {/* File coordinate on bottom edge */}
               {displayRow === 7 && (
                 <span
-                  className="pointer-events-none absolute right-1 bottom-0.5 text-[10px] font-extrabold leading-none"
+                  className="pointer-events-none absolute right-1.5 bottom-1 text-[11px] font-black leading-none sm:text-[13px]"
                   style={{ color: isLight ? '#739552' : '#ebecd0' }}
                 >
                   {FILES[c]}
@@ -284,10 +284,10 @@ export function ChessBoard({
 
               {/* Legal move indicator */}
               {targetInfo && !targetInfo.isCapture && (
-                <span className="pointer-events-none z-10 h-[28%] w-[28%] rounded-full bg-black/22" />
+                <span className="pointer-events-none z-10 h-[30%] w-[30%] rounded-full bg-black/22" />
               )}
               {targetInfo && targetInfo.isCapture && (
-                <span className="pointer-events-none absolute inset-[5%] z-10 rounded-full border-[5px] border-black/22" />
+                <span className="pointer-events-none absolute inset-[5%] z-10 rounded-full border-[6px] border-black/22" />
               )}
 
               {/* Chess piece SVG */}
@@ -296,20 +296,35 @@ export function ChessBoard({
                   src={pieceCodeToAsset(piece)}
                   alt={piece}
                   draggable={false}
-                  className="pointer-events-none z-10 h-[86%] w-[86%] object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.22)]"
+                  className="pointer-events-none z-10 h-[88%] w-[88%] object-contain drop-shadow-[0_3px_3px_rgba(0,0,0,0.28)]"
                 />
-              )}
-
-              {/* Chess.com corner move classification badge */}
-              {isRatedSquare && moveRating && (
-                <span className="pointer-events-none absolute top-0.5 right-0.5 z-20">
-                  <MoveRatingBadge rating={moveRating.rating} size="sm" className="ring-2 ring-[#242934]" />
-                </span>
               )}
             </div>
           );
         })}
       </div>
+
+      {/* Chess.com corner move classification badge overlay (sits cleanly on corner, never crowds piece) */}
+      {moveRating && (() => {
+        const fileIdx = FILES.indexOf(moveRating.square[0] as (typeof FILES)[number]);
+        const rankIdx = 8 - Number(moveRating.square[1]);
+        if (fileIdx < 0 || Number.isNaN(rankIdx)) return null;
+        const displayCol = flipped ? 7 - fileIdx : fileIdx;
+        const displayRow = flipped ? 7 - rankIdx : rankIdx;
+        // Sit right on the top-right corner of the target square, nudged slightly inward at board edges
+        const edgeRight = displayCol === 7;
+        const edgeTop = displayRow === 0;
+        const leftPct = (displayCol + 1) * 12.5 - (edgeRight ? 4.2 : 0.6);
+        const topPct = displayRow * 12.5 + (edgeTop ? 4.2 : 0.6);
+        return (
+          <span
+            className="pointer-events-none absolute z-30 h-[4.2%] w-[4.2%] min-h-[18px] min-w-[18px] max-h-[30px] max-w-[30px] -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+          >
+            <MoveRatingBadge rating={moveRating.rating} size="board" />
+          </span>
+        );
+      })()}
 
       {/* Tactical SVG Arrows */}
       {arrows.length > 0 && (

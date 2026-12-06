@@ -12,7 +12,7 @@ export interface BoardCell {
 }
 
 export function pieceCodeToAsset(code: string): string {
-  return `/pieces/${code}.svg`;
+  return `/pieces/${code}.svg?v=maestro`;
 }
 
 export function fenPieceToAssetCode(ch: string): string {

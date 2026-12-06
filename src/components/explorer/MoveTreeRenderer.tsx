@@ -115,7 +115,7 @@ function BranchRow({
               <button
                 type="button"
                 onClick={() => onSelectNode(node)}
-                className={`group inline-flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left transition ${
+                className={`group inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-left transition ${
                   isActive
                     ? 'border-[#81b64c] bg-[#33412d] text-white shadow-[0_3px_0_#4c7227]'
                     : node.isTemp
@@ -128,11 +128,11 @@ function BranchRow({
                 }`}
               >
                 {badgeRating && <MoveRatingBadge rating={badgeRating} size="sm" />}
-                <span className="font-mono text-sm font-extrabold tracking-tight">
+                <span className="font-mono text-[15px] font-extrabold tracking-tight">
                   {formatPlySan(node.ply, node.san)}
                 </span>
                 {node.label && (
-                  <span className="max-w-[180px] truncate rounded-md bg-black/25 px-1.5 py-0.5 text-[11px] font-extrabold text-[#c8d2e3]">
+                  <span className="max-w-[200px] truncate rounded-md bg-black/25 px-2 py-0.5 text-xs font-extrabold text-[#c8d2e3]">
                     {localizeVariationName(node.label, lang)}
                   </span>
                 )}

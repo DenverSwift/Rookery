@@ -99,19 +99,19 @@ export function LibraryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-7">
       {/* Header + Search */}
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-3xl font-black tracking-tight text-white">{t.library.title}</h1>
+        <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{t.library.title}</h1>
 
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4.5 w-4.5 -translate-y-1/2 text-[#98a4b8]" />
+        <div className="relative w-full sm:max-w-md">
+          <Search className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[#98a4b8]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.library.searchPlaceholder}
-            className="w-full rounded-2xl border-2 border-transparent bg-[#242934] py-2.5 pr-9 pl-10 text-sm font-bold text-white placeholder:text-[#7c879b] focus:border-[#81b64c] focus:outline-none"
+            className="w-full rounded-2xl border-2 border-transparent bg-[#242934] py-3 pr-10 pl-11 text-[15px] font-bold text-white placeholder:text-[#7c879b] focus:border-[#81b64c] focus:outline-none"
           />
           {search && (
             <button
@@ -161,11 +161,11 @@ export function LibraryPage() {
                 sideFilter === s ? 'bg-[#384052] text-white' : 'text-[#98a4b8] hover:text-white'
               }`}
             >
-              {s !== 'all' && (
+                {s !== 'all' && (
                 <img
-                  src={s === 'white' ? '/pieces/wK.svg' : '/pieces/bK.svg'}
+                  src={s === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
                   alt=""
-                  className="h-4 w-4"
+                  className="h-5 w-5"
                 />
               )}
               <span>{s === 'all' ? t.library.all : s === 'white' ? t.library.white : t.library.black}</span>
@@ -210,21 +210,21 @@ export function LibraryPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((fam) => {
               const isFav = favIds.has(fam.id);
               return (
                 <article
                   key={fam.id}
                   onClick={() => openExplorer(fam.id)}
-                  className="card-tactile group flex cursor-pointer flex-col gap-3 rounded-2xl border-2 border-transparent p-4 transition hover:-translate-y-0.5 hover:border-[#81b64c]/70 hover:bg-[#343b4b]"
+                  className="card-tactile group flex cursor-pointer flex-col gap-3.5 rounded-2xl border-2 border-transparent p-4 transition hover:-translate-y-0.5 hover:border-[#81b64c]/70 hover:bg-[#343b4b]"
                 >
-                  <div className="flex items-start gap-3.5">
-                    <MiniBoard fen={fam.rootFen} orientation={fam.side} size={78} />
+                  <div className="flex items-start gap-4">
+                    <MiniBoard fen={fam.rootFen} orientation={fam.side} size={96} />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="line-clamp-2 text-[16px] font-black leading-tight text-white">
+                        <h2 className="line-clamp-2 text-[18px] font-black leading-snug text-white">
                           {localizeOpeningName(fam.id, fam.name, lang)}
                         </h2>
                         <button
@@ -239,15 +239,15 @@ export function LibraryPage() {
                         </button>
                       </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-lg bg-[#81b64c]/20 px-2.5 py-1 font-mono text-[13px] font-extrabold text-[#b0ec74]">
                           {fam.rootPgn}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#1b1f27] px-2 py-0.5 text-xs font-extrabold text-[#c4cedf]">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-[13px] font-extrabold text-[#c4cedf]">
                           <img
-                            src={fam.side === 'white' ? '/pieces/wK.svg' : '/pieces/bK.svg'}
+                            src={fam.side === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
                             alt=""
-                            className="h-3.5 w-3.5"
+                            className="h-4 w-4"
                           />
                           <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                         </span>
@@ -255,24 +255,24 @@ export function LibraryPage() {
                     </div>
                   </div>
 
-                  <div className="mt-auto flex gap-2 pt-1">
+                  <div className="mt-auto flex gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         openExplorer(fam.id);
                       }}
-                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black"
+                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-black"
                     >
-                      <GitBranch className="h-4 w-4" strokeWidth={2.5} />
+                      <GitBranch className="h-4.5 w-4.5" strokeWidth={2.5} />
                       <span>{t.library.explore}</span>
                     </button>
                     <button
                       type="button"
                       onClick={(e) => openTrainer(e, fam.id)}
-                      className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black"
+                      className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-black"
                     >
-                      <Flame className="h-4 w-4 text-[#ffa459]" strokeWidth={2.5} />
+                      <Flame className="h-4.5 w-4.5 text-[#ffa459]" strokeWidth={2.5} />
                       <span>{t.library.train}</span>
                     </button>
                   </div>

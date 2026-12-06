@@ -113,18 +113,10 @@ export function PuzzlesPage() {
   }, [current, showHint]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
-      {/* Top Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#242934] px-4 py-3 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4aa3ff] shadow-[0_3px_0_#2573c4]">
-            <Puzzle className="h-5 w-5 text-white" strokeWidth={2.5} />
-          </span>
-          <h1 className="text-xl font-black tracking-tight text-white">{t.puzzles.title}</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-[#1b1f27] p-1">
+    <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
+      {!current ? (
+        <div className="flex w-full max-w-2xl flex-col items-center justify-center gap-4 rounded-2xl bg-[#242934] px-6 py-20 text-center">
+          <div className="inline-flex rounded-xl bg-[#181b22] p-1">
             <button
               type="button"
               onClick={() => {
@@ -133,80 +125,111 @@ export function PuzzlesPage() {
                 setIdx(0);
                 resetPuzzleView();
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                tab === 'curated' ? 'bg-[#4aa3ff] text-white' : 'text-[#98a4b8] hover:text-white'
-              }`}
+              className="rounded-lg px-4 py-2 text-sm font-black text-[#98a4b8] hover:text-white"
             >
               {t.puzzles.curated} ({CURATED_OPENING_PUZZLES.length})
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTab('saved');
-                setFamilyFilter('all');
-                setIdx(0);
-                resetPuzzleView();
-              }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                tab === 'saved' ? 'bg-[#4aa3ff] text-white' : 'text-[#98a4b8] hover:text-white'
-              }`}
+              onClick={() => setTab('saved')}
+              className="rounded-lg bg-[#4aa3ff] px-4 py-2 text-sm font-black text-white"
             >
               {t.puzzles.saved} ({savedPuzzles.length})
             </button>
           </div>
-
-          {uniqueFamilies.length > 1 && (
-            <select
-              value={familyFilter}
-              onChange={(e) => {
-                setFamilyFilter(e.target.value);
-                setIdx(0);
-                resetPuzzleView();
-              }}
-              className="rounded-xl bg-[#2e3442] px-3 py-1.5 text-xs font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-[#4aa3ff]"
-            >
-              <option value="all">{t.puzzles.filterAll}</option>
-              {uniqueFamilies.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {localizeOpeningName(id, name, lang)}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      </div>
-
-      {!current ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#242934] py-20 text-center">
-          <Puzzle className="h-12 w-12 text-[#4aa3ff]/50" />
+          <Puzzle className="h-14 w-14 text-[#4aa3ff]/50" />
           <p className="max-w-sm text-base font-extrabold text-[#98a4b8]">{t.puzzles.emptySaved}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[440px_minmax(0,1fr)]">
-          <div className="rounded-2xl bg-[#242934] p-4 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-            <ChessBoard
-              fen={solvedFen ?? current.fen}
-              orientation={current.side}
-              lastMove={lastMove}
-              moveRating={ratingBadge}
-              arrows={arrows}
-              hintSquare={showHint ? current.solutionUci.slice(0, 2) : null}
-              onMove={handleMove}
-            />
+        <>
+          {/* LEFT: Full-Scale Chess.com Board */}
+          <div className="flex w-full shrink-0 justify-center lg:w-auto">
+            <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-36px),calc(100vw-650px),780px)] lg:max-w-none">
+              <ChessBoard
+                fen={solvedFen ?? current.fen}
+                orientation={current.side}
+                lastMove={lastMove}
+                moveRating={ratingBadge}
+                arrows={arrows}
+                hintSquare={showHint ? current.solutionUci.slice(0, 2) : null}
+                onMove={handleMove}
+              />
+            </div>
           </div>
 
-          <div className="flex flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+          {/* RIGHT: Tall Puzzle Inspector Panel */}
+          <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),780px)] lg:min-w-[380px] lg:max-w-[520px]">
+            {/* Top Header inside Panel */}
+            <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4aa3ff] shadow-[0_3px_0_#2573c4]">
+                  <Puzzle className="h-5 w-5 text-white" strokeWidth={2.5} />
+                </span>
+                <h1 className="text-xl font-black tracking-tight text-white">{t.puzzles.title}</h1>
+              </div>
+
+              <div className="inline-flex rounded-xl bg-[#181b22] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('curated');
+                    setFamilyFilter('all');
+                    setIdx(0);
+                    resetPuzzleView();
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-black transition ${
+                    tab === 'curated' ? 'bg-[#4aa3ff] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {t.puzzles.curated} ({CURATED_OPENING_PUZZLES.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('saved');
+                    setFamilyFilter('all');
+                    setIdx(0);
+                    resetPuzzleView();
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-black transition ${
+                    tab === 'saved' ? 'bg-[#4aa3ff] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {t.puzzles.saved} ({savedPuzzles.length})
+                </button>
+              </div>
+            </div>
+
+            {uniqueFamilies.length > 1 && (
+              <select
+                value={familyFilter}
+                onChange={(e) => {
+                  setFamilyFilter(e.target.value);
+                  setIdx(0);
+                  resetPuzzleView();
+                }}
+                className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-sm font-black text-white focus:outline-none focus:ring-2 focus:ring-[#4aa3ff]"
+              >
+                <option value="all">{t.puzzles.filterAll}</option>
+                {uniqueFamilies.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {localizeOpeningName(id, name, lang)}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#b0ec74]">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-3 py-1 text-xs font-black text-[#b0ec74]">
                   <img
-                    src={current.side === 'white' ? '/pieces/wK.svg' : '/pieces/bK.svg'}
+                    src={current.side === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
                     alt=""
-                    className="h-4 w-4"
+                    className="h-4.5 w-4.5"
                   />
                   <span>{localizeOpeningName(current.familyId, current.familyName, lang)}</span>
                 </span>
-                <h2 className="mt-2 text-xl font-black text-white">
+                <h2 className="mt-2 text-2xl font-black leading-snug text-white">
                   {localizePuzzleTitle(current.id, current.title, lang)}
                 </h2>
               </div>
@@ -215,10 +238,10 @@ export function PuzzlesPage() {
                 <button
                   type="button"
                   onClick={() => void handleDeleteSaved(current.id)}
-                  className="rounded-xl bg-[#2e3442] p-2 text-[#98a4b8] hover:bg-[#fa412d]/20 hover:text-[#fa412d]"
+                  className="rounded-xl bg-[#2e3442] p-2.5 text-[#98a4b8] hover:bg-[#fa412d]/20 hover:text-[#fa412d]"
                   title={t.puzzles.deletePuzzle}
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4.5 w-4.5" />
                 </button>
               )}
             </div>
@@ -229,22 +252,22 @@ export function PuzzlesPage() {
                   <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#26c2a3] shadow-[0_4px_0_#188c75]">
                     <CheckCircle2 className="h-9 w-9 text-white" />
                   </span>
-                  <p className="text-xl font-black text-[#58ebd0]">{t.puzzles.solved}</p>
-                  <span className="rounded-xl bg-[#81b64c]/20 px-4 py-1.5 font-mono text-base font-black text-[#b0ec74]">
+                  <p className="text-2xl font-black text-[#58ebd0]">{t.puzzles.solved}</p>
+                  <span className="rounded-xl bg-[#81b64c]/20 px-4 py-1.5 font-mono text-lg font-black text-[#b0ec74]">
                     {current.solutionSan}!
                   </span>
                 </>
               ) : state === 'wrong' ? (
                 <>
                   <MoveRatingBadge rating="mistake" size="lg" />
-                  <p className="text-lg font-black text-[#ffb777]">{t.puzzles.wrongMove}</p>
+                  <p className="text-xl font-black text-[#ffb777]">{t.puzzles.wrongMove}</p>
                 </>
               ) : (
                 <>
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#4aa3ff] shadow-[0_4px_0_#2573c4]">
-                    <Puzzle className="h-7 w-7 text-white" />
+                  <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#4aa3ff] shadow-[0_4px_0_#2573c4]">
+                    <Puzzle className="h-8 w-8 text-white" />
                   </span>
-                  <p className="text-xl font-black text-white">{t.puzzles.solvePrompt}</p>
+                  <p className="text-2xl font-black text-white">{t.puzzles.solvePrompt}</p>
                 </>
               )}
             </div>
@@ -254,19 +277,19 @@ export function PuzzlesPage() {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-4 text-base font-black"
                 >
                   <span>{t.puzzles.nextPuzzle}</span>
-                  <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                  <ArrowRight className="h-5 w-5" strokeWidth={2.8} />
                 </button>
               ) : (
                 <>
                   <button
                     type="button"
                     onClick={() => setShowHint(true)}
-                    className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black"
+                    className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
                   >
-                    <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
+                    <Lightbulb className="h-5 w-5 text-[#f7c631]" />
                     <span>
                       {t.puzzles.showHint} {showHint ? `(${current.solutionSan})` : ''}
                     </span>
@@ -274,16 +297,16 @@ export function PuzzlesPage() {
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-4 py-3 text-sm font-black"
+                    className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-5 py-3.5 text-base font-black"
                     title={t.puzzles.nextPuzzle}
                   >
-                    <ArrowRight className="h-4.5 w-4.5" />
+                    <ArrowRight className="h-5 w-5" />
                   </button>
                 </>
               )}
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

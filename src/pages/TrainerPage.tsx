@@ -273,59 +273,11 @@ export function TrainerPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
-      {/* Top Bar: Stats + Mode Toggle */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#242934] px-4 py-3 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffa459] shadow-[0_3px_0_#c46c22]">
-            <Flame className="h-5 w-5 fill-white text-white" />
-          </span>
-          <h1 className="text-xl font-black tracking-tight text-white">{t.trainer.title}</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-xs font-extrabold text-[#ffa459]">
-            <Flame className="h-4 w-4 fill-current" />
-            <span>{streakDays}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-xs font-extrabold text-[#81b64c]">
-            <Trophy className="h-4 w-4" />
-            <span>
-              {masteredCount}/{srsCards.length}
-            </span>
-          </span>
-
-          <div className="inline-flex rounded-xl bg-[#1b1f27] p-1">
-            {(['learn', 'practice'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setMode(m);
-                  setStatus('turn');
-                  setShowHint(false);
-                  setLastMove(null);
-                  setRatingBadge(null);
-                  setStepIdx(0);
-                  setCardIdx(0);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                  mode === m ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-                }`}
-              >
-                {m === 'learn' ? t.trainer.learn : t.trainer.practice}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Split */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[440px_minmax(0,1fr)]">
-        {/* Board */}
-        <div className="rounded-2xl bg-[#242934] p-4 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-          {/* Tactile Duolingo Progress Bar */}
-          <div className="mb-3.5 h-3.5 w-full overflow-hidden rounded-full bg-[#1b1f27]">
+    <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
+      {/* LEFT: Full-Scale Chess.com Board + Duolingo Progress Bar */}
+      <div className="flex w-full shrink-0 flex-col items-center gap-3 lg:w-auto">
+        <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-56px),calc(100vw-650px),780px)] lg:max-w-none">
+          <div className="mb-2.5 h-3.5 w-full overflow-hidden rounded-full bg-[#242934] shadow-inner">
             <div
               className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
               style={{ width: `${Math.max(4, progressPct)}%` }}
@@ -342,64 +294,112 @@ export function TrainerPage() {
             onMove={handleBoardMove}
           />
         </div>
+      </div>
 
-        {/* Right Controls & Feedback */}
-        <div className="flex flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-          {/* Opening & Variation Pickers */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <select
-              value={selectedFamilyId}
-              onChange={(e) => {
-                setSelectedFamilyId(e.target.value);
-                setSelectedVarId('');
-                setSearchParams({ opening: e.target.value });
-              }}
-              className="rounded-xl bg-[#2e3442] px-3 py-2.5 text-sm font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
-            >
-              {families.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {localizeOpeningName(f.id, f.name, lang)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={activeVariation?.id ?? ''}
-              onChange={(e) => {
-                setSelectedVarId(e.target.value);
-                setSearchParams({ opening: selectedFamilyId, variation: e.target.value });
-              }}
-              className="rounded-xl bg-[#2e3442] px-3 py-2.5 text-sm font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
-            >
-              {(family?.variations ?? []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {localizeVariationName(v.name, lang)} ({v.trigger})
-                </option>
-              ))}
-            </select>
+      {/* RIGHT: Tall Trainer Panel matching Board Height */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[380px] lg:max-w-[520px]">
+        {/* Header + Streak + Mode Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ffa459] shadow-[0_3px_0_#c46c22]">
+              <Flame className="h-5 w-5 fill-white text-white" />
+            </span>
+            <h1 className="text-xl font-black tracking-tight text-white">{t.trainer.title}</h1>
           </div>
 
-          {/* Side switcher */}
-          <div className="grid grid-cols-2 gap-2">
-            {(['white', 'black'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setPlaySide(s)}
-                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-xs font-black transition ${
-                  playSide === s
-                    ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
-                    : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
-                }`}
-              >
-                <img src={s === 'white' ? '/pieces/wK.svg' : '/pieces/bK.svg'} alt="" className="h-5 w-5" />
-                <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
-              </button>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-sm font-black text-[#ffa459]">
+              <Flame className="h-4 w-4 fill-current" />
+              <span>{streakDays}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-sm font-black text-[#81b64c]">
+              <Trophy className="h-4 w-4" />
+              <span>
+                {masteredCount}/{srsCards.length}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* Learn / Practice Mode Toggle */}
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#181b22] p-1">
+          {(['learn', 'practice'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setMode(m);
+                setStatus('turn');
+                setShowHint(false);
+                setLastMove(null);
+                setRatingBadge(null);
+                setStepIdx(0);
+                setCardIdx(0);
+              }}
+              className={`rounded-lg py-2 text-sm font-black transition ${
+                mode === m ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+              }`}
+            >
+              {m === 'learn' ? t.trainer.learn : t.trainer.practice}
+            </button>
+          ))}
+        </div>
+
+        {/* Opening & Variation Pickers */}
+        <div className="grid grid-cols-1 gap-2.5">
+          <select
+            value={selectedFamilyId}
+            onChange={(e) => {
+              setSelectedFamilyId(e.target.value);
+              setSelectedVarId('');
+              setSearchParams({ opening: e.target.value });
+            }}
+            className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+          >
+            {families.map((f) => (
+              <option key={f.id} value={f.id}>
+                {localizeOpeningName(f.id, f.name, lang)}
+              </option>
             ))}
-          </div>
+          </select>
 
-          {/* Vibrant Status Card */}
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-[#1b1f27] p-6 text-center">
+          <select
+            value={activeVariation?.id ?? ''}
+            onChange={(e) => {
+              setSelectedVarId(e.target.value);
+              setSearchParams({ opening: selectedFamilyId, variation: e.target.value });
+            }}
+            className="rounded-xl bg-[#2e3442] px-3.5 py-2.5 text-[15px] font-black text-white focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+          >
+            {(family?.variations ?? []).map((v) => (
+              <option key={v.id} value={v.id}>
+                {localizeVariationName(v.name, lang)} ({v.trigger})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Side switcher */}
+        <div className="grid grid-cols-2 gap-2.5">
+          {(['white', 'black'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setPlaySide(s)}
+              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-black transition ${
+                playSide === s
+                  ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
+                  : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
+              }`}
+            >
+              <img src={s === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'} alt="" className="h-6 w-6" />
+              <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Vibrant Status Card */}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-[#1b1f27] p-6 text-center">
             {status === 'complete' ? (
               <>
                 <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
@@ -505,7 +505,6 @@ export function TrainerPage() {
               </span>
             </div>
           )}
-        </div>
       </div>
     </div>
   );

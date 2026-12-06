@@ -20,7 +20,7 @@ export function EvalBar({ evaluation, orientation = 'white', thinking = false, c
 
   return (
     <div
-      className={`relative flex w-7 shrink-0 flex-col overflow-hidden rounded-lg bg-[#3a3b3e] shadow-inner select-none ${
+      className={`relative flex w-8 shrink-0 flex-col overflow-hidden rounded-lg bg-[#3c3a38] shadow-[0_6px_18px_rgba(0,0,0,0.35)] select-none ${
         flipped ? 'justify-start' : 'justify-end'
       } ${className}`}
       aria-label={`Evaluation ${label}`}
@@ -30,12 +30,12 @@ export function EvalBar({ evaluation, orientation = 'white', thinking = false, c
         style={{ height: `${whitePct}%` }}
       />
       <span
-        className={`pointer-events-none absolute inset-x-0 text-center font-mono text-[9.5px] font-extrabold tracking-tight ${
+        className={`pointer-events-none absolute inset-x-0 text-center font-mono text-[10.5px] font-black tracking-tighter ${
           thinking ? 'opacity-60' : 'opacity-100'
         } ${
           (whiteAdvantage && !flipped) || (!whiteAdvantage && flipped)
-            ? 'bottom-1.5 text-[#1b1f27]'
-            : 'top-1.5 text-white'
+            ? 'bottom-2 text-[#1b1f27]'
+            : 'top-2 text-white'
         }`}
       >
         {label}
