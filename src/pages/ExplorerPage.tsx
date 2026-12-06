@@ -3,11 +3,11 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   ArrowLeft,
+  ArrowUpDown,
   BookmarkPlus,
   Check,
   ChevronLeft,
   ChevronRight,
-  FlipVertical2,
   Flame,
   GitBranch,
   LayoutGrid,
@@ -1388,9 +1388,10 @@ export function ExplorerPage() {
               type="button"
               onClick={() => setOrientation((prev) => (prev === 'white' ? 'black' : 'white'))}
               title={t.explorer.flip}
+              aria-label={t.explorer.flip}
               className="btn-tactile btn-slate flex h-11 items-center justify-center rounded-xl"
             >
-              <FlipVertical2 className="h-5 w-5" strokeWidth={2.6} />
+              <ArrowUpDown className="h-5 w-5" strokeWidth={2.6} />
             </button>
             <button
               type="button"
