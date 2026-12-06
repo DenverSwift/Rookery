@@ -59,8 +59,8 @@ export function CoachBubble({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-start gap-3.5">
-        {/* Coach Mikhail Mascot Avatar with dynamic mood (consistent 80px size across the app) */}
-        <CoachAvatar mood={coachMood} size="lg" />
+        {/* Active Coach Mascot Avatar with dynamic mood — click to switch coach */}
+        <CoachAvatar mood={coachMood} size="lg" interactive />
 
         {/* High-Contrast Chess.com White Speech Bubble */}
         <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">

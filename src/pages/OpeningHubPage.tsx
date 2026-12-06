@@ -18,6 +18,7 @@ import { db, getPuzzleStats, makeTrackKey, saveTrackIdeaDone } from '../db/datab
 import { ChessBoard } from '../components/chess/ChessBoard';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
+import { getCoachHubTip } from '../data/coaches';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { BriefingSession } from '../components/opening/BriefingSession';
 import { useT } from '../i18n/useT';
@@ -41,7 +42,7 @@ export function OpeningHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const t = useT();
   const navigate = useNavigate();
-  const { lang, activeTrack, setActiveTrack } = useAppStore();
+  const { lang, coachId, activeTrack, setActiveTrack } = useAppStore();
 
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,6 +215,8 @@ export function OpeningHubPage() {
 
   const launchStage = (stageId: CourseStageId) => {
     if (!family || !activeVariation || !trackMastery) return;
+    const targetStage = trackMastery.stages.find((s) => s.id === stageId);
+    if (targetStage?.locked) return;
     setActiveTrack({ familyId: family.id, side: selectedSide, variationId: activeVariation.id });
 
     const baseQuery = `opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
@@ -329,62 +332,18 @@ export function OpeningHubPage() {
       ? trackMastery.stages.find((s) => s.id === selectedStageId)
       : undefined) ?? recommendedStage;
 
-  // Live Mikhail explanation for whichever stage is currently selected
-  const coachTip = (() => {
-    if (focusedStage.done) {
-      return lang === 'ru'
-        ? `Этап «${stageLabels[focusedStage.id]}» уже пройден (${focusedStage.points}/${focusedStage.maxPoints}%). Можешь повторить его или выбрать следующий шаг.`
-        : lang === 'uk'
-          ? `Етап «${stageLabels[focusedStage.id]}» вже пройдено (${focusedStage.points}/${focusedStage.maxPoints}%). Можеш повторити або обрати наступний крок.`
-          : `"${stageLabels[focusedStage.id]}" is complete (${focusedStage.points}/${focusedStage.maxPoints}%). Review anytime or pick the next stage.`;
-    }
-    switch (focusedStage.id) {
-      case 'idea':
-        return lang === 'ru'
-          ? `Познакомимся с «${variationTitle}»: покажу главную фишку на пальцах, план в 3 правила и первый ход на доске.`
-          : lang === 'uk'
-            ? `Познайомимось із «${variationTitle}»: покажу головну фішку, план у 3 правила й перший хід на дошці.`
-            : `Meet "${variationTitle}": core weapon, 3-rule gameplan, and your first move on the board.`;
-      case 'lines': {
-        const left = Math.max(1, focusedStage.targetCount - focusedStage.currentCount);
-        return lang === 'ru'
-          ? `Выучим ключевые ходы ветки «${variationTitle}» — осталось закрепить ${left} из ${focusedStage.targetCount}.`
-          : lang === 'uk'
-            ? `Вивчимо ключові ходи гілки «${variationTitle}» — залишилось закріпити ${left} з ${focusedStage.targetCount}.`
-            : `Drill the core moves of "${variationTitle}" — ${left} of ${focusedStage.targetCount} left to lock in.`;
-      }
-      case 'tactics': {
-        const left = Math.max(1, focusedStage.targetCount - focusedStage.currentCount);
-        return lang === 'ru'
-          ? `Решим ещё ${left} типовых тактических задач, чтобы видеть ловушки и удары с первого взгляда.`
-          : lang === 'uk'
-            ? `Вирішимо ще ${left} типових тактичних задач, щоб бачити пастки з першого погляду.`
-            : `Solve ${left} more thematic tactics so you spot traps instantly in real games.`;
-      }
-      case 'deviations':
-        return lang === 'ru'
-          ? `Соперники часто сворачивают с главной линии — разберём ${focusedStage.targetCount} популярных отклонения.`
-          : lang === 'uk'
-            ? `Суперники часто звертають з головної лінії — розберемо ${focusedStage.targetCount} популярні відхилення.`
-            : `Opponents love early sidelines — let’s prep ${focusedStage.targetCount} common deviations.`;
-      case 'sparring':
-        return lang === 'ru'
-          ? `Проверим «${variationTitle}» в живом спарринге против бота (${focusedStage.currentCount}/${focusedStage.targetCount} партий).`
-          : lang === 'uk'
-            ? `Перевіримо «${variationTitle}» у живому спарингу проти бота (${focusedStage.currentCount}/${focusedStage.targetCount} партій).`
-            : `Test "${variationTitle}" in live bot sparring (${focusedStage.currentCount}/${focusedStage.targetCount} games).`;
-      case 'real_games':
-        return lang === 'ru'
-          ? 'Импортируй партии с Chess.com, Lichess или PGN — проверим твои первые 12 ходов против живых людей.'
-          : lang === 'uk'
-            ? 'Імпортуй партії з Chess.com, Lichess або PGN — перевіримо перші 12 ходів проти реальних гравців.'
-            : 'Import games from Chess.com, Lichess, or PGN to verify your opening against real players.';
-    }
-  })();
+  // Live selected coach explanation for whichever stage is currently selected
+  const coachTip = getCoachHubTip({
+    coachId,
+    stage: focusedStage,
+    stageLabel: stageLabels[focusedStage.id],
+    variationTitle,
+    lang,
+  });
 
   const coachMood: CoachMood = focusedStage.done
     ? 'happy'
-    : focusedStage.id === 'real_games' && focusedStage.locked
+    : focusedStage.locked
       ? 'thinking'
       : 'neutral';
 
@@ -406,7 +365,13 @@ export function OpeningHubPage() {
           ? 'Почати'
           : 'Start';
 
-  const primaryBtnText = `${ctaVerb} · ${stageLabels[focusedStage.id]}`;
+  const primaryBtnText = focusedStage.locked
+    ? lang === 'ru'
+      ? 'Заверши этапы 1–5'
+      : lang === 'uk'
+        ? 'Заверши етапи 1–5'
+        : 'Complete stages 1–5'
+    : `${ctaVerb} · ${stageLabels[focusedStage.id]}`;
 
   const sideOptions: Array<{ side: Side; label: string }> =
     family.side === 'black'
@@ -550,9 +515,9 @@ export function OpeningHubPage() {
           />
         </div>
 
-        {/* Coach Mikhail + Signature Chess.com White Speech Bubble (uniform 80px size) */}
+        {/* Active Coach + Signature Chess.com White Speech Bubble (click avatar to switch coach) */}
         <div className="flex items-start gap-3.5">
-          <CoachAvatar mood={coachMood} size="lg" />
+          <CoachAvatar mood={coachMood} size="lg" interactive />
           <div className="relative min-h-[80px] min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
             <span
               className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
@@ -582,11 +547,17 @@ export function OpeningHubPage() {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedStageId(st.id)}
-                onDoubleClick={() => launchStage(st.id)}
+                onDoubleClick={() => {
+                  if (!st.locked) launchStage(st.id);
+                }}
                 className={`relative flex min-h-[46px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2 text-left transition ${
-                  isSelected
-                    ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
-                    : 'bg-[#191d26] hover:bg-[#232937]'
+                  st.locked
+                    ? isSelected
+                      ? 'bg-[#1d222c] opacity-80 ring-inset ring-2 ring-[#4e596e]'
+                      : 'bg-[#181c24] opacity-65 hover:opacity-80'
+                    : isSelected
+                      ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
+                      : 'bg-[#191d26] hover:bg-[#232937]'
                 }`}
               >
                 {/* Horizontal Background Progress Fill */}
@@ -614,15 +585,17 @@ export function OpeningHubPage() {
                 {/* Step Status Badge */}
                 <span
                   className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-black ${
-                    st.done
-                      ? 'bg-[#81b64c] text-white'
-                      : isSelected
+                    st.locked
+                      ? 'bg-[#282f3d] text-[#8d99ae]'
+                      : st.done
                         ? 'bg-[#81b64c] text-white'
-                        : fillPct > 0
-                          ? isRealGames
-                            ? 'bg-[#4aa3ff]/25 text-[#8cc8ff]'
-                            : 'bg-[#81b64c]/25 text-[#b0ec74]'
-                          : 'bg-[#282f3d] text-[#8d99ae]'
+                        : isSelected
+                          ? 'bg-[#81b64c] text-white'
+                          : fillPct > 0
+                            ? isRealGames
+                              ? 'bg-[#4aa3ff]/25 text-[#8cc8ff]'
+                              : 'bg-[#81b64c]/25 text-[#b0ec74]'
+                            : 'bg-[#282f3d] text-[#8d99ae]'
                   }`}
                 >
                   {st.done ? (
@@ -637,27 +610,29 @@ export function OpeningHubPage() {
                 {/* Stage Title */}
                 <span
                   className={`relative z-10 min-w-0 flex-1 truncate text-[14.5px] font-extrabold ${
-                    st.done || isSelected
-                      ? 'text-white'
-                      : st.locked
-                        ? 'text-[#8d99ae]'
+                    st.locked
+                      ? 'text-[#8d99ae]'
+                      : st.done || isSelected
+                        ? 'text-white'
                         : 'text-[#dce4f0]'
                   }`}
                 >
                   {stageLabels[st.id]}
                 </span>
 
-                {/* Progress Readout: Count + Mastery Weight (no misleading '>' link chevron!) */}
+                {/* Progress Readout: Count + Mastery Weight */}
                 <div className="relative z-10 flex shrink-0 items-center gap-2">
                   <span
                     className={`font-mono text-xs font-black ${
-                      st.done
-                        ? 'text-[#b0ec74]'
-                        : fillPct > 0
-                          ? 'text-white'
-                          : isSelected
-                            ? 'text-[#d7f5ba]'
-                            : 'text-[#8490a6]'
+                      st.locked
+                        ? 'text-[#6c788e]'
+                        : st.done
+                          ? 'text-[#b0ec74]'
+                          : fillPct > 0
+                            ? 'text-white'
+                            : isSelected
+                              ? 'text-[#d7f5ba]'
+                              : 'text-[#8490a6]'
                     }`}
                   >
                     {countText}
@@ -673,14 +648,20 @@ export function OpeningHubPage() {
           })}
         </div>
 
-        {/* Bottom ONE Primary Green CTA — launches the currently selected stage */}
+        {/* Bottom ONE Primary CTA — disabled cleanly while Real Games stage is locked */}
         <button
           type="button"
+          disabled={focusedStage.locked}
           onClick={() => launchStage(focusedStage.id)}
-          className="btn-tactile btn-green flex w-full shrink-0 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
+          className={`btn-tactile flex w-full shrink-0 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black ${
+            focusedStage.locked
+              ? 'btn-slate cursor-not-allowed opacity-55'
+              : 'btn-green'
+          }`}
         >
+          {focusedStage.locked && <Lock className="h-4 w-4 shrink-0" />}
           <span className="truncate">{primaryBtnText}</span>
-          <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.8} />
+          {!focusedStage.locked && <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.8} />}
         </button>
       </div>
     </div>

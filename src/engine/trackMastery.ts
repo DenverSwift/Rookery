@@ -230,13 +230,14 @@ export function computeTrackMastery(params: {
     targetCount: SPARRING_TRACK_TARGET,
   };
 
-  // === STAGE 6: Real Human Games (20 pts) ===
+  // === STAGE 6: Real Human Games (20 pts — strictly locked until stages 1–5 are completed) ===
+  const allPrepDone = stage1.done && stage2.done && stage3.done && stage4.done && stage5.done;
   const realGames = analyzedGames.filter(
     (g) => g.familyId === family.id && g.playerSide === side,
   );
   const gCount = realGames.length;
   let s6Points = 0;
-  if (gCount > 0) {
+  if (allPrepDone && gCount > 0) {
     const conf = clamp(gCount / REAL_GAMES_TRACK_TARGET, 0, 1);
     const avgAcc = realGames.reduce((a, g) => a + g.openingAccuracy, 0) / gCount;
     const avgCp = realGames.reduce((a, g) => a + g.openingEvalCp, 0) / gCount;
@@ -256,9 +257,9 @@ export function computeTrackMastery(params: {
     points: s6Points,
     maxPoints: 20,
     percent: pct(s6Points, 20),
-    done: gCount >= REAL_GAMES_TRACK_TARGET && s6Points >= 17,
-    locked: gCount === 0,
-    currentCount: Math.min(REAL_GAMES_TRACK_TARGET, gCount),
+    done: allPrepDone && gCount >= REAL_GAMES_TRACK_TARGET && s6Points >= 17,
+    locked: !allPrepDone,
+    currentCount: allPrepDone ? Math.min(REAL_GAMES_TRACK_TARGET, gCount) : 0,
     targetCount: REAL_GAMES_TRACK_TARGET,
   };
 

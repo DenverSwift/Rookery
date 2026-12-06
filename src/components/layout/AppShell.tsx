@@ -1,9 +1,12 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookOpen, Flame, GitBranch, History, Puzzle, Sparkles } from 'lucide-react';
+import { BookOpen, ChevronRight, Flame, GitBranch, History, Puzzle, Sparkles } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/useT';
+import { getCoachName } from '../../data/coaches';
 import { AiCoachModal } from '../coach/AiCoachModal';
+import { CoachAvatar } from '../coach/CoachAvatar';
+import { CoachPickerModal } from '../coach/CoachPickerModal';
 import type { Lang } from '../../types/chess';
 
 const LANGS: { id: Lang; label: string }[] = [
@@ -15,7 +18,16 @@ const LANGS: { id: Lang; label: string }[] = [
 export function AppShell() {
   const t = useT();
   const location = useLocation();
-  const { lang, setLang, setCoachModalOpen, lastFamilyId, activeTrack } = useAppStore();
+  const {
+    lang,
+    setLang,
+    coachId,
+    setCoachModalOpen,
+    setCoachPickerOpen,
+    lastFamilyId,
+    activeTrack,
+  } = useAppStore();
+  const coachName = getCoachName(coachId, lang);
   const isCourseRoute =
     location.pathname.startsWith('/opening/') || location.pathname.startsWith('/train');
   const activeCourseUrl = `/opening/${encodeURIComponent(
@@ -79,6 +91,18 @@ export function AppShell() {
         <div className="mt-4 flex flex-col gap-2.5 border-t border-white/8 pt-4">
           <button
             type="button"
+            onClick={() => setCoachPickerOpen(true)}
+            className="flex w-full items-center gap-2.5 rounded-xl bg-[#1b1f27] p-2 text-left transition hover:bg-[#2a3140]"
+          >
+            <CoachAvatar size="xs" />
+            <span className="min-w-0 flex-1 truncate text-sm font-black text-white">
+              {coachName}
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#7c879b]" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setCoachModalOpen(true)}
             className="btn-tactile btn-slate flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-extrabold"
           >
@@ -117,6 +141,7 @@ export function AppShell() {
         </NavLink>
 
         <div className="flex items-center gap-2">
+          <CoachAvatar size="xs" interactive />
           <button
             type="button"
             onClick={() => setCoachModalOpen(true)}
@@ -187,6 +212,7 @@ export function AppShell() {
       </nav>
 
       <AiCoachModal />
+      <CoachPickerModal />
     </div>
   );
 }

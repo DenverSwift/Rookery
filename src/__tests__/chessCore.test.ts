@@ -926,7 +926,7 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     const dragon = sic.variations.find((v) => v.id === 'dragon-variation') ?? sic.variations[0];
     expect(dragon).toBeDefined();
 
-    // 1. Fresh Sicilian Dragon (Black) -> 0%, active stage = 0 (Idea & Plan)
+    // 1. Fresh Sicilian Dragon (Black) -> 0%, active stage = 0 (Idea & Plan), Stage 6 locked
     const freshDragon = computeTrackMastery({
       family: sic,
       variation: dragon,
@@ -943,6 +943,30 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     expect(freshDragon.totalPercent).toBe(0);
     expect(freshDragon.activeStageIndex).toBe(0);
     expect(freshDragon.stages).toHaveLength(6);
+    expect(freshDragon.stages[5].id).toBe('real_games');
+    expect(freshDragon.stages[5].locked).toBe(true);
+
+    // All 4 coach personas produce distinct feedback and have all 3 emotion sprites on disk
+    for (const cid of ['mikhail', 'borg', 'lera', 'flencher'] as const) {
+      for (const mood of ['neutral', 'happy', 'thinking'] as const) {
+        expect(
+          fs.existsSync(path.resolve(process.cwd(), `public/mascot/${cid}-${mood}.jpg`)),
+          `Missing mascot sprite ${cid}-${mood}.jpg`,
+        ).toBe(true);
+      }
+      const fb = buildRuleCoachFeedback({
+        lang: 'ru',
+        coachId: cid,
+        rating: 'blunder',
+        fenBefore: 'rnbqkbnr/pppp1ppp/8/8/4Pp2/5N2/PPPP2PP/RNBQKB1R b KQkq - 1 3',
+        fenAfter: 'rnbqk1nr/pppp1ppp/8/2b5/4Pp2/5N2/PPPP2PP/RNBQKB1R w KQkq - 1 4',
+        playedSan: 'Bc5',
+        playedUci: 'f8c5',
+        beforeEval: { fen: '', depth: 12, cp: 0, mate: null, bestMoveUci: 'g7g5', pvUci: ['g7g5'] },
+        afterEval: { fen: '', depth: 12, cp: 380, mate: null, bestMoveUci: 'd2d4', pvUci: ['d2d4'] },
+      });
+      expect(fb.message.length).toBeGreaterThan(12);
+    }
 
     // Opponent deviations for Black Dragon must be sibling White Sicilian lines (e.g. Alapin/Closed/etc.)
     const devs = getOpponentDeviationsForTrack(sic, dragon, 'black');

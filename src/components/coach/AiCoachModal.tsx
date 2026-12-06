@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, KeyRound, MessageSquareShare, Sparkles, Star, X } from 'lucide-react';
+import { getCoachSystemPrompt } from '../../data/coaches';
 import { useAppStore, type ByokProvider } from '../../store/useAppStore';
 import { useT } from '../../i18n/useT';
 import type { CoachMode } from '../../types/chess';
@@ -16,6 +17,7 @@ export function AiCoachModal() {
   const {
     coachModalOpen,
     setCoachModalOpen,
+    coachId,
     coachMode,
     setCoachMode,
     byokProvider,
@@ -55,21 +57,18 @@ export function AiCoachModal() {
 
   async function handleCopyPrompt() {
     if (!promptContext) return;
-    const langInstruction =
-      lang === 'ru'
-        ? 'Ответь на русском языке простым языком (2-3 коротких предложения).'
-        : lang === 'uk'
-          ? 'Відповідай українською мовою просто і стисло (2-3 короткі речення).'
-          : 'Answer concisely in plain English (2-3 short sentences).';
+    const personaLine = getCoachSystemPrompt(coachId, lang);
 
     const prompt = [
+      personaLine,
+      '',
       `Opening: ${promptContext.openingName}`,
       `Moves: ${promptContext.pgn || 'Start position'}`,
       `FEN: ${promptContext.fen}`,
       promptContext.bestSan ? `Engine best move: ${promptContext.bestSan}` : '',
       promptContext.evalText ? `Evaluation: ${promptContext.evalText}` : '',
       '',
-      `Explain the key idea, threats, and typical plan in this position. ${langInstruction}`,
+      'Explain the key idea, concrete threats, and typical plan in this position.',
     ]
       .filter(Boolean)
       .join('\n');

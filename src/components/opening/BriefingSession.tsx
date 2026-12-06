@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { ChessBoard, type BoardArrow } from '../chess/ChessBoard';
 import { CoachAvatar, type CoachMood } from '../coach/CoachAvatar';
+import { getCoachMeta, getCoachName, getCoachWrongLessonMove } from '../../data/coaches';
+import { useAppStore } from '../../store/useAppStore';
 import type { ResolvedOpeningBriefing } from '../../data/openingBriefings';
 import type { Lang, MoveRating } from '../../types/chess';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../../utils/sound';
@@ -43,11 +45,13 @@ export function BriefingSession({
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
   const [quizCorrect, setQuizCorrect] = useState(false);
 
+  const { coachId } = useAppStore();
   const step = briefing.steps[stepIdx];
   const totalSteps = briefing.steps.length;
   const isLastStep = stepIdx + 1 >= totalSteps;
 
-  const coachName = lang === 'ru' ? 'Михаил' : lang === 'uk' ? 'Михайло' : 'Mikhail';
+  const coachMeta = getCoachMeta(coachId);
+  const coachName = getCoachName(coachId, lang);
 
   const resetStepInteraction = useCallback(() => {
     setChallengeSolved(false);
@@ -168,12 +172,7 @@ export function BriefingSession({
     if (challengeSolved) {
       bubbleText = step.explanation ?? '';
     } else if (challengeWrongSan) {
-      bubbleText =
-        lang === 'ru'
-          ? `Ход ${challengeWrongSan} здесь не главный — подумай, какой ход запускает идею этой ветки. Если нужно, нажми подсказку!`
-          : lang === 'uk'
-            ? `Хід ${challengeWrongSan} тут не головний — подумай, який хід запускає ідею цієї гілки. За потреби натисни підказку!`
-            : `${challengeWrongSan} isn’t the key move here — think which move launches our main idea, or tap a hint!`;
+      bubbleText = getCoachWrongLessonMove(coachId, challengeWrongSan, lang);
     } else {
       bubbleText = step.prompt ?? '';
     }
@@ -291,16 +290,21 @@ export function BriefingSession({
             </span>
           </div>
 
-          {/* Coach Mikhail + White Duolingo Speech Bubble */}
+          {/* Active Coach + White Duolingo Speech Bubble (click avatar to switch coach) */}
           <div className="flex items-start gap-3.5">
-            <CoachAvatar mood={coachMood} size="lg" alt={coachName} />
+            <CoachAvatar mood={coachMood} size="lg" alt={coachName} interactive />
 
             <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
               <span
                 className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
                 aria-hidden="true"
               />
-              <div className="mb-0.5 text-xs font-black text-[#58852c]">{coachName}</div>
+              <div
+                className="mb-0.5 text-xs font-black"
+                style={{ color: coachMeta.accentColor }}
+              >
+                {coachName}
+              </div>
               <h2 className="mb-1.5 text-[17px] font-black leading-snug text-[#1b1f27]">
                 {step.title}
               </h2>

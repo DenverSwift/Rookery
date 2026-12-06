@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import type { ActiveCourseTrack, CoachMode, Lang, TreeViewMode } from '../types/chess';
+import type { ActiveCourseTrack, CoachId, CoachMode, Lang, TreeViewMode } from '../types/chess';
 
 const LANG_KEY = 'rookery_lang';
+const COACH_ID_KEY = 'rookery_coach_id';
 const COACH_MODE_KEY = 'rookery_coach_mode';
 const BYOK_PROVIDER_KEY = 'rookery_byok_provider';
 const BYOK_KEY_STORAGE = 'rookery_byok_key';
@@ -53,21 +54,25 @@ interface PromptContext {
 
 interface AppState {
   lang: Lang;
+  coachId: CoachId;
   coachMode: CoachMode;
   byokProvider: ByokProvider;
   byokKey: string;
   treeViewMode: TreeViewMode;
   coachModalOpen: boolean;
+  coachPickerOpen: boolean;
   lastFamilyId: string;
   activeTrack: ActiveCourseTrack | null;
   promptContext: PromptContext | null;
 
   setLang: (lang: Lang) => void;
+  setCoachId: (coachId: CoachId) => void;
   setCoachMode: (mode: CoachMode) => void;
   setByokProvider: (provider: ByokProvider) => void;
   setByokKey: (key: string) => void;
   setTreeViewMode: (mode: TreeViewMode) => void;
   setCoachModalOpen: (open: boolean) => void;
+  setCoachPickerOpen: (open: boolean) => void;
   setLastFamilyId: (familyId: string) => void;
   setActiveTrack: (track: ActiveCourseTrack) => void;
   setPromptContext: (ctx: PromptContext | null) => void;
@@ -75,11 +80,13 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set) => ({
   lang: readStorage<Lang>(LANG_KEY, 'ru', ['en', 'uk', 'ru']),
+  coachId: readStorage<CoachId>(COACH_ID_KEY, 'mikhail', ['mikhail', 'borg', 'lera', 'flencher']),
   coachMode: readStorage<CoachMode>(COACH_MODE_KEY, 'builtin', ['builtin', 'byok', 'chat']),
   byokProvider: readStorage<ByokProvider>(BYOK_PROVIDER_KEY, 'gemini', ['gemini', 'openai', 'claude', 'ollama']),
   byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
   treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'graph', ['graph', 'cards', 'inline']),
   coachModalOpen: false,
+  coachPickerOpen: false,
   lastFamilyId: readStorage<string>('rookery_last_family', 'sicilian-defense'),
   activeTrack: readTrackStorage(),
   promptContext: null,
@@ -87,6 +94,10 @@ export const useAppStore = create<AppState>((set) => ({
   setLang: (lang) => {
     try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
     set({ lang });
+  },
+  setCoachId: (coachId) => {
+    try { localStorage.setItem(COACH_ID_KEY, coachId); } catch { /* ignore */ }
+    set({ coachId });
   },
   setCoachMode: (coachMode) => {
     try { localStorage.setItem(COACH_MODE_KEY, coachMode); } catch { /* ignore */ }
@@ -105,6 +116,7 @@ export const useAppStore = create<AppState>((set) => ({
     set({ treeViewMode });
   },
   setCoachModalOpen: (coachModalOpen) => set({ coachModalOpen }),
+  setCoachPickerOpen: (coachPickerOpen) => set({ coachPickerOpen }),
   setLastFamilyId: (lastFamilyId) => {
     try { localStorage.setItem('rookery_last_family', lastFamilyId); } catch { /* ignore */ }
     set({ lastFamilyId });

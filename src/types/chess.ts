@@ -16,6 +16,8 @@ export type MoveRating =
 
 export type CoachMode = 'builtin' | 'byok' | 'chat';
 
+export type CoachId = 'mikhail' | 'borg' | 'lera' | 'flencher';
+
 export type TreeViewMode = 'graph' | 'cards' | 'inline';
 
 export interface OpeningStep {
