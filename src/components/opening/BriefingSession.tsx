@@ -770,19 +770,68 @@ export function BriefingSession({
             )}
           </div>
 
-          {/* Active Coach + White Speech Bubble */}
+          {/* Active Coach + White Speech Bubble (ONE calm focal card — solved status & takeaway folded cleanly inside) */}
           <div className="flex items-start gap-3.5">
             <CoachAvatar mood={coachMood} size="lg" alt={coachName} interactive />
 
-            <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+            <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3.5 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.25)]">
               <span
                 className="pointer-events-none absolute top-6 -left-1.5 h-3.5 w-3.5 rotate-45 rounded-[2px] bg-white"
                 aria-hidden="true"
               />
-              <div className="mb-0.5 text-xs font-black" style={{ color: coachMeta.accentColor }}>
-                {coachName}
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold" style={{ color: coachMeta.accentColor }}>
+                  {coachName}
+                </span>
+                {step.kind === 'move_challenge' && challengeSolved && !proofActive && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2f6e1c]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5ea129]" />
+                    <span>
+                      {step.solvedRating === 'brilliant'
+                        ? lang === 'ru'
+                          ? 'Бриллиант'
+                          : lang === 'uk'
+                            ? 'Діамант'
+                            : 'Brilliant'
+                        : step.solvedRating === 'great'
+                          ? lang === 'ru'
+                            ? 'Сильный ход'
+                            : lang === 'uk'
+                              ? 'Сильний хід'
+                              : 'Great'
+                          : lang === 'ru'
+                            ? 'Верно'
+                            : lang === 'uk'
+                              ? 'Вірно'
+                              : 'Correct'}
+                    </span>
+                    {step.canonicalSan && (
+                      <MoveTokenBadge
+                        san={
+                          step.solvedRating === 'brilliant'
+                            ? `${step.canonicalSan}!!`
+                            : step.solvedRating === 'great'
+                              ? `${step.canonicalSan}!`
+                              : step.canonicalSan
+                        }
+                        side={sideOverride ?? briefing.side}
+                        theme="light"
+                        interactiveRef={
+                          interactiveMoves.find(
+                            (m) =>
+                              normalizeSanForLookup(m.san) ===
+                              normalizeSanForLookup(step.canonicalSan ?? ''),
+                          ) ?? interactiveMoves[0]
+                        }
+                        onHoverMove={setHoverMoveRef}
+                        onClickMove={handleTogglePinMove}
+                      />
+                    )}
+                  </span>
+                )}
               </div>
-              <h2 className="mb-1.5 text-[17px] font-black leading-snug text-[#1b1f27]">
+
+              <h2 className="mb-1.5 text-[16.5px] font-extrabold leading-snug text-[#151a22]">
                 <RichChessText
                   text={step.title}
                   theme="light"
@@ -792,8 +841,9 @@ export function BriefingSession({
                   onClickMove={handleTogglePinMove}
                 />
               </h2>
+
               {wrongReactionText && (
-                <div className="mb-2 flex items-start justify-between gap-2 rounded-xl bg-[#fdecea] px-3 py-2 text-[13px] font-extrabold leading-snug text-[#9c2317]">
+                <div className="mb-2.5 flex items-start justify-between gap-2 rounded-xl bg-[#fbeeed] px-3 py-2 text-[13px] font-medium leading-snug text-[#84241a]">
                   <span>
                     <RichChessText
                       text={wrongReactionText}
@@ -807,14 +857,15 @@ export function BriefingSession({
                   <button
                     type="button"
                     onClick={() => setChallengeWrongSan(null)}
-                    className="mt-0.5 shrink-0 rounded-md p-0.5 text-[#9c2317]/70 hover:bg-[#f9d6d2] hover:text-[#9c2317]"
+                    className="mt-0.5 shrink-0 rounded-md p-0.5 text-[#84241a]/65 hover:bg-[#f5dfdd] hover:text-[#84241a]"
                     aria-label="Dismiss"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               )}
-              <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+
+              <p className="text-[14.5px] font-medium leading-[1.62] text-[#2e3748]">
                 <RichChessText
                   text={bubbleText}
                   theme="light"
@@ -824,13 +875,32 @@ export function BriefingSession({
                   onClickMove={handleTogglePinMove}
                 />
               </p>
+
+              {/* Subtle integrated memory anchor (zero extra colored card!) */}
+              {challengeSolved && !proofActive && !isAnimating && step.takeaway && (
+                <div className="mt-3 border-t border-[#e8edf3] pt-2.5">
+                  <div className="mb-0.5 text-[11px] font-bold uppercase tracking-wider text-[#6b7688]">
+                    {lang === 'ru' ? 'Главное' : lang === 'uk' ? 'Головне' : 'Key idea'}
+                  </div>
+                  <p className="text-[13.5px] font-medium leading-[1.58] text-[#3a4557]">
+                    <RichChessText
+                      text={step.takeaway}
+                      theme="light"
+                      boardFen={baseBoardFen}
+                      interactiveMoves={interactiveMoves}
+                      onHoverMove={setHoverMoveRef}
+                      onClickMove={handleTogglePinMove}
+                    />
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Interactive Deep-Dive Q&A & Live Side-Line Proofs ("Почему так?", "А если соперник пойдёт иначе?") */}
+          {/* Quiet Interactive Deep-Dive Q&A & Live Side-Line Proofs (single calm neutral slate tone) */}
           {step.deepDives && step.deepDives.length > 0 && (challengeSolved || stepIdx === 0) && (!isAnimating || proofActive) && (
-            <div className="flex flex-col gap-2">
-              <div className="text-[11px] font-black uppercase tracking-wider text-[#98a4b8]">
+            <div className="flex flex-col gap-1.5">
+              <div className="px-1 text-[11px] font-bold uppercase tracking-wider text-[#8591a6]">
                 {lang === 'ru'
                   ? 'Разобрать глубже'
                   : lang === 'uk'
@@ -843,27 +913,25 @@ export function BriefingSession({
                 const isOpen = openDeepDiveIdx === idx;
                 const hasProof = Boolean(dd.proofDemo);
                 return (
-                  <div key={idx} className="flex flex-col gap-2">
+                  <div key={idx} className="overflow-hidden rounded-xl bg-[#1c212b]">
                     <button
                       type="button"
                       onClick={() => handleToggleDeepDive(idx)}
-                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[13.5px] font-black transition ${
+                      className={`flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left text-[13.5px] font-semibold transition-colors ${
                         isOpen
-                          ? hasProof
-                            ? 'bg-[#1d3330] text-[#7bf0dc] ring-inset ring-2 ring-[#26c2a3]'
-                            : 'bg-[#2a3140] text-white ring-inset ring-2 ring-[#f7c631]'
-                          : 'bg-[#1b1f27] text-[#dce4f0] hover:bg-[#2a3140]'
+                          ? 'bg-[#28303f] text-white'
+                          : 'text-[#cfd8e6] hover:bg-[#232936] hover:text-white'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-2.5">
                         {hasProof ? (
                           isOpen ? (
-                            <Undo2 className="h-4 w-4 shrink-0 text-[#58ebd0]" />
+                            <Undo2 className="h-3.5 w-3.5 shrink-0 text-[#9aa6ba]" />
                           ) : (
-                            <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
+                            <Play className="h-3.5 w-3.5 shrink-0 fill-current text-[#81b64c]" />
                           )
                         ) : (
-                          <Lightbulb className="h-4 w-4 shrink-0 text-[#f7c631]" />
+                          <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#9aa6ba]" />
                         )}
                         <span className="leading-snug">
                           {isOpen && hasProof ? (
@@ -885,16 +953,16 @@ export function BriefingSession({
                       </span>
                       {!hasProof && (
                         <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-[#8d99ae] transition-transform ${
-                            isOpen ? 'rotate-180 text-white' : ''
+                          className={`h-4 w-4 shrink-0 text-[#7d889c] transition-transform ${
+                            isOpen ? 'rotate-180 text-[#cbd5e1]' : ''
                           }`}
                         />
                       )}
                     </button>
 
                     {isOpen && (
-                      <div className="flex flex-col gap-2.5 rounded-xl border-l-4 border-[#f7c631] bg-[#181c24] px-4 py-3">
-                        <p className="text-[13.5px] font-bold leading-relaxed text-[#dce4f0]">
+                      <div className="flex flex-col gap-2.5 border-t border-white/6 bg-[#181c25] px-4 py-3">
+                        <p className="text-[13.5px] font-medium leading-[1.6] text-[#cbd5e1]">
                           <RichChessText
                             text={dd.answer}
                             theme="dark"
@@ -906,7 +974,7 @@ export function BriefingSession({
                         </p>
 
                         {dd.proofDemo && !isAnimating && dd.proofDemo.moves.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/8 pt-2">
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/6 pt-2">
                             {dd.proofDemo.moves.map((pm) => {
                               const moveNum =
                                 pm.ply % 2 === 1
@@ -933,7 +1001,7 @@ export function BriefingSession({
                                   interactiveRef={ref}
                                   onHoverMove={setHoverMoveRef}
                                   onClickMove={handleTogglePinMove}
-                                  className={isPinned ? 'ring-2 ring-[#26c2a3]' : ''}
+                                  className={isPinned ? 'ring-1 ring-[#81b64c]' : ''}
                                 />
                               );
                             })}
@@ -947,19 +1015,21 @@ export function BriefingSession({
             </div>
           )}
 
-          {/* Concrete Side-Line Tactical Proof Toggle (used by Stage 3 Traps & legacy steps) */}
+          {/* Concrete Side-Line Tactical Proof Toggle (Stage 3 Traps & legacy steps) */}
           {showProofBtn && step.proofDemo && (
-            <div className="flex flex-col gap-2">
+            <div className="overflow-hidden rounded-xl bg-[#1c212b]">
               <button
                 type="button"
                 onClick={handleToggleProof}
-                className={`btn-tactile flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-black ${
-                  proofActive ? 'btn-teal' : 'btn-slate'
+                className={`flex w-full items-center justify-center gap-2 px-4 py-2.5 text-[13.5px] font-semibold transition-colors ${
+                  proofActive
+                    ? 'bg-[#28303f] text-white'
+                    : 'text-[#cfd8e6] hover:bg-[#232936] hover:text-white'
                 }`}
               >
                 {proofActive ? (
                   <>
-                    <Undo2 className="h-4 w-4 shrink-0" />
+                    <Undo2 className="h-4 w-4 shrink-0 text-[#9aa6ba]" />
                     <span>
                       {lang === 'ru'
                         ? 'Вернуться к главной линии'
@@ -970,14 +1040,14 @@ export function BriefingSession({
                   </>
                 ) : (
                   <>
-                    <Play className="h-4 w-4 shrink-0 fill-current text-[#26c2a3]" />
+                    <Play className="h-3.5 w-3.5 shrink-0 fill-current text-[#81b64c]" />
                     <span className="truncate">{step.proofDemo.label}</span>
                   </>
                 )}
               </button>
 
               {proofActive && !isAnimating && step.proofDemo.moves.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#1b1f27] p-2.5">
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/6 bg-[#181c25] px-3.5 py-2.5">
                   {step.proofDemo.moves.map((pm) => {
                     const moveNum =
                       pm.ply % 2 === 1
@@ -1004,7 +1074,7 @@ export function BriefingSession({
                         interactiveRef={ref}
                         onHoverMove={setHoverMoveRef}
                         onClickMove={handleTogglePinMove}
-                        className={isPinned ? 'ring-2 ring-[#26c2a3]' : ''}
+                        className={isPinned ? 'ring-1 ring-[#81b64c]' : ''}
                       />
                     );
                   })}
@@ -1013,164 +1083,95 @@ export function BriefingSession({
             </div>
           )}
 
-          {/* Calm Memory Anchor ("Запомни") shown on key concept checkpoints */}
-          {challengeSolved && !proofActive && !isAnimating && step.takeaway && (
-            <div className="rounded-xl border-l-4 border-[#26c2a3] bg-[#1a242b] px-4 py-3">
-              <div className="mb-1 text-[11px] font-black uppercase tracking-wider text-[#58ebd0]">
-                {lang === 'ru' ? 'Запомни' : lang === 'uk' ? 'Запам’ятай' : 'Key takeaway'}
-              </div>
-              <p className="text-[13.5px] font-bold leading-relaxed text-[#dce4f0]">
-                <RichChessText
-                  text={step.takeaway}
-                  theme="dark"
-                  boardFen={baseBoardFen}
-                  interactiveMoves={interactiveMoves}
-                  onHoverMove={setHoverMoveRef}
-                  onClickMove={handleTogglePinMove}
-                />
-              </p>
-            </div>
-          )}
-
-          {/* Post-Lesson 3-Rule Recap (shown ONLY after the user completes the final move!) */}
+          {/* Post-Lesson 3-Rule Recap (ONE calm container instead of 3 stacked boxes) */}
           {challengeSolved && !proofActive && !isAnimating && step.recapRules && step.recapRules.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <div className="text-[11px] font-black uppercase tracking-wider text-[#b0ec74]">
+            <div className="rounded-xl bg-[#1c212b] px-4 py-3">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#8591a6]">
                 {lang === 'ru'
                   ? '3 главных правила, которые ты закрепил'
                   : lang === 'uk'
                     ? '3 головні правила, які ти закріпив'
                     : '3 core ideas you just played'}
               </div>
-              {step.recapRules.map((rule, i) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-2.5 rounded-xl bg-[#1b1f27] px-3.5 py-2.5 text-[13px] font-bold leading-snug text-[#dce4f0]"
-                >
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#223225] font-mono text-[11px] font-black text-[#b0ec74]">
-                    {i + 1}
-                  </span>
-                  <span>
-                    <RichChessText
-                      text={rule}
-                      theme="dark"
-                      boardFen={baseBoardFen}
-                      interactiveMoves={interactiveMoves}
-                      onHoverMove={setHoverMoveRef}
-                      onClickMove={handleTogglePinMove}
-                    />
-                  </span>
-                </div>
-              ))}
+              <ol className="flex flex-col gap-2">
+                {step.recapRules.map((rule, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-2.5 text-[13.5px] font-medium leading-[1.55] text-[#cbd5e1]"
+                  >
+                    <span className="mt-0.5 shrink-0 font-mono text-xs font-bold text-[#81b64c]">
+                      {i + 1}.
+                    </span>
+                    <span>
+                      <RichChessText
+                        text={rule}
+                        theme="dark"
+                        boardFen={baseBoardFen}
+                        interactiveMoves={interactiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                        onClickMove={handleTogglePinMove}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ol>
             </div>
           )}
 
-          {/* Move Challenge Compact Bar */}
-          {step.kind === 'move_challenge' && !proofActive && (
-            <div className="flex flex-col gap-2.5">
-              {challengeSolved ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#223225] px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-[#81b64c]" />
-                    <span className="flex flex-wrap items-center gap-1.5 text-sm font-black text-[#d7f5ba]">
-                      <span>
-                        {step.solvedRating === 'brilliant'
-                          ? lang === 'ru'
-                            ? 'Бриллиантовый удар:'
-                            : lang === 'uk'
-                              ? 'Діамантовий удар:'
-                              : 'Brilliant strike:'
-                          : step.solvedRating === 'great'
-                            ? lang === 'ru'
-                              ? 'Сильный ход:'
-                              : lang === 'uk'
-                                ? 'Сильний хід:'
-                                : 'Great move:'
-                            : lang === 'ru'
-                              ? 'Верно:'
-                              : lang === 'uk'
-                                ? 'Вірно:'
-                                : 'Correct:'}
-                      </span>
-                      {step.canonicalSan && (
-                        <MoveTokenBadge
-                          san={
-                            step.solvedRating === 'brilliant'
-                              ? `${step.canonicalSan}!!`
-                              : step.solvedRating === 'great'
-                                ? `${step.canonicalSan}!`
-                                : step.canonicalSan
-                          }
-                          side={sideOverride ?? briefing.side}
-                          theme="dark"
-                          interactiveRef={
-                            interactiveMoves.find(
-                              (m) =>
-                                normalizeSanForLookup(m.san) ===
-                                normalizeSanForLookup(step.canonicalSan ?? ''),
-                            ) ?? interactiveMoves[0]
-                          }
-                          onHoverMove={setHoverMoveRef}
-                          onClickMove={handleTogglePinMove}
-                        />
-                      )}
-                    </span>
-                  </div>
-                  {canPlayThroughNext && (
-                    <span className="rounded-lg bg-[#1a271d] px-2.5 py-1 text-[11px] font-black text-[#a8e66d]">
-                      {lang === 'ru'
-                        ? 'Делай следующий ход на доске'
-                        : lang === 'uk'
-                          ? 'Роби наступний хід на дошці'
-                          : 'Play next move on the board'}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#1b1f27] px-4 py-3">
-                  <span className="text-sm font-bold text-[#aeb9cc]">
-                    {isAnimating
-                      ? (step.animMoves?.length ?? 0) >= 6
-                        ? lang === 'ru'
-                          ? 'Перематываем к началу ловушки...'
-                          : lang === 'uk'
-                            ? 'Перемотуємо до початку пастки...'
-                            : 'Fast-forwarding to the trap...'
-                        : lang === 'ru'
-                          ? 'Смотри на доску...'
-                          : lang === 'uk'
-                            ? 'Дивись на дошку...'
-                            : 'Watch the moves...'
-                      : lang === 'ru'
-                        ? 'Твой ход прямо на доске'
-                        : lang === 'uk'
-                          ? 'Твій хід просто на дошці'
-                          : 'Play your move on the board'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setChallengeHintLevel((lvl) => (lvl === 0 ? 1 : 2))}
-                    disabled={challengeHintLevel === 2 || isAnimating}
-                    className="btn-tactile btn-slate inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black disabled:opacity-45"
-                  >
-                    <Lightbulb className="h-4 w-4 text-[#f7c631]" />
-                    <span>
-                      {challengeHintLevel === 0
-                        ? lang === 'ru'
-                          ? 'Подсказка'
-                          : lang === 'uk'
-                            ? 'Підказка'
-                            : 'Hint'
-                        : lang === 'ru'
-                          ? 'Стрелка'
-                          : lang === 'uk'
-                            ? 'Стрілка'
-                            : 'Arrow'}
-                    </span>
-                  </button>
-                </div>
-              )}
+          {/* Move Challenge Action Bar (shown ONLY while waiting for user's move; solved state lives in the coach bubble!) */}
+          {step.kind === 'move_challenge' && !proofActive && !challengeSolved && (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#1c212b] px-4 py-2.5">
+              <span className="text-[13.5px] font-medium text-[#9aa6ba]">
+                {isAnimating
+                  ? (step.animMoves?.length ?? 0) >= 6
+                    ? lang === 'ru'
+                      ? 'Перематываем к началу ловушки...'
+                      : lang === 'uk'
+                        ? 'Перемотуємо до початку пастки...'
+                        : 'Fast-forwarding to the trap...'
+                    : lang === 'ru'
+                      ? 'Смотри на доску...'
+                      : lang === 'uk'
+                        ? 'Дивись на дошку...'
+                        : 'Watch the moves...'
+                  : lang === 'ru'
+                    ? 'Твой ход прямо на доске'
+                    : lang === 'uk'
+                      ? 'Твій хід просто на дошці'
+                      : 'Play your move on the board'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setChallengeHintLevel((lvl) => (lvl === 0 ? 1 : 2))}
+                disabled={challengeHintLevel === 2 || isAnimating}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#28303f] px-3 py-1.5 text-xs font-bold text-[#dce4f0] transition-colors hover:bg-[#323c4e] hover:text-white disabled:opacity-45"
+              >
+                <Lightbulb className="h-3.5 w-3.5 text-[#f7c631]" />
+                <span>
+                  {challengeHintLevel === 0
+                    ? lang === 'ru'
+                      ? 'Подсказка'
+                      : lang === 'uk'
+                        ? 'Підказка'
+                        : 'Hint'
+                    : lang === 'ru'
+                      ? 'Стрелка'
+                      : lang === 'uk'
+                        ? 'Стрілка'
+                        : 'Arrow'}
+                </span>
+              </button>
             </div>
+          )}
+
+          {step.kind === 'move_challenge' && !proofActive && challengeSolved && canPlayThroughNext && (
+            <p className="px-1 text-center text-xs font-medium text-[#8591a6]">
+              {lang === 'ru'
+                ? 'Можешь сразу сделать следующий ход на доске или нажать «Далее»'
+                : lang === 'uk'
+                  ? 'Можеш одразу зробити наступний хід на дошці або натиснути «Далі»'
+                  : 'Play the next move right on the board or click Continue'}
+            </p>
           )}
 
           {/* Legacy bullets (only shown for older non-storyboard Top-20/auto briefings) */}

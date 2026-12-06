@@ -216,31 +216,23 @@ export function InlineMovePill({
 
   const pillCls = isDanger
     ? pinned
-      ? 'bg-[#fa412d] text-white border-2 border-[#ff8b7e]'
-      : 'bg-[#46272c] text-[#ffd0ca] border-2 border-transparent hover:bg-[#572f36]'
+      ? 'bg-[#fbeeed] text-[#84241a] ring-inset ring-1 ring-[#d9534f]'
+      : 'bg-[#352428] text-[#f7cbc5] hover:bg-[#442d33]'
     : pinned
-      ? 'bg-[#223225] text-[#c3f593] border-2 border-[#81b64c]'
-      : 'bg-[#2e3442] text-white border-2 border-transparent hover:bg-[#3a4254]';
-
-  const pieceTileCls =
-    info.side === 'white'
-      ? 'bg-[#f7f9fc] text-[#1e2430]'
-      : 'bg-[#161922] text-[#e8eef7]';
+      ? 'bg-[#253629] text-[#c7f0a2] ring-inset ring-1 ring-[#81b64c]'
+      : 'bg-[#2a3140] text-[#e5ecf6] hover:bg-[#364054]';
 
   const body = (
     <>
-      <span
-        className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${pieceTileCls}`}
-        aria-hidden="true"
-      >
+      <span className="inline-flex shrink-0 items-center justify-center opacity-85" aria-hidden="true">
         <PieceGlyph piece={info.piece} size={13} />
       </span>
       {info.isCastleShort || info.isCastleLong ? (
-        <span className="font-mono text-[13px] font-black leading-none">{info.san}</span>
+        <span className="font-mono text-[12.5px] font-bold leading-none">{info.san}</span>
       ) : (
-        <span className="inline-flex items-center gap-0.5 font-mono text-[13px] font-black leading-none">
+        <span className="inline-flex items-center gap-0.5 font-mono text-[12.5px] font-bold leading-none">
           <span>{info.from}</span>
-          <span className={info.isCapture ? 'text-[#ffa459]' : isDanger ? 'text-[#ff9f94]' : 'text-[#81b64c]'}>
+          <span className={info.isCapture ? 'text-[#ffa459]' : isDanger ? 'text-[#ff8375]' : 'text-[#9bd16b]'}>
             {info.isCapture ? '×' : '→'}
           </span>
           <span>{info.to}</span>
@@ -252,7 +244,7 @@ export function InlineMovePill({
   if (!isInteractive) {
     return (
       <span
-        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 align-middle ${pillCls} ${className}`}
+        className={`inline-flex items-center gap-1 rounded-[6px] px-1.5 py-[3px] align-middle ${pillCls} ${className}`}
         title={`${info.actionLabel} (${info.san})`}
       >
         {body}
@@ -267,7 +259,7 @@ export function InlineMovePill({
       onMouseLeave={() => onHoverMove?.(null)}
       onClick={() => onTogglePin?.(info.from, info.to)}
       title={`${info.actionLabel} (${info.san})`}
-      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-0.5 align-middle transition ${pillCls} ${className}`}
+      className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-1.5 py-[3px] align-middle transition-colors ${pillCls} ${className}`}
     >
       {body}
     </button>

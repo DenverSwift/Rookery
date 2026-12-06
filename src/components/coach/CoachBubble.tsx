@@ -134,7 +134,7 @@ export function CoachBubble({
                   </span>
                 )}
               </div>
-              <p className="text-[14px] font-bold leading-snug text-[#394253]">
+              <p className="text-[14.5px] font-medium leading-[1.58] text-[#2e3748]">
                 <RichChessText
                   text={feedback.message}
                   theme="light"

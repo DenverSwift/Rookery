@@ -469,33 +469,38 @@ function getBadgeToneClasses(
   theme: 'light' | 'dark',
   isInteractive: boolean,
 ): string {
-  const hoverRing = isInteractive
-    ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#26c2a3]/80 active:translate-y-[0.5px]'
-    : '';
-  if (annotation === '!!') {
-    return `bg-[#1baca6] text-white ${hoverRing}`;
-  }
-  if (annotation === '!') {
-    return `bg-[#2f7fd9] text-white ${hoverRing}`;
-  }
-  if (annotation === '??') {
-    return `bg-[#d93626] text-white ${
-      isInteractive
-        ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#ff9f94]/85 active:translate-y-[0.5px]'
-        : ''
-    }`;
-  }
-  if (annotation === '?' || annotation === '?!' || annotation === '!?') {
-    return `bg-[#d4751c] text-white ${hoverRing}`;
-  }
+  const hover = isInteractive ? 'cursor-pointer active:translate-y-[0.5px]' : '';
+  const isGood = annotation === '!!' || annotation === '!';
+  const isBad = annotation === '??' || annotation === '?' || annotation === '?!' || annotation === '!?';
+
   if (theme === 'light') {
-    return `bg-[#242934] text-white ${
-      isInteractive ? 'cursor-pointer hover:bg-[#313847] hover:ring-2 hover:ring-[#26c2a3]/80' : ''
-    }`;
+    if (isGood) {
+      return `bg-[#ebf5f2] text-[#14534d] ${isInteractive ? `${hover} hover:bg-[#dceee9]` : ''}`;
+    }
+    if (isBad) {
+      return `bg-[#fbeeed] text-[#84241a] ${isInteractive ? `${hover} hover:bg-[#f5dfdd]` : ''}`;
+    }
+    return `bg-[#eef2f6] text-[#1f2937] ${isInteractive ? `${hover} hover:bg-[#e1e8f0] hover:text-[#111827]` : ''}`;
   }
-  return `bg-[#2e3442] text-[#f1f5f9] ${
-    isInteractive ? 'cursor-pointer hover:bg-[#3a4254] hover:ring-2 hover:ring-[#26c2a3]/80' : ''
-  }`;
+
+  if (isGood) {
+    return `bg-[#223236] text-[#cdeee7] ${isInteractive ? `${hover} hover:bg-[#2a3f44]` : ''}`;
+  }
+  if (isBad) {
+    return `bg-[#352428] text-[#f7cbc5] ${isInteractive ? `${hover} hover:bg-[#442d33]` : ''}`;
+  }
+  return `bg-[#2a3140] text-[#e5ecf6] ${isInteractive ? `${hover} hover:bg-[#364054] hover:text-white` : ''}`;
+}
+
+function getAnnotationAccentClass(annotation: string | undefined, theme: 'light' | 'dark'): string {
+  if (!annotation) return '';
+  if (annotation === '!!' || annotation === '!') {
+    return theme === 'light' ? 'text-[#0e8578]' : 'text-[#5ad1bc]';
+  }
+  if (annotation === '??' || annotation === '?' || annotation === '?!' || annotation === '!?') {
+    return theme === 'light' ? 'text-[#c43527]' : 'text-[#ff8375]';
+  }
+  return '';
 }
 
 interface MoveTokenBadgeProps {
@@ -554,33 +559,26 @@ function ParsedMoveBadge({
   onClickMove?: (move: InteractiveMoveRef) => void;
   className?: string;
 }) {
-  const effectiveSide = interactiveRef?.side ?? token.inferredSide;
   const isInteractive = Boolean(interactiveRef && (onHoverMove || onClickMove));
   const toneCls = getBadgeToneClasses(token.annotation, theme, isInteractive);
-  const pieceTileCls =
-    effectiveSide === 'black'
-      ? 'bg-[#14171f] text-[#e8eef7]'
-      : 'bg-[#f7f9fc] text-[#1e2430]';
+  const annCls = getAnnotationAccentClass(token.annotation, theme);
 
   const inner = (
     <>
       {token.moveNum && (
-        <span className="font-mono text-[11px] font-extrabold opacity-75">{token.moveNum}</span>
+        <span className="font-mono text-[11px] font-semibold opacity-65">{token.moveNum}</span>
       )}
-      <span
-        className={`inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[4px] ${pieceTileCls}`}
-        aria-hidden="true"
-      >
-        <PieceGlyph piece={token.piece} size={11} />
+      <span className="inline-flex shrink-0 items-center justify-center opacity-85" aria-hidden="true">
+        <PieceGlyph piece={token.piece} size={12} />
       </span>
-      <span className="font-mono text-[12.5px] font-black leading-none tracking-tight">
+      <span className="font-mono text-[12.5px] font-bold leading-none tracking-tight">
         {token.displayBody}
-        {token.annotation && <span className="opacity-95">{token.annotation}</span>}
+        {token.annotation && <span className={`font-extrabold ${annCls}`}>{token.annotation}</span>}
       </span>
     </>
   );
 
-  const baseCls = `mx-[1px] inline-flex items-center gap-1 rounded-[7px] px-1.5 py-[2px] align-middle leading-none transition ${toneCls} ${className}`;
+  const baseCls = `mx-[1px] inline-flex items-center gap-[3px] rounded-[6px] px-1.5 py-[2.5px] align-middle leading-none transition-colors ${toneCls} ${className}`;
 
   // Use <button> only when clickable; use hoverable <span> when hover-only so it stays valid HTML inside <button> accordions!
   if (interactiveRef && onClickMove) {

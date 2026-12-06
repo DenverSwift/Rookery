@@ -2353,10 +2353,10 @@ export function TrainerPage() {
               !demoPlaying &&
               stepIdx >= activeTrainingLine.forkPly &&
               stepIdx <= activeTrainingLine.forkPly + 3 && (
-                <div className="rounded-xl bg-[#19282b] px-3.5 py-2.5 text-left">
+                <div className="rounded-xl bg-[#1c212b] px-3.5 py-2.5 text-left">
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-black tracking-wide text-[#58ebd0] uppercase">
-                      <GitBranch className="h-3.5 w-3.5" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#9aa6ba] uppercase">
+                      <GitBranch className="h-3.5 w-3.5 text-[#81b64c]" />
                       <span>
                         {lang === 'ru'
                           ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
@@ -2386,7 +2386,7 @@ export function TrainerPage() {
                       />
                     )}
                     {activeTrainingLine.forkReplacedSan && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#98a4b8]">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8591a6]">
                         <span>{lang === 'ru' ? 'вместо' : lang === 'uk' ? 'замість' : 'vs'}</span>
                         <MoveTokenBadge
                           san={formatPlySan(
@@ -2405,7 +2405,7 @@ export function TrainerPage() {
                       </span>
                     )}
                   </div>
-                  <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
+                  <p className="text-[13px] font-medium leading-[1.55] text-[#cbd5e1]">
                     <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
                   </p>
                 </div>
@@ -2432,7 +2432,7 @@ export function TrainerPage() {
                     !recallPass &&
                     !demoPlaying &&
                     activeMoveNote?.tag ? (
-                    <span className="shrink-0 rounded-md bg-[#eef6e7] px-2 py-0.5 text-[11px] font-black text-[#3c7316]">
+                    <span className="shrink-0 rounded-md bg-[#eef2f6] px-2 py-0.5 text-[11px] font-bold text-[#4b5563]">
                       <RichChessText text={activeMoveNote.tag[lang]} theme="light" {...richMoveProps} />
                     </span>
                   ) : null}
@@ -2441,7 +2441,7 @@ export function TrainerPage() {
                 {status === 'checking' ? (
                   <div className="flex items-center gap-2.5 py-1">
                     <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[#81b64c]/30 border-t-[#81b64c]" />
-                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                    <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                       {getCoachTrainerSpeech(coachId, 'checking', lang)}
                     </p>
                   </div>
@@ -2449,11 +2449,11 @@ export function TrainerPage() {
                   <div>
                     <div className="mb-1.5 flex items-center gap-2">
                       <MoveRatingBadge rating={verdict.rating} size="sm" />
-                      <h3 className="text-[15.5px] font-black leading-snug text-[#1b1f27]">
+                      <h3 className="text-[15.5px] font-extrabold leading-snug text-[#151a22]">
                         <RichChessText text={verdict.headline} theme="light" {...richMoveProps} />
                       </h3>
                     </div>
-                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                    <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                       <RichChessText text={verdict.message} theme="light" {...richMoveProps} />
                       {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
                         mode === 'learn' &&
@@ -2480,7 +2480,7 @@ export function TrainerPage() {
                   </div>
                 ) : status === 'complete' ? (
                   <div className="flex flex-col gap-1.5">
-                    <h3 className="text-[16px] font-black leading-snug text-[#1b1f27]">
+                    <h3 className="text-[16px] font-extrabold leading-snug text-[#151a22]">
                       {mode === 'sparring'
                         ? t.trainer.sparringDone
                         : !lineUsedFullHintOrError && recallPass
@@ -2489,7 +2489,7 @@ export function TrainerPage() {
                             ? activeTrainingLine.title[lang]
                             : t.trainer.lineComplete}
                     </h3>
-                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                    <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                       {mode === 'sparring' ? (
                         getCoachTrainerSpeech(coachId, 'complete_sparring', lang, {
                           accuracy: sparringAccuracy,
@@ -2504,7 +2504,7 @@ export function TrainerPage() {
                       )}
                     </p>
                     {mode === 'learn' && lineUsedFullHintOrError && !recallPass && (
-                      <p className="text-[12.5px] font-extrabold text-[#5b667a]">
+                      <p className="text-[13px] font-medium text-[#64748b]">
                         {getCoachTrainerSpeech(coachId, 'complete_line', lang)}
                       </p>
                     )}
@@ -2512,13 +2512,13 @@ export function TrainerPage() {
                 ) : status === 'correct' ? (
                   <div className="flex items-center gap-2.5">
                     <MoveRatingBadge rating="best" size="sm" />
-                    <p className="text-[15px] font-black text-[#2f6f18]">
+                    <p className="text-[15px] font-bold text-[#2f6e1c]">
                       {getCoachTrainerSpeech(coachId, 'correct', lang)}
                     </p>
                   </div>
                 ) : mode === 'sparring' ? (
                   <div>
-                    <h3 className="mb-1 text-[15.5px] font-black leading-snug text-[#1b1f27]">
+                    <h3 className="mb-1 text-[15.5px] font-extrabold leading-snug text-[#151a22]">
                       <RichChessText
                         text={
                           sparringOpponentThinking
@@ -2535,7 +2535,7 @@ export function TrainerPage() {
                         {...richMoveProps}
                       />
                     </h3>
-                    <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                    <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                       <RichChessText
                         text={
                           sparringOpponentThinking
@@ -2555,7 +2555,7 @@ export function TrainerPage() {
                     </p>
                   </div>
                 ) : demoPlaying ? (
-                  <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
+                  <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                     {demoStep && (
                       <>
                         <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
@@ -2564,17 +2564,17 @@ export function TrainerPage() {
                     <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="light" {...richMoveProps} />
                   </p>
                 ) : isOpponentLearnTurn ? (
-                  <p className="text-[14.5px] font-bold leading-relaxed text-[#5b667a]">
+                  <p className="text-[14.5px] font-medium leading-[1.6] text-[#64748b]">
                     {t.trainer.opponentTurn}
                   </p>
                 ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
                   <div className="flex flex-col gap-1.5">
                     {!recallPass && activeMoveNote?.opponentContext && (
-                      <p className="text-[12.5px] font-extrabold leading-snug text-[#5b667a]">
+                      <p className="text-[13px] font-semibold leading-snug text-[#64748b]">
                         <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" {...richMoveProps} />
                       </p>
                     )}
-                    <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
+                    <p className="text-[14.5px] font-medium leading-[1.6] text-[#2e3748]">
                       <RichChessText
                         text={
                           recallPass && hintLevel === 0
@@ -2588,8 +2588,8 @@ export function TrainerPage() {
                       />
                     </p>
                     {hintLevel >= 1 && (
-                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#f1f5f9] px-3 py-1.5 text-[13px] font-extrabold text-[#2b3445]">
-                        <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#d97706]" />
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 rounded-xl bg-[#f1f5f9] px-3 py-1.5 text-[13px] font-medium text-[#2e3748]">
+                        <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#c97a16]" />
                         <span>{ideaHint?.pieceNudge ?? t.trainer.yourTurn}</span>
                         {hintLevel === 2 && expectedUci && (
                           <InlineMovePill
@@ -3080,10 +3080,10 @@ export function TrainerPage() {
                 !recallPass &&
                 stepIdx >= activeTrainingLine.forkPly &&
                 stepIdx <= activeTrainingLine.forkPly + 3 && (
-                  <div className="rounded-xl bg-[#19282b] px-3 py-2 text-left">
+                  <div className="rounded-xl bg-[#222733] px-3 py-2 text-left">
                     <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-black tracking-wide text-[#58ebd0] uppercase">
-                        <GitBranch className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-[#9aa6ba] uppercase">
+                        <GitBranch className="h-3.5 w-3.5 text-[#81b64c]" />
                         <span>
                           {lang === 'ru'
                             ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
@@ -3113,21 +3113,15 @@ export function TrainerPage() {
                         />
                       )}
                     </div>
-                    <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
+                    <p className="text-[13px] font-medium leading-[1.55] text-[#cbd5e1]">
                       <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" {...richMoveProps} />
                     </p>
                   </div>
                 )}
 
               <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-black ${
-                    ideaHint?.isEntryMove && !activeMoveNote
-                      ? 'bg-[#223225] text-[#b0ec74]'
-                      : 'bg-[#1d3330] text-[#58ebd0]'
-                  }`}
-                >
-                  <Lightbulb className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#242a37] px-2.5 py-1 text-xs font-bold text-[#9aa6ba]">
+                  <Lightbulb className="h-3.5 w-3.5 text-[#81b64c]" />
                   <span>
                     {recallPass
                       ? t.trainer.yourTurn
@@ -3141,12 +3135,12 @@ export function TrainerPage() {
               </div>
 
               {!recallPass && activeMoveNote?.opponentContext && (
-                <p className="text-[13px] font-bold leading-snug text-[#98a4b8]">
+                <p className="text-[13px] font-medium leading-snug text-[#9aa6ba]">
                   <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" {...richMoveProps} />
                 </p>
               )}
 
-              <p className="text-[15px] font-black leading-relaxed text-white">
+              <p className="text-[15px] font-medium leading-[1.6] text-[#eef2f8]">
                 <RichChessText
                   text={
                     recallPass && hintLevel === 0
@@ -3160,7 +3154,7 @@ export function TrainerPage() {
                 />
               </p>
               {hintLevel >= 1 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#242934] px-3 py-2 text-[13px] font-bold text-[#dce4f0]">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-[#242934] px-3 py-2 text-[13px] font-medium text-[#dce4f0]">
                   <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#f7c631]" />
                   <span>{ideaHint?.pieceNudge ?? t.trainer.yourTurn}</span>
                   {hintLevel === 2 && expectedUci && (
