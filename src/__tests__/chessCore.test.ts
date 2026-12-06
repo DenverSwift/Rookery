@@ -5,7 +5,8 @@ import { Chess } from 'chess.js';
 import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import { classifyMove, detectTruePieceSacrifice, evalToWhiteWinChance } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
-import { computeNextSrsState, extractLineMatchingBranch } from '../engine/srsEngine';
+import { computeNextSrsState, extractLineMatchingBranch, extractTrainingLines } from '../engine/srsEngine';
+import { getAllCuratedRepertoireKeys, getCuratedRepertoireLines } from '../data/repertoireLines';
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { describeMoveChip } from '../components/chess/MoveChipCard';
 import { findBookAlternativeInFamily, findBookContinuationsInFamily } from '../engine/trainerJudge';
@@ -1215,5 +1216,120 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
     });
     expect(whiteCounter.stages[1].points).toBe(0); // Black SRS cards don't leak into White counter-play!
     expect(whiteCounter.stages[5].points).toBe(0); // Black games don't leak into White counter-play!
+  });
+});
+
+describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () => {
+  it('validates every curated repertoire line for chess.js legality, depth, and zero player-turn conflicts', () => {
+    const keys = getAllCuratedRepertoireKeys();
+    expect(keys.length).toBeGreaterThanOrEqual(2);
+
+    for (const key of keys) {
+      const [familyId, variationId, sideRaw] = key.split('::');
+      const side = sideRaw as 'white' | 'black';
+      const lines = getCuratedRepertoireLines(familyId, variationId, side);
+      expect(lines, `Missing curated lines for ${key}`).not.toBeNull();
+      expect(lines!.length).toBeGreaterThanOrEqual(4);
+
+      const canonicalPlayerMove = new Map<string, { uci: string; lineId: string }>();
+
+      for (const ln of lines!) {
+        expect(ln.steps.length).toBeGreaterThanOrEqual(16);
+        expect(ln.title.ru.length).toBeGreaterThan(4);
+        expect(ln.title.uk.length).toBeGreaterThan(4);
+        expect(ln.title.en.length).toBeGreaterThan(4);
+        expect(ln.completionSummary.ru.length).toBeGreaterThan(15);
+
+        if (ln.forkPly > 0) {
+          expect(ln.forkPly).toBeLessThan(ln.steps.length - 2);
+          expect(ln.forkReason?.ru.length).toBeGreaterThan(20);
+        }
+
+        const chess = new Chess();
+        let playerMovesAfterFork = 0;
+
+        for (let i = 0; i < ln.steps.length; i++) {
+          const st = ln.steps[i];
+          const fenBefore = chess.fen().split(' ').slice(0, 4).join(' ');
+          const turnSide = chess.turn() === 'w' ? 'white' : 'black';
+
+          const mv = chess.move(st.san);
+          expect(mv, `Illegal curated move ${st.san} in ${ln.id} at ply ${i + 1}`).not.toBeNull();
+          expect(`${mv!.from}${mv!.to}${mv!.promotion ?? ''}`).toBe(st.uci);
+          expect(chess.fen()).toBe(st.fen);
+
+          if (turnSide === side) {
+            if (i >= ln.forkPly) playerMovesAfterFork += 1;
+            const existing = canonicalPlayerMove.get(fenBefore);
+            if (existing) {
+              expect(
+                st.uci,
+                `Conflicting ${side} move at same FEN in ${ln.id} vs ${existing.lineId}`,
+              ).toBe(existing.uci);
+            } else {
+              canonicalPlayerMove.set(fenBefore, { uci: st.uci, lineId: ln.id });
+            }
+          }
+        }
+
+        expect(
+          playerMovesAfterFork,
+          `Line ${ln.id} must have >= 3 player moves after fork`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('extracts side-canonical, deep, deduplicated branches with multi-move continuations for all ECO trees', () => {
+    const cases: Array<[string, string, 'white' | 'black']> = [
+      ['sicilian-defense', 'dragon-variation', 'black'],
+      ['sicilian-defense', 'dragon-variation', 'white'],
+      ['sicilian-defense', 'najdorf-variation', 'black'],
+      ['sicilian-defense', 'alapin-variation', 'black'],
+      ['sicilian-defense', 'closed', 'black'],
+      ['italian-game', 'giuoco-piano', 'white'],
+    ];
+
+    for (const [famId, varId, side] of cases) {
+      const fam = JSON.parse(
+        fs.readFileSync(path.resolve(process.cwd(), `public/data/trees/${famId}.json`), 'utf8'),
+      ) as OpeningFamilyTree;
+      const variation = fam.variations.find((v) => v.id === varId);
+      expect(variation, `Missing variation ${famId}::${varId}`).toBeTruthy();
+
+      const lines = extractTrainingLines(fam, variation!, side);
+      expect(lines.length).toBeGreaterThanOrEqual(1);
+
+      const seenPlayerMove = new Map<string, string>();
+      for (let idx = 0; idx < lines.length; idx++) {
+        const ln = lines[idx];
+        const chess = new Chess();
+        let playerMovesAfterFork = 0;
+
+        for (let i = 0; i < ln.steps.length; i++) {
+          const st = ln.steps[i];
+          const fenKey = chess.fen().split(' ').slice(0, 4).join(' ');
+          const turnSide = chess.turn() === 'w' ? 'white' : 'black';
+          const mv = chess.move(st.san);
+          expect(mv).not.toBeNull();
+
+          if (turnSide === side) {
+            if (i >= ln.forkPly) playerMovesAfterFork += 1;
+            const prev = seenPlayerMove.get(fenKey);
+            if (prev) {
+              expect(st.uci, `Contradictory ${side} move in ${famId}::${varId}`).toBe(prev);
+            } else {
+              seenPlayerMove.set(fenKey, st.uci);
+            }
+          }
+        }
+
+        if (idx > 0) {
+          expect(ln.forkPly).toBeGreaterThan(0);
+          expect(playerMovesAfterFork).toBeGreaterThanOrEqual(2);
+          expect(ln.forkReason?.ru.length).toBeGreaterThan(10);
+        }
+      }
+    }
   });
 });

@@ -9,6 +9,7 @@ import {
   BookmarkPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -29,17 +30,20 @@ import {
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
 import {
   db,
+  normalizeFenKey,
   recordActivity,
   recordTrackDeviationCompleted,
   saveSparringResult,
 } from '../db/database';
 import { getOpponentDeviationsForTrack } from '../engine/trackMastery';
 import {
+  creditLearnedSrsCard,
   ensureSrsCardsForVariation,
   extractLineMatchingBranch,
-  extractVariationLines,
+  extractTrainingLines,
   gradeSrsCard,
 } from '../engine/srsEngine';
+import type { TrainingLine } from '../data/repertoireLines';
 import { stockfish } from '../engine/stockfishClient';
 import { classifyMove } from '../engine/moveClassifier';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
@@ -70,7 +74,6 @@ import type {
   MoveRating,
   OpeningFamilySummary,
   OpeningFamilyTree,
-  OpeningStep,
   Side,
   SrsCard,
 } from '../types/chess';
@@ -125,13 +128,16 @@ export function TrainerPage() {
     }
   }, [rawMode]);
 
-  // Learn mode state (ChessReps 3-tier scaffolding + recall confirmation)
-  const [lines, setLines] = useState<OpeningStep[][]>([]);
+  // Learn mode state (ChessReps-grade canonical branches + 3-tier scaffolding + recall)
+  const [trainingLines, setTrainingLines] = useState<TrainingLine[]>([]);
   const [lineIdx, setLineIdx] = useState(0);
   const [stepIdx, setStepIdx] = useState(0);
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [recallPass, setRecallPass] = useState(false);
   const [lineUsedFullHintOrError, setLineUsedFullHintOrError] = useState(false);
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false);
+  const [completedLineIds, setCompletedLineIds] = useState<Set<string>>(() => new Set());
+  const branchMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Practice SRS state
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
@@ -255,14 +261,27 @@ export function TrainerPage() {
     return family.variations.find((v) => v.id === selectedVarId) ?? family.variations[0] ?? null;
   }, [family, selectedVarId]);
 
+  // Close named branch popover on outside click
+  useEffect(() => {
+    if (!branchMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (branchMenuRef.current && !branchMenuRef.current.contains(e.target as Node)) {
+        setBranchMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [branchMenuOpen]);
+
   // Reset & initialize Learn/Practice data when opening/variation/side changes
   useEffect(() => {
     if (!family || !activeVariation) return;
     let alive = true;
     actionEpochRef.current += 1;
     clearFeedbackOverlays();
+    setBranchMenuOpen(false);
 
-    const extracted = extractVariationLines(family, activeVariation);
+    const extracted = [...extractTrainingLines(family, activeVariation, playSide)];
 
     // If we just switched variation via "Switch to this branch", jump straight to that exact line & ply!
     const pending = pendingBranchRef.current;
@@ -272,8 +291,8 @@ export function TrainerPage() {
     if (pending) {
       let matchIdx = extracted.findIndex(
         (ln) =>
-          ln[pending.atStep]?.uci === pending.uci &&
-          pending.prefixUcis.every((u, i) => ln[i]?.uci === u),
+          ln.steps[pending.atStep]?.uci === pending.uci &&
+          pending.prefixUcis.every((u, i) => ln.steps[i]?.uci === u),
       );
       if (matchIdx < 0) {
         const customBranch = extractLineMatchingBranch(
@@ -283,24 +302,52 @@ export function TrainerPage() {
           pending.uci,
         );
         if (customBranch) {
-          extracted.push(customBranch);
+          const totalMoves = Math.ceil(customBranch.length / 2);
+          extracted.push({
+            id: `${activeVariation.id}::custom-${Date.now()}`,
+            title: {
+              ru: `${localizeVariationName(activeVariation.name, 'ru')} · своя ветка`,
+              uk: `${localizeVariationName(activeVariation.name, 'uk')} · своя гілка`,
+              en: `${activeVariation.name} · Custom Branch`,
+            },
+            summary: {
+              ru: `Выбранное продолжение (${totalMoves} ходов).`,
+              uk: `Обране продовження (${totalMoves} ходів).`,
+              en: `Selected continuation (${totalMoves} moves).`,
+            },
+            forkPly: pending.atStep,
+            forkMoveSan: customBranch[pending.atStep]?.san,
+            forkMoveSide:
+              customBranch[pending.atStep] && customBranch[pending.atStep].ply % 2 === 1
+                ? 'white'
+                : 'black',
+            completionSummary: {
+              ru: 'Выбранная ветка пройдена до конца.',
+              uk: 'Обрану гілку пройдено до кінця.',
+              en: 'Selected branch completed.',
+            },
+            steps: customBranch,
+            moveNotes: {},
+            isCurated: false,
+          });
           matchIdx = extracted.length - 1;
         }
       }
       if (matchIdx >= 0) {
         initialLineIdx = matchIdx;
-        initialStepIdx = Math.min(extracted[matchIdx].length, pending.atStep + 1);
+        initialStepIdx = Math.min(extracted[matchIdx].steps.length, pending.atStep + 1);
       }
     }
-    setLines(extracted);
+    setTrainingLines(extracted);
 
     setLineIdx(initialLineIdx);
     setStepIdx(initialStepIdx);
     setHintLevel(0);
     setRecallPass(false);
     setLineUsedFullHintOrError(false);
-    setStatus(initialStepIdx >= (extracted[initialLineIdx]?.length ?? 1) ? 'complete' : 'turn');
-    const lastApplied = initialStepIdx > 0 ? extracted[initialLineIdx]?.[initialStepIdx - 1] : null;
+    setStatus(initialStepIdx >= (extracted[initialLineIdx]?.steps.length ?? 1) ? 'complete' : 'turn');
+    const lastApplied =
+      initialStepIdx > 0 ? extracted[initialLineIdx]?.steps[initialStepIdx - 1] : null;
     setLastMove(
       lastApplied ? { from: lastApplied.uci.slice(0, 2), to: lastApplied.uci.slice(2, 4) } : null,
     );
@@ -311,6 +358,29 @@ export function TrainerPage() {
       if (!alive) return;
       setSrsCards(cards);
       setCardIdx(0);
+      // Mark lines whose post-fork player positions already have reps >= 1 as completed!
+      const learnedFenSet = new Set(cards.filter((c) => c.reps >= 1).map((c) => normalizeFenKey(c.fen)));
+      const doneIds = new Set<string>();
+      for (const ln of extracted) {
+        let prevFen = INITIAL_FEN;
+        let playerMovesAfterFork = 0;
+        let learnedAfterFork = 0;
+        for (let i = 0; i < ln.steps.length; i++) {
+          const st = ln.steps[i];
+          const turnSide: Side = st.ply % 2 === 1 ? 'white' : 'black';
+          if (i >= ln.forkPly && turnSide === playSide) {
+            playerMovesAfterFork += 1;
+            if (learnedFenSet.has(normalizeFenKey(prevFen))) {
+              learnedAfterFork += 1;
+            }
+          }
+          prevFen = st.fen;
+        }
+        if (playerMovesAfterFork > 0 && learnedAfterFork >= playerMovesAfterFork) {
+          doneIds.add(ln.id);
+        }
+      }
+      setCompletedLineIds(doneIds);
     });
 
     return () => {
@@ -487,9 +557,14 @@ export function TrainerPage() {
   ]);
 
   // Derived active state for Learn & Practice
-  const currentLine = lines[lineIdx] ?? [];
+  const activeTrainingLine = trainingLines[lineIdx] ?? null;
+  const currentLine = activeTrainingLine?.steps ?? [];
   const currentStep = currentLine[stepIdx] ?? null;
   const currentCard = srsCards[cardIdx] ?? null;
+  const activeMoveNote =
+    mode === 'learn' && activeTrainingLine ? (activeTrainingLine.moveNotes[stepIdx] ?? null) : null;
+  const nextTrainingLine =
+    trainingLines.length > 1 ? trainingLines[(lineIdx + 1) % trainingLines.length] : null;
 
   const baseFen = useMemo(() => {
     if (mode === 'sparring') return sparringFen;
@@ -528,9 +603,14 @@ export function TrainerPage() {
     return undefined;
   }, [currentCard, currentLine, mode, stepIdx]);
 
+  const isOpponentLearnTurn =
+    mode === 'learn' &&
+    currentStep !== null &&
+    (currentStep.ply % 2 === 1 ? 'white' : 'black') !== playSide;
+
   // Position-aware strategic idea hint for Learn mode (teaches entry setup & defends concrete threats!)
   const ideaHint = useMemo(() => {
-    if (mode !== 'learn' || !expectedUci || status === 'complete') return null;
+    if (mode !== 'learn' || !expectedUci || status === 'complete' || isOpponentLearnTurn) return null;
     const isEntryStep = !recallPass && stepIdx < entryPlyCount;
     const variationLabel = activeVariation ? localizeVariationName(activeVariation.name, lang) : undefined;
     return buildMoveIdeaHint(baseFen, expectedUci, lang, {
@@ -538,7 +618,19 @@ export function TrainerPage() {
       variationLabel,
       prevOpponentSan,
     });
-  }, [activeVariation, baseFen, entryPlyCount, expectedUci, lang, mode, prevOpponentSan, recallPass, status, stepIdx]);
+  }, [
+    activeVariation,
+    baseFen,
+    entryPlyCount,
+    expectedUci,
+    isOpponentLearnTurn,
+    lang,
+    mode,
+    prevOpponentSan,
+    recallPass,
+    status,
+    stepIdx,
+  ]);
 
   // Learn mode: smoothly animate opponent's reply on opponent's turn
   useEffect(() => {
@@ -566,6 +658,9 @@ export function TrainerPage() {
         if (stepIdx + 1 >= currentLine.length) {
           setStepIdx(currentLine.length);
           setStatus('complete');
+          if (activeTrainingLine) {
+            setCompletedLineIds((prev) => new Set(prev).add(activeTrainingLine.id));
+          }
           void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
         } else {
           setStepIdx((s) => s + 1);
@@ -579,7 +674,7 @@ export function TrainerPage() {
         }
       };
     }
-  }, [currentLine.length, currentStep, demoPlaying, mode, playSide, status, stepIdx]);
+  }, [activeTrainingLine, currentLine.length, currentStep, demoPlaying, mode, playSide, status, stepIdx]);
 
   // Progress bar across all 3 modes
   const progressPct = useMemo(() => {
@@ -593,8 +688,13 @@ export function TrainerPage() {
       return Math.round((done / srsCards.length) * 100);
     }
     if (!currentLine.length) return 0;
-    return Math.round((stepIdx / currentLine.length) * 100);
-  }, [cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
+    const forkBase =
+      activeTrainingLine && activeTrainingLine.forkPly > 0 && stepIdx >= activeTrainingLine.forkPly
+        ? activeTrainingLine.forkPly
+        : 0;
+    const span = Math.max(1, currentLine.length - forkBase);
+    return Math.min(100, Math.max(0, Math.round(((stepIdx - forkBase) / span) * 100)));
+  }, [activeTrainingLine, cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
 
   // Board arrows: hover preview > click-pinned arrow > refutation arrow > Level 2 hint arrow
   const arrows: BoardArrow[] = useMemo(() => {
@@ -970,10 +1070,24 @@ export function TrainerPage() {
           void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
           opponentTimerRef.current = window.setTimeout(advanceNextCard, 520);
         } else {
-          // Learn mode step advance
+          // Learn mode step advance + live SRS credit when played cleanly without full reveal!
+          if (hintLevel < 2 && srsCards.length > 0) {
+            const fenKey = normalizeFenKey(baseFen);
+            const matchingCard = srsCards.find((c) => normalizeFenKey(c.fen) === fenKey);
+            if (matchingCard) {
+              void creditLearnedSrsCard(matchingCard, recallPass).then((updated) => {
+                if (updated !== matchingCard) {
+                  setSrsCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+                }
+              });
+            }
+          }
           if (stepIdx + 1 >= currentLine.length) {
             setStepIdx(currentLine.length);
             setStatus('complete');
+            if (activeTrainingLine) {
+              setCompletedLineIds((prev) => new Set(prev).add(activeTrainingLine.id));
+            }
             void recordActivity('drill').then((st) => setStreakDays(st.streakDays));
           } else {
             setStatus('turn');
@@ -1051,6 +1165,7 @@ export function TrainerPage() {
       return true;
     },
     [
+      activeTrainingLine,
       advanceNextCard,
       baseFen,
       cardHadError,
@@ -1070,6 +1185,7 @@ export function TrainerPage() {
       sparringOpponentSlipped,
       sparringOpponentThinking,
       sparringScores.length,
+      srsCards,
       status,
       stepIdx,
       t.ratings,
@@ -1079,39 +1195,68 @@ export function TrainerPage() {
 
   const dueCount = useMemo(() => srsCards.filter((c) => c.dueAt <= Date.now()).length, [srsCards]);
   const masteredCount = useMemo(() => srsCards.filter((c) => c.reps >= 2).length, [srsCards]);
+  const learnedCount = useMemo(() => srsCards.filter((c) => c.reps >= 1).length, [srsCards]);
 
-  const restartSession = (asRecall = false) => {
+  const selectLearnLine = useCallback(
+    (targetIdx: number, startAtFork = true) => {
+      if (!trainingLines.length) return;
+      const safeIdx = ((targetIdx % trainingLines.length) + trainingLines.length) % trainingLines.length;
+      const target = trainingLines[safeIdx];
+      actionEpochRef.current += 1;
+      clearFeedbackOverlays();
+      setBranchMenuOpen(false);
+      setLineIdx(safeIdx);
+      const startStep =
+        startAtFork && target && target.forkPly > 0 && target.forkPly < target.steps.length
+          ? target.forkPly
+          : 0;
+      setStepIdx(startStep);
+      setHintLevel(0);
+      setRecallPass(false);
+      setLineUsedFullHintOrError(false);
+      setStatus('turn');
+      const prev = startStep > 0 ? target.steps[startStep - 1] : null;
+      setLastMove(prev ? { from: prev.uci.slice(0, 2), to: prev.uci.slice(2, 4) } : null);
+      setRatingBadge(prev ? { square: prev.uci.slice(2, 4), rating: 'book' } : null);
+    },
+    [clearFeedbackOverlays, trainingLines],
+  );
+
+  const restartSession = (asRecall = false, fromMoveOne = false) => {
     actionEpochRef.current += 1;
     clearFeedbackOverlays();
     setStatus('turn');
     setHintLevel(0);
-    setLastMove(null);
-    setRatingBadge(null);
     setCardHadError(false);
 
     if (mode === 'sparring') {
+      setLastMove(null);
+      setRatingBadge(null);
       startSparringGame(family, playSide);
     } else if (mode === 'practice') {
+      setLastMove(null);
+      setRatingBadge(null);
       setCardIdx(0);
     } else {
-      setStepIdx(0);
+      const startStep =
+        !fromMoveOne &&
+        activeTrainingLine &&
+        activeTrainingLine.forkPly > 0 &&
+        activeTrainingLine.forkPly < activeTrainingLine.steps.length
+          ? activeTrainingLine.forkPly
+          : 0;
+      setStepIdx(startStep);
       setRecallPass(asRecall);
       setLineUsedFullHintOrError(false);
+      const prev = startStep > 0 ? currentLine[startStep - 1] : null;
+      setLastMove(prev ? { from: prev.uci.slice(0, 2), to: prev.uci.slice(2, 4) } : null);
+      setRatingBadge(prev ? { square: prev.uci.slice(2, 4), rating: 'book' } : null);
     }
   };
 
   const switchLearnLine = (delta: number) => {
-    if (!lines.length) return;
-    actionEpochRef.current += 1;
-    clearFeedbackOverlays();
-    setLineIdx((idx) => (idx + delta + lines.length) % lines.length);
-    setStepIdx(0);
-    setHintLevel(0);
-    setRecallPass(false);
-    setLineUsedFullHintOrError(false);
-    setStatus('turn');
-    setLastMove(null);
-    setRatingBadge(null);
+    if (!trainingLines.length) return;
+    selectLearnLine(lineIdx + delta, true);
   };
 
   const handleProgressiveHint = () => {
@@ -1135,31 +1280,56 @@ export function TrainerPage() {
     // Case 1: Alternative branch is inside the SAME variation (e.g., 4. Nf3 vs 4. c3 inside French Advance!)
     if (family && activeVariation && varId === activeVariation.id) {
       if (mode !== 'learn') setMode('learn');
-      let targetIdx = lines.findIndex(
+      let targetIdx = trainingLines.findIndex(
         (ln) =>
-          ln.length > atStep &&
-          ln[atStep].uci === playedUci &&
-          activePrefix.every((u, i) => ln[i]?.uci === u),
+          ln.steps.length > atStep &&
+          ln.steps[atStep].uci === playedUci &&
+          activePrefix.every((u, i) => ln.steps[i]?.uci === u),
       );
-      let targetLine = targetIdx >= 0 ? lines[targetIdx] : null;
+      let targetSteps = targetIdx >= 0 ? trainingLines[targetIdx].steps : null;
 
-      if (!targetLine) {
+      if (!targetSteps) {
         const customBranch = extractLineMatchingBranch(family, activeVariation, activePrefix, playedUci);
         if (customBranch) {
-          targetLine = customBranch;
-          targetIdx = lines.length;
-          setLines((prev) => [...prev, customBranch]);
+          targetSteps = customBranch;
+          targetIdx = trainingLines.length;
+          const totalMoves = Math.ceil(customBranch.length / 2);
+          const customLine: TrainingLine = {
+            id: `${activeVariation.id}::custom-${Date.now()}`,
+            title: {
+              ru: `${localizeVariationName(activeVariation.name, 'ru')} · альтернатива`,
+              uk: `${localizeVariationName(activeVariation.name, 'uk')} · альтернатива`,
+              en: `${activeVariation.name} · Alternative`,
+            },
+            summary: {
+              ru: `Альтернативное книжное продолжение (${totalMoves} ходов).`,
+              uk: `Альтернативне книжкове продовження (${totalMoves} ходів).`,
+              en: `Alternative book continuation (${totalMoves} moves).`,
+            },
+            forkPly: atStep,
+            forkMoveSan: customBranch[atStep]?.san,
+            forkMoveSide: customBranch[atStep] && customBranch[atStep].ply % 2 === 1 ? 'white' : 'black',
+            completionSummary: {
+              ru: 'Альтернативная ветка пройдена до конца.',
+              uk: 'Альтернативну гілку пройдено до кінця.',
+              en: 'Alternative branch completed.',
+            },
+            steps: customBranch,
+            moveNotes: {},
+            isCurated: false,
+          };
+          setTrainingLines((prev) => [...prev, customLine]);
         }
       }
 
-      if (targetLine && targetIdx >= 0) {
+      if (targetSteps && targetIdx >= 0) {
         const nextStep = atStep + 1;
         setLineIdx(targetIdx);
         setStepIdx(nextStep);
         setHintLevel(0);
         setLastMove({ from: playedUci.slice(0, 2), to: playedUci.slice(2, 4) });
         setRatingBadge({ square: playedUci.slice(2, 4), rating: 'book' });
-        setStatus(nextStep >= targetLine.length ? 'complete' : 'turn');
+        setStatus(nextStep >= targetSteps.length ? 'complete' : 'turn');
         return;
       }
     }
@@ -1171,7 +1341,7 @@ export function TrainerPage() {
     setSearchParams({ opening: selectedFamilyId, variation: varId });
   };
 
-  // Watch animated step-by-step Demo of the entire current branch with move-by-move ideas!
+  // Watch animated step-by-step Demo of the active branch (starting right at the fork for secondary branches!)
   const handleToggleDemo = () => {
     if (demoPlaying) {
       actionEpochRef.current += 1;
@@ -1184,17 +1354,29 @@ export function TrainerPage() {
     const epoch = actionEpochRef.current;
     clearFeedbackOverlays();
     setDemoPlaying(true);
-    setStepIdx(0);
+
+    const demoStartIdx =
+      activeTrainingLine && activeTrainingLine.forkPly > 0 && activeTrainingLine.forkPly < currentLine.length
+        ? activeTrainingLine.forkPly
+        : 0;
+
+    setStepIdx(demoStartIdx);
     setStatus('turn');
-    setLastMove(null);
+    const prevDemo = demoStartIdx > 0 ? currentLine[demoStartIdx - 1] : null;
+    setLastMove(prevDemo ? { from: prevDemo.uci.slice(0, 2), to: prevDemo.uci.slice(2, 4) } : null);
     setRatingBadge(null);
 
-    currentLine.forEach((step, idx) => {
+    const slice = currentLine.slice(demoStartIdx);
+    slice.forEach((step, offset) => {
+      const idx = demoStartIdx + offset;
       const id = window.setTimeout(() => {
         if (epoch !== actionEpochRef.current) return;
         const fenBeforeStep = idx === 0 ? INITIAL_FEN : currentLine[idx - 1].fen;
         const prevSan = idx > 0 ? currentLine[idx - 1].san : undefined;
-        const hint = buildMoveIdeaHint(fenBeforeStep, step.uci, lang, {
+        const curatedNote = activeTrainingLine?.moveNotes[idx]?.explanation[lang];
+        const forkNote =
+          idx === activeTrainingLine?.forkPly ? activeTrainingLine.forkReason?.[lang] : undefined;
+        const fallbackHint = buildMoveIdeaHint(fenBeforeStep, step.uci, lang, {
           isEntryStep: idx < entryPlyCount,
           variationLabel: activeVariation ? localizeVariationName(activeVariation.name, lang) : undefined,
           prevOpponentSan: prevSan,
@@ -1204,7 +1386,7 @@ export function TrainerPage() {
         setLastMove({ from: step.uci.slice(0, 2), to: step.uci.slice(2, 4) });
         setRatingBadge({ square: step.uci.slice(2, 4), rating: 'book' });
         setDemoStep({ fenBefore: fenBeforeStep, uci: step.uci });
-        setDemoCaption(hint.idea);
+        setDemoCaption(curatedNote || forkNote || fallbackHint.idea);
 
         if (idx === currentLine.length - 1) {
           const endId = window.setTimeout(() => {
@@ -1212,26 +1394,33 @@ export function TrainerPage() {
             setDemoPlaying(false);
             setDemoCaption('');
             setDemoStep(null);
-            // After demo ends, reset cleanly to the variation fork so user can practice immediately!
-            const targetStep = Math.min(Math.max(0, entryPlyCount), Math.max(0, currentLine.length - 1));
+            // Reset cleanly to the branch fork (or variation entry fork) so user can practice immediately!
+            const targetStep =
+              activeTrainingLine && activeTrainingLine.forkPly > 0
+                ? activeTrainingLine.forkPly
+                : Math.min(Math.max(0, entryPlyCount), Math.max(0, currentLine.length - 1));
             setStepIdx(targetStep);
             const prevStep = targetStep > 0 ? currentLine[targetStep - 1] : null;
             setLastMove(prevStep ? { from: prevStep.uci.slice(0, 2), to: prevStep.uci.slice(2, 4) } : null);
             setRatingBadge(null);
-          }, 1200);
+          }, 1400);
           demoTimersRef.current.push(endId);
         }
-      }, idx * 950 + 220);
+      }, offset * 1050 + 240);
       demoTimersRef.current.push(id);
     });
   };
 
-  // Skip entry setup moves straight to the variation's main decision fork!
+  // Skip entry setup moves straight to the active branch's decision fork!
   const handleSkipToVariationFork = () => {
     if (!currentLine.length) return;
     actionEpochRef.current += 1;
     clearFeedbackOverlays();
-    const targetStep = Math.min(entryPlyCount, Math.max(0, currentLine.length - 1));
+    const forkTarget =
+      activeTrainingLine && activeTrainingLine.forkPly > 0
+        ? activeTrainingLine.forkPly
+        : entryPlyCount;
+    const targetStep = Math.min(forkTarget, Math.max(0, currentLine.length - 1));
     setStepIdx(targetStep);
     setHintLevel(0);
     setStatus('turn');
@@ -1476,16 +1665,22 @@ export function TrainerPage() {
                     <span
                       className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 text-xs font-black text-[#dce4f0]"
                       title={
-                        lang === 'ru'
-                          ? 'Освоено ходов в этой вариации'
-                          : lang === 'uk'
-                            ? 'Освоєно ходів у цій варіації'
-                            : 'Mastered moves in this variation'
+                        mode === 'learn'
+                          ? lang === 'ru'
+                            ? 'Изучено позиций в этой вариации'
+                            : lang === 'uk'
+                              ? 'Вивчено позицій у цій варіації'
+                              : 'Learned positions in this variation'
+                          : lang === 'ru'
+                            ? 'Освоено ходов в этой вариации'
+                            : lang === 'uk'
+                              ? 'Освоєно ходів у цій варіації'
+                              : 'Mastered moves in this variation'
                       }
                     >
                       <Trophy className="h-3.5 w-3.5 text-[#f7c631]" />
                       <span>
-                        {masteredCount}/{srsCards.length}
+                        {mode === 'learn' ? learnedCount : masteredCount}/{srsCards.length}
                       </span>
                     </span>
                   )}
@@ -1606,16 +1801,22 @@ export function TrainerPage() {
                 <span
                   className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#dce4f0]"
                   title={
-                    lang === 'ru'
-                      ? 'Освоено карточек в этой вариации'
-                      : lang === 'uk'
-                        ? 'Освоєно карток у цій варіації'
-                        : 'Mastered cards in this variation'
+                    mode === 'learn'
+                      ? lang === 'ru'
+                        ? 'Изучено позиций в этой вариации'
+                        : lang === 'uk'
+                          ? 'Вивчено позицій у цій варіації'
+                          : 'Learned positions in this variation'
+                      : lang === 'ru'
+                        ? 'Освоено карточек в этой вариации'
+                        : lang === 'uk'
+                          ? 'Освоєно карток у цій варіації'
+                          : 'Mastered cards in this variation'
                   }
                 >
                   <Trophy className="h-4 w-4 text-[#f7c631]" />
                   <span>
-                    {masteredCount}/{srsCards.length}
+                    {mode === 'learn' ? learnedCount : masteredCount}/{srsCards.length}
                   </span>
                 </span>
               </div>
@@ -1778,58 +1979,157 @@ export function TrainerPage() {
           </>
         )}
 
-        {/* Learn Mode Branch Switcher + Watch Demo + Jump to Fork Bar */}
-        {mode === 'learn' && currentLine.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#1b1f27] px-2.5 py-1.5">
-            <div className="flex items-center gap-1">
-              {lines.length > 1 && (
+        {/* Learn Mode ChessReps-Style Named Branch Selector + Fork Jump + Watch Demo */}
+        {mode === 'learn' && currentLine.length > 0 && activeTrainingLine && (
+          <div ref={branchMenuRef} className="relative flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-1.5 rounded-xl bg-[#1b1f27] px-2 py-1.5">
+              <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                {trainingLines.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => switchLearnLine(-1)}
+                    className="shrink-0 rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+                    title={lang === 'ru' ? 'Предыдущая ветка' : lang === 'uk' ? 'Попередня гілка' : 'Previous line'}
+                  >
+                    <ChevronLeft className="h-4.5 w-4.5" />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => switchLearnLine(-1)}
-                  className="rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+                  onClick={() => trainingLines.length > 1 && setBranchMenuOpen((o) => !o)}
+                  className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition ${
+                    trainingLines.length > 1 ? 'hover:bg-[#262c38]' : ''
+                  }`}
                 >
-                  <ChevronLeft className="h-4.5 w-4.5" />
+                  <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-md bg-[#262c38] px-1.5 font-mono text-[11px] font-black text-[#b0ec74]">
+                    {lineIdx + 1}/{trainingLines.length}
+                  </span>
+                  <span className="truncate text-xs font-black text-white">
+                    {activeTrainingLine.title[lang]}
+                  </span>
+                  {trainingLines.length > 1 && (
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-[#98a4b8] transition-transform ${
+                        branchMenuOpen ? 'rotate-180 text-white' : ''
+                      }`}
+                    />
+                  )}
                 </button>
-              )}
-              <span className="px-1 text-xs font-black text-[#c7d1e0]">
-                {t.trainer.lineLabel} {lineIdx + 1} / {Math.max(1, lines.length)}
-              </span>
-              {lines.length > 1 && (
+
+                {trainingLines.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => switchLearnLine(1)}
+                    className="shrink-0 rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+                    title={lang === 'ru' ? 'Следующая ветка' : lang === 'uk' ? 'Наступна гілка' : 'Next line'}
+                  >
+                    <ChevronRight className="h-4.5 w-4.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {!demoPlaying &&
+                  (activeTrainingLine.forkPly > 0 && stepIdx >= activeTrainingLine.forkPly ? (
+                    <button
+                      type="button"
+                      onClick={() => restartSession(false, true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-[#cbd5e1] hover:bg-[#323a4b] hover:text-white"
+                      title={
+                        lang === 'ru'
+                          ? 'Пройти эту ветку целиком с 1-го хода'
+                          : lang === 'uk'
+                            ? 'Пройти цю гілку повністю з 1-го ходу'
+                            : 'Play full branch from move 1'
+                      }
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span className="hidden sm:inline">
+                        {lang === 'ru' ? 'С 1-го' : lang === 'uk' ? 'З 1-го' : 'From 1'}
+                      </span>
+                    </button>
+                  ) : stepIdx < Math.max(entryPlyCount, activeTrainingLine.forkPly) &&
+                    currentLine.length > Math.max(entryPlyCount, activeTrainingLine.forkPly) ? (
+                    <button
+                      type="button"
+                      onClick={handleSkipToVariationFork}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#2e3442] px-2 py-1 text-[11px] font-black text-[#b0ec74] hover:bg-[#384052]"
+                      title={t.trainer.skipToVariation}
+                    >
+                      <FastForward className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">{t.trainer.skipToVariation}</span>
+                    </button>
+                  ) : null)}
                 <button
                   type="button"
-                  onClick={() => switchLearnLine(1)}
-                  className="rounded-lg p-1 text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+                  onClick={handleToggleDemo}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-black transition ${
+                    demoPlaying
+                      ? 'bg-[#fa412d]/20 text-[#ff9f94] hover:bg-[#fa412d]/30'
+                      : 'bg-[#26c2a3]/20 text-[#58ebd0] hover:bg-[#26c2a3]/30'
+                  }`}
                 >
-                  <ChevronRight className="h-4.5 w-4.5" />
+                  {demoPlaying ? <StopIcon className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
+                  <span>{demoPlaying ? t.trainer.demoStop : t.trainer.demoWatch}</span>
                 </button>
-              )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              {!demoPlaying && stepIdx < entryPlyCount && currentLine.length > entryPlyCount && (
-                <button
-                  type="button"
-                  onClick={handleSkipToVariationFork}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#2e3442] px-2.5 py-1 text-[11px] font-black text-[#b0ec74] hover:bg-[#384052]"
-                  title={t.trainer.skipToVariation}
-                >
-                  <FastForward className="h-3.5 w-3.5" />
-                  <span>{t.trainer.skipToVariation}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleToggleDemo}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition ${
-                  demoPlaying
-                    ? 'bg-[#fa412d]/20 text-[#ff9f94] hover:bg-[#fa412d]/30'
-                    : 'bg-[#26c2a3]/20 text-[#58ebd0] hover:bg-[#26c2a3]/30'
-                }`}
-              >
-                {demoPlaying ? <StopIcon className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
-                <span>{demoPlaying ? t.trainer.demoStop : t.trainer.demoWatch}</span>
-              </button>
-            </div>
+            {/* ChessReps-style Named Branch Dropdown List */}
+            {branchMenuOpen && trainingLines.length > 1 && (
+              <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-2xl bg-[#181b22] p-1.5 shadow-[0_14px_32px_rgba(0,0,0,0.58)]">
+                <div className="flex flex-col gap-1">
+                  {trainingLines.map((ln, idx) => {
+                    const isActive = idx === lineIdx;
+                    const isDone = completedLineIds.has(ln.id);
+                    const totalMoves = Math.ceil(ln.steps.length / 2);
+                    return (
+                      <button
+                        key={ln.id}
+                        type="button"
+                        onClick={() => selectLearnLine(idx, true)}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
+                          isActive
+                            ? 'bg-[#2a3328] text-white'
+                            : 'text-[#cbd5e1] hover:bg-[#242934] hover:text-white'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
+                              isDone
+                                ? 'bg-[#81b64c] text-white'
+                                : isActive
+                                  ? 'bg-[#81b64c]/25 text-[#b0ec74]'
+                                  : 'bg-[#242934] text-[#98a4b8]'
+                            }`}
+                          >
+                            {isDone ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-black">{ln.title[lang]}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {ln.forkMoveSan && ln.forkPly > 0 && (
+                            <MoveTokenBadge
+                              san={formatPlySan(ln.forkPly + 1, ln.forkMoveSan)}
+                              side={ln.forkMoveSide}
+                              theme="dark"
+                            />
+                          )}
+                          <span className="rounded-md bg-[#242934] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#98a4b8]">
+                            {totalMoves} {lang === 'ru' ? 'х.' : lang === 'uk' ? 'х.' : 'mv'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1850,6 +2150,53 @@ export function TrainerPage() {
         ) : fromCourse ? (
           /* === COURSE GUIDED STAGE: LIVE COACH + WHITE SPEECH BUBBLE === */
           <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pt-1">
+            {/* Fork Context Banner: Explains WHY this branch differs from the main line */}
+            {mode === 'learn' &&
+              activeTrainingLine?.forkReason &&
+              status === 'turn' &&
+              !recallPass &&
+              !demoPlaying &&
+              stepIdx >= activeTrainingLine.forkPly &&
+              stepIdx <= activeTrainingLine.forkPly + 3 && (
+                <div className="rounded-xl bg-[#19282b] px-3.5 py-2.5 text-left">
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-black tracking-wide text-[#58ebd0] uppercase">
+                      <GitBranch className="h-3.5 w-3.5" />
+                      <span>
+                        {lang === 'ru'
+                          ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
+                          : lang === 'uk'
+                            ? `Розвилка · хід ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
+                            : `Branch · Move ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`}
+                      </span>
+                    </span>
+                    {activeTrainingLine.forkMoveSan && (
+                      <MoveTokenBadge
+                        san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
+                        side={activeTrainingLine.forkMoveSide}
+                        theme="dark"
+                      />
+                    )}
+                    {activeTrainingLine.forkReplacedSan && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#98a4b8]">
+                        <span>{lang === 'ru' ? 'вместо' : lang === 'uk' ? 'замість' : 'vs'}</span>
+                        <MoveTokenBadge
+                          san={formatPlySan(
+                            activeTrainingLine.forkPly + 1,
+                            activeTrainingLine.forkReplacedSan,
+                          )}
+                          side={activeTrainingLine.forkMoveSide}
+                          theme="dark"
+                        />
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
+                    <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" />
+                  </p>
+                </div>
+              )}
+
             <div className="flex items-start gap-3.5">
               <CoachAvatar mood={courseCoachMood} size="lg" alt={coachName} interactive />
 
@@ -1862,11 +2209,19 @@ export function TrainerPage() {
                   <span className="text-xs font-black" style={{ color: coachMeta.accentColor }}>
                     {coachName}
                   </span>
-                  {status === 'reviewing_mistake' && verdict && 'evalText' in verdict && (
+                  {status === 'reviewing_mistake' && verdict && 'evalText' in verdict ? (
                     <span className="shrink-0 rounded-md bg-[#eef2f7] px-2 py-0.5 font-mono text-[11px] font-black text-[#1b1f27]">
                       {verdict.evalText}
                     </span>
-                  )}
+                  ) : mode === 'learn' &&
+                    status === 'turn' &&
+                    !recallPass &&
+                    !demoPlaying &&
+                    activeMoveNote?.tag ? (
+                    <span className="shrink-0 rounded-md bg-[#eef6e7] px-2 py-0.5 text-[11px] font-black text-[#3c7316]">
+                      <RichChessText text={activeMoveNote.tag[lang]} theme="light" />
+                    </span>
+                  ) : null}
                 </div>
 
                 {status === 'checking' ? (
@@ -1910,24 +2265,35 @@ export function TrainerPage() {
                     </p>
                   </div>
                 ) : status === 'complete' ? (
-                  <div>
-                    <h3 className="mb-1 text-[16px] font-black leading-snug text-[#1b1f27]">
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-[16px] font-black leading-snug text-[#1b1f27]">
                       {mode === 'sparring'
                         ? t.trainer.sparringDone
                         : !lineUsedFullHintOrError && recallPass
                           ? t.trainer.recallClean
-                          : t.trainer.lineComplete}
+                          : activeTrainingLine
+                            ? activeTrainingLine.title[lang]
+                            : t.trainer.lineComplete}
                     </h3>
                     <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
-                      {mode === 'sparring'
-                        ? getCoachTrainerSpeech(coachId, 'complete_sparring', lang, {
-                            accuracy: sparringAccuracy,
-                            evalText: sparringEvalText,
-                          })
-                        : !lineUsedFullHintOrError && recallPass
-                          ? getCoachTrainerSpeech(coachId, 'complete_clean', lang)
-                          : getCoachTrainerSpeech(coachId, 'complete_line', lang)}
+                      {mode === 'sparring' ? (
+                        getCoachTrainerSpeech(coachId, 'complete_sparring', lang, {
+                          accuracy: sparringAccuracy,
+                          evalText: sparringEvalText,
+                        })
+                      ) : activeTrainingLine ? (
+                        <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="light" />
+                      ) : !lineUsedFullHintOrError && recallPass ? (
+                        getCoachTrainerSpeech(coachId, 'complete_clean', lang)
+                      ) : (
+                        getCoachTrainerSpeech(coachId, 'complete_line', lang)
+                      )}
                     </p>
+                    {mode === 'learn' && lineUsedFullHintOrError && !recallPass && (
+                      <p className="text-[12.5px] font-extrabold text-[#5b667a]">
+                        {getCoachTrainerSpeech(coachId, 'complete_line', lang)}
+                      </p>
+                    )}
                   </div>
                 ) : status === 'correct' ? (
                   <div className="flex items-center gap-2.5">
@@ -1981,24 +2347,36 @@ export function TrainerPage() {
                     )}
                     <RichChessText text={demoCaption || t.trainer.opponentTurn} theme="light" />
                   </p>
-                ) : mode === 'learn' && ideaHint ? (
+                ) : isOpponentLearnTurn ? (
+                  <p className="text-[14.5px] font-bold leading-relaxed text-[#5b667a]">
+                    {t.trainer.opponentTurn}
+                  </p>
+                ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
                   <div className="flex flex-col gap-1.5">
+                    {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
+                      <p className="text-[12.5px] font-extrabold leading-snug text-[#5b667a]">
+                        <RichChessText text={activeMoveNote.opponentContext[lang]} theme="light" />
+                      </p>
+                    )}
                     <p className="text-[14.5px] font-bold leading-relaxed text-[#1b1f27]">
                       <RichChessText
                         text={
                           recallPass && hintLevel === 0
                             ? getCoachTrainerSpeech(coachId, 'recall_turn', lang)
                             : hintLevel === 0
-                              ? ideaHint.isEntryMove
-                                ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
-                                    variationTitle: activeVariationTitle,
-                                  })
-                                : ideaHint.idea
-                              : ideaHint.pieceNudge
+                              ? activeMoveNote
+                                ? activeMoveNote.explanation[lang]
+                                : ideaHint?.isEntryMove
+                                  ? getCoachTrainerSpeech(coachId, 'entry_skip_tip', lang, {
+                                      variationTitle: activeVariationTitle,
+                                    })
+                                  : (ideaHint?.idea ?? t.trainer.yourTurn)
+                              : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
                         }
                         theme="light"
                       />
-                      {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
+                      {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
+                        expectedUci) && (
                         <>
                           {' '}
                           <InlineMovePill
@@ -2325,15 +2703,22 @@ export function TrainerPage() {
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
                 <CheckCircle2 className="h-9 w-9 text-white" />
               </span>
-              <p className="text-2xl font-black text-white">
+              <p className="text-xl font-black text-white">
                 {mode === 'sparring'
                   ? t.trainer.sparringDone
                   : mode === 'practice'
                     ? t.trainer.allCaughtUp
                     : !lineUsedFullHintOrError && recallPass
                       ? t.trainer.recallClean
-                      : t.trainer.lineComplete}
+                      : activeTrainingLine
+                        ? activeTrainingLine.title[lang]
+                        : t.trainer.lineComplete}
               </p>
+              {mode === 'learn' && activeTrainingLine && (
+                <p className="max-w-md text-[13.5px] font-bold leading-relaxed text-[#cbd5e1]">
+                  <RichChessText text={activeTrainingLine.completionSummary[lang]} theme="dark" />
+                </p>
+              )}
               {mode === 'sparring' && (
                 <div className="flex items-center gap-3">
                   <span className="rounded-xl bg-[#242934] px-3.5 py-1.5 text-sm font-black text-[#b0ec74]">
@@ -2429,13 +2814,47 @@ export function TrainerPage() {
                 </div>
               )}
             </div>
-          ) : mode === 'learn' && ideaHint ? (
+          ) : isOpponentLearnTurn ? (
+            <div className="flex flex-col items-center gap-2 py-4 text-center">
+              <p className="text-base font-black text-[#98a4b8]">{t.trainer.opponentTurn}</p>
+            </div>
+          ) : mode === 'learn' && (activeMoveNote || ideaHint) ? (
             /* === LEARN MODE: CONTEXTUAL POSITION-AWARE IDEA CARD === */
             <div className="flex flex-col gap-3">
+              {activeTrainingLine?.forkReason &&
+                !recallPass &&
+                stepIdx >= activeTrainingLine.forkPly &&
+                stepIdx <= activeTrainingLine.forkPly + 3 && (
+                  <div className="rounded-xl bg-[#19282b] px-3 py-2 text-left">
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-black tracking-wide text-[#58ebd0] uppercase">
+                        <GitBranch className="h-3.5 w-3.5" />
+                        <span>
+                          {lang === 'ru'
+                            ? `Развилка · ход ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
+                            : lang === 'uk'
+                              ? `Розвилка · хід ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`
+                              : `Branch · Move ${Math.ceil((activeTrainingLine.forkPly + 1) / 2)}`}
+                        </span>
+                      </span>
+                      {activeTrainingLine.forkMoveSan && (
+                        <MoveTokenBadge
+                          san={formatPlySan(activeTrainingLine.forkPly + 1, activeTrainingLine.forkMoveSan)}
+                          side={activeTrainingLine.forkMoveSide}
+                          theme="dark"
+                        />
+                      )}
+                    </div>
+                    <p className="text-[12.5px] font-bold leading-relaxed text-[#d7e6ea]">
+                      <RichChessText text={activeTrainingLine.forkReason[lang]} theme="dark" />
+                    </p>
+                  </div>
+                )}
+
               <div className="flex items-center justify-between gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-black ${
-                    ideaHint.isEntryMove
+                    ideaHint?.isEntryMove && !activeMoveNote
                       ? 'bg-[#223225] text-[#b0ec74]'
                       : 'bg-[#1d3330] text-[#58ebd0]'
                   }`}
@@ -2444,25 +2863,36 @@ export function TrainerPage() {
                   <span>
                     {recallPass
                       ? t.trainer.yourTurn
-                      : ideaHint.isEntryMove
-                        ? t.trainer.entryMovesTag
-                        : t.trainer.ideaTag}
+                      : activeMoveNote?.tag
+                        ? activeMoveNote.tag[lang]
+                        : ideaHint?.isEntryMove
+                          ? t.trainer.entryMovesTag
+                          : t.trainer.ideaTag}
                   </span>
                 </span>
               </div>
 
-              <p className="text-[15.5px] font-black leading-relaxed text-white">
+              {!recallPass && hintLevel === 0 && activeMoveNote?.opponentContext && (
+                <p className="text-[13px] font-bold leading-snug text-[#98a4b8]">
+                  <RichChessText text={activeMoveNote.opponentContext[lang]} theme="dark" />
+                </p>
+              )}
+
+              <p className="text-[15px] font-black leading-relaxed text-white">
                 <RichChessText
                   text={
                     recallPass && hintLevel === 0
                       ? t.trainer.yourTurn
                       : hintLevel === 0
-                        ? ideaHint.idea
-                        : ideaHint.pieceNudge
+                        ? activeMoveNote
+                          ? activeMoveNote.explanation[lang]
+                          : (ideaHint?.idea ?? t.trainer.yourTurn)
+                        : (ideaHint?.pieceNudge ?? t.trainer.yourTurn)
                   }
                   theme="dark"
                 />
-                {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
+                {(((ideaHint?.isEntryMove && !activeMoveNote && !recallPass) || hintLevel === 2) &&
+                  expectedUci) && (
                   <>
                     {' '}
                     <InlineMovePill
@@ -2594,10 +3024,15 @@ export function TrainerPage() {
                     <button
                       type="button"
                       onClick={() => switchLearnLine(1)}
-                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+                      className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3.5 py-3.5 text-sm font-black"
+                      title={nextTrainingLine ? nextTrainingLine.title[lang] : t.trainer.nextLine}
                     >
-                      <span>{t.trainer.nextLine}</span>
-                      <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                      <span className="truncate">
+                        {nextTrainingLine
+                          ? `${lang === 'ru' ? 'Далее' : lang === 'uk' ? 'Далі' : 'Next'}: ${nextTrainingLine.title[lang]}`
+                          : t.trainer.nextLine}
+                      </span>
+                      <ArrowRight className="h-4.5 w-4.5 shrink-0" strokeWidth={2.8} />
                     </button>
                   </>
                 )}
