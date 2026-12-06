@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { BookOpen, Flame, GitBranch, History, Puzzle, Sparkles } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -14,6 +15,15 @@ const LANGS: { id: Lang; label: string }[] = [
 export function AppShell() {
   const t = useT();
   const { lang, setLang, setCoachModalOpen, lastFamilyId } = useAppStore();
+
+  useEffect(() => {
+    document.title =
+      lang === 'ru'
+        ? 'Rookery — Шахматные дебюты, дерево и тренажёр'
+        : lang === 'uk'
+          ? 'Rookery — Шахові дебюти, дерево та тренажер'
+          : 'Rookery — Chess Openings, Tree & Trainer';
+  }, [lang]);
 
   const navItems = [
     { to: '/', label: t.nav.openings, icon: BookOpen, color: '#81b64c', end: true },
@@ -103,10 +113,12 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCoachModalOpen(true)}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2e3442] text-[#26c2a3]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#2e3442] px-2 text-[11px] font-extrabold text-[#58ebd0]"
             aria-label={t.header.coachBtn}
+            title={t.header.coachBtn}
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>AI</span>
           </button>
           <div className="flex rounded-lg bg-[#181b22] p-0.5">
             {LANGS.map((l) => (

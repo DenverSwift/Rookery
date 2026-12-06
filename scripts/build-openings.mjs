@@ -163,6 +163,10 @@ function formatPgnMoves(sans) {
   return out.join(' ');
 }
 
+function normFen(fen) {
+  return fen.split(' ').slice(0, 4).join(' ');
+}
+
 function matchesPrefix(moves, prefix) {
   if (moves.length < prefix.length) return false;
   for (let i = 0; i < prefix.length; i++) {
@@ -171,11 +175,47 @@ function matchesPrefix(moves, prefix) {
   return true;
 }
 
-function buildMoveTree(entries, rootMoves) {
+/**
+ * Finds the start index in `moves` immediately after `rootMoves` / `rootFen`.
+ * Returns -1 if `moves` neither starts with `rootMoves` nor transposes through `rootFen`.
+ */
+function findStartIndexAfterRoot(moves, rootMoves, rootFenKey) {
+  if (matchesPrefix(moves, rootMoves)) return rootMoves.length;
+  for (let i = 0; i < moves.length; i++) {
+    if (normFen(moves[i].fen) === rootFenKey && moves[i].ply === rootMoves.length) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Computes the longest move prefix shared by at least `minShare` (default 70%) of entries,
+ * bounded by `exactBase.moves`, so a single rare variation move never corrupts the family root.
+ */
+function pickCanonicalRootMoves(entries, exactBase) {
+  const base = exactBase.moves;
+  if (entries.length <= 1) return base;
+
+  // Start from exactBase and trim if < 65% of entries share exactBase's full length
+  let len = base.length;
+  while (len > 1) {
+    const prefix = base.slice(0, len);
+    const hits = entries.filter((e) => matchesPrefix(e.moves, prefix)).length;
+    if (hits / entries.length >= 0.65) {
+      return prefix;
+    }
+    len -= 1;
+  }
+  return base.slice(0, 1);
+}
+
+function buildMoveTree(entries, rootMoves, rootFenKey) {
   const rootChildren = new Map();
 
   function insert(entry) {
-    const startIdx = matchesPrefix(entry.moves, rootMoves) ? rootMoves.length : 0;
+    const startIdx = findStartIndexAfterRoot(entry.moves, rootMoves, rootFenKey);
+    if (startIdx < 0) return;
     let map = rootChildren;
     const moves = entry.moves;
     for (let i = startIdx; i < moves.length; i++) {
@@ -285,15 +325,19 @@ async function main() {
 
     fam.entries.sort((a, b) => a.moves.length - b.moves.length || a.rawName.localeCompare(b.rawName));
 
-    // Pick canonical root line: exact family entry (shortest without variationName)
+    // Pick canonical root line: exact family entry trimmed to shared prefix if needed
     const exactBase = fam.entries.find((e) => !e.variationName) || fam.entries[0];
-    const rootMoves = exactBase.moves;
+    const rootMoves = pickCanonicalRootMoves(fam.entries, exactBase);
     const rootFen = rootMoves[rootMoves.length - 1].fen;
+    const rootFenKey = normFen(rootFen);
     const rootSanList = rootMoves.map((m) => m.san);
 
-    // Group into Level-1 Variations
+    // Group into Level-1 Variations (keep only lines legally extending or transposing through rootFen)
+    const validFamilyEntries = fam.entries.filter(
+      (e) => findStartIndexAfterRoot(e.moves, rootMoves, rootFenKey) >= 0,
+    );
     const varMap = new Map();
-    for (const e of fam.entries) {
+    for (const e of validFamilyEntries) {
       const groupName = e.variationName || 'Main Line';
       const varId = slugify(groupName) || 'main-line';
       e.variationId = varId;
@@ -307,10 +351,13 @@ async function main() {
     for (const v of varMap.values()) {
       v.entries.sort((a, b) => a.moves.length - b.moves.length || a.rawName.localeCompare(b.rawName));
       const rep = v.entries[0];
-      const tree = buildMoveTree(v.entries, rootMoves);
+      const tree = buildMoveTree(v.entries, rootMoves, rootFenKey);
 
       // Skip trivial Main Line with no moves beyond root when other variations exist
       if (v.id === 'main-line' && tree.length === 0 && varMap.size > 1) {
+        continue;
+      }
+      if (tree.length === 0 && varMap.size > 1) {
         continue;
       }
 

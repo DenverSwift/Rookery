@@ -255,6 +255,14 @@ const VARIATION_EXACT: Record<string, BiText> = {
   'Central': { ru: 'Центральный вариант', uk: 'Центральний варіант' },
   'Eastern': { ru: 'Восточный вариант', uk: 'Східний варіант' },
   'St. George Defense': { ru: 'Защита Св. Георгия', uk: 'Захист Св. Георгія' },
+  'Knight Attack': { ru: 'Атака коня', uk: 'Атака коня' },
+  'Hungarian Defense': { ru: 'Венгерская защита', uk: 'Угорський захист' },
+  'Paris Defense': { ru: 'Парижская защита', uk: 'Паризький захист' },
+  'Traxler Counterattack': { ru: 'Контратака Тракслера', uk: 'Контратака Тракслера' },
+  "Modern Bishop's Opening": { ru: 'Современный дебют слона', uk: 'Сучасний дебют слона' },
+  'Ponziani-Steinitz Gambit': { ru: 'Гамбит Понциани–Стейница', uk: 'Гамбіт Понціані–Стейніца' },
+  "Bird's Attack": { ru: 'Атака Бёрда', uk: 'Атака Берда' },
+  'Scotch Invitation': { ru: 'Шотландский переход', uk: 'Шотландський перехід' },
 };
 
 /**

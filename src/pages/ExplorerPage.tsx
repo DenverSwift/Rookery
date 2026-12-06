@@ -1059,6 +1059,7 @@ export function ExplorerPage() {
             }}
             ariaLabel="Opening"
             searchPlaceholder={t.library.searchPlaceholder}
+            hideTriggerBadge
             className="w-[220px] sm:w-[270px]"
             options={selectOptions}
           />
@@ -1213,6 +1214,7 @@ export function ExplorerPage() {
               }}
               ariaLabel="Opening"
               searchPlaceholder={t.library.searchPlaceholder}
+              hideTriggerBadge
               className="min-w-0 flex-1"
               options={selectOptions}
             />
@@ -1350,9 +1352,9 @@ export function ExplorerPage() {
                       </div>
 
                       <div className="mt-2.5 flex items-center gap-2.5">
-                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
                           <div
-                            className="h-full rounded-full bg-[#81b64c]"
+                            className="h-full rounded-full bg-[#525e75]"
                             style={{
                               width: `${Math.min(100, Math.max(12, Math.round((v.lineCount / Math.max(1, family.lineCount)) * 100)))}%`,
                             }}
@@ -1552,6 +1554,7 @@ export function ExplorerPage() {
               type="button"
               onClick={() => void handleSavePuzzle()}
               title={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
+              aria-label={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
               className={`btn-tactile flex h-11 items-center justify-center rounded-xl ${
                 puzzleSaved ? 'btn-green' : 'btn-slate'
               }`}

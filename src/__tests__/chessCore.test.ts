@@ -311,6 +311,45 @@ describe('Generated ECO Opening Dataset', () => {
     expect(localizeVariationName("Bishop's Gambit, Bledow Variation", 'ru')).toBe('Гамбит слона, Вариант Бледова');
     expect(localizeVariationName('Nimzowitsch System', 'ru')).toBe('Система Нимцовича');
     expect(localizeVariationName('Nimzowitsch System', 'uk')).toBe('Система Німцовича');
+    expect(localizeVariationName('Knight Attack', 'ru')).toBe('Атака коня');
+    expect(localizeVariationName('Traxler Counterattack', 'ru')).toBe('Контратака Тракслера');
+    expect(localizeVariationName('Hungarian Defense', 'uk')).toBe('Угорський захист');
+  });
+
+  it('guarantees zero ECO transposition ply bugs or illegal root children across all 108 opening trees', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    let totalVariations = 0;
+
+    for (const fam of index.families) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${fam.id}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+      const expectedChildPly = tree.rootMoves.length + 1;
+
+      for (const v of tree.variations) {
+        totalVariations++;
+        for (const rootChild of v.tree) {
+          expect(
+            rootChild.ply,
+            `Ply mismatch in ${fam.id}/${v.id} (${rootChild.san}): expected ${expectedChildPly}, got ${rootChild.ply}`,
+          ).toBe(expectedChildPly);
+
+          const chess = new Chess(tree.rootFen);
+          const m = chess.move({
+            from: rootChild.uci.slice(0, 2),
+            to: rootChild.uci.slice(2, 4),
+            promotion: rootChild.uci.length >= 5 ? rootChild.uci[4] : undefined,
+          });
+          expect(
+            m,
+            `Illegal root child ${rootChild.san} (${rootChild.uci}) under rootFen of ${fam.id}/${v.id}`,
+          ).not.toBeNull();
+          expect(m?.san).toBe(rootChild.san);
+        }
+      }
+    }
+
+    expect(totalVariations).toBeGreaterThanOrEqual(900);
   });
 });
 

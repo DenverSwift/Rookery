@@ -18,6 +18,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Square as StopIcon,
   Swords,
@@ -140,6 +141,7 @@ export function TrainerPage() {
   const suppressHoverRef = useRef(false);
   const [puzzleSaved, setPuzzleSaved] = useState(false);
   const [showBranchMap, setShowBranchMap] = useState(false);
+  const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
   const [demoPlaying, setDemoPlaying] = useState(false);
   const [demoCaption, setDemoCaption] = useState<string>('');
   const [demoStep, setDemoStep] = useState<{ fenBefore: string; uci: string } | null>(null);
@@ -1315,12 +1317,24 @@ export function TrainerPage() {
               <Network className="h-4 w-4" />
               <span className="hidden sm:inline">{t.explorer.branchMap}</span>
             </button>
-            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]">
+            <span
+              className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]"
+              title={lang === 'ru' ? 'Дней подряд' : lang === 'uk' ? 'Днів поспіль' : 'Day streak'}
+            >
               <Flame className="h-4 w-4 fill-current" />
               <span>{streakDays}</span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#81b64c]">
-              <Trophy className="h-4 w-4" />
+            <span
+              className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#dce4f0]"
+              title={
+                lang === 'ru'
+                  ? 'Освоено карточек в этой вариации'
+                  : lang === 'uk'
+                    ? 'Освоєно карток у цій варіації'
+                    : 'Mastered cards in this variation'
+              }
+            >
+              <Trophy className="h-4 w-4 text-[#f7c631]" />
               <span>
                 {masteredCount}/{srsCards.length}
               </span>
@@ -1362,88 +1376,125 @@ export function TrainerPage() {
           ))}
         </div>
 
-        {/* Opening & Variation (or Sparring Opponent Style) Pickers */}
-        <div className="grid grid-cols-1 gap-2.5">
-          <CustomSelect
-            value={selectedFamilyId}
-            onChange={(val) => {
-              setSelectedFamilyId(val);
-              setSelectedVarId('');
-              setSearchParams({ opening: val });
-            }}
-            ariaLabel={t.trainer.pickOpening}
-            searchPlaceholder={t.library.searchPlaceholder}
-            options={families.map((f) => ({
-              value: f.id,
-              label: localizeOpeningName(f.id, f.name, lang),
-              badge: f.rootPgn,
-              searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
-            }))}
-          />
+        {/* Mobile Compact Setup Summary Toggle (< lg) so coach feedback & controls stay above the fold */}
+        <button
+          type="button"
+          onClick={() => setMobileSetupOpen((prev) => !prev)}
+          className="flex items-center justify-between gap-2 rounded-xl bg-[#181b22] px-3 py-2 text-left text-xs font-extrabold text-[#cbd5e1] lg:hidden"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <SideIcon side={playSide} size="sm" />
+            <span className="truncate font-black text-white">
+              {family ? localizeOpeningName(family.id, family.name, lang) : selectedFamilyId}
+            </span>
+            {mode !== 'sparring' && activeVariation && (
+              <span className="truncate text-[#8d99ae]">
+                · {localizeVariationName(activeVariation.name, lang)}
+              </span>
+            )}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-white">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>
+              {mobileSetupOpen
+                ? lang === 'ru'
+                  ? 'Скрыть'
+                  : lang === 'uk'
+                    ? 'Сховати'
+                    : 'Hide'
+                : lang === 'ru'
+                  ? 'Выбрать'
+                  : lang === 'uk'
+                    ? 'Обрати'
+                    : 'Setup'}
+            </span>
+          </span>
+        </button>
 
-          {mode !== 'sparring' ? (
+        {/* Opening, Variation / Style Pickers & Side Switcher (collapsible on mobile, always visible on desktop) */}
+        <div className={`${mobileSetupOpen ? 'flex' : 'hidden'} flex-col gap-2.5 lg:flex`}>
+          <div className="grid grid-cols-1 gap-2.5">
             <CustomSelect
-              value={activeVariation?.id ?? ''}
+              value={selectedFamilyId}
               onChange={(val) => {
-                setSelectedVarId(val);
-                setSearchParams({ opening: selectedFamilyId, variation: val });
+                setSelectedFamilyId(val);
+                setSelectedVarId('');
+                setSearchParams({ opening: val });
               }}
-              ariaLabel="Variation"
-              searchable={(family?.variations.length ?? 0) > 8}
+              ariaLabel={t.trainer.pickOpening}
               searchPlaceholder={t.library.searchPlaceholder}
-              options={(family?.variations ?? []).map((v) => ({
-                value: v.id,
-                label: localizeVariationName(v.name, lang),
-                badge: v.trigger,
-                searchText: v.name,
+              options={families.map((f) => ({
+                value: f.id,
+                label: localizeOpeningName(f.id, f.name, lang),
+                badge: f.rootPgn,
+                searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
               }))}
             />
-          ) : (
-            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#181b22] p-1">
-              {(
-                [
-                  { id: 'club', label: t.trainer.sparringClub },
-                  { id: 'traps', label: t.trainer.sparringTraps },
-                  { id: 'master', label: t.trainer.sparringMaster },
-                ] as const
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setSparringStyle(st.id)}
-                  className={`rounded-lg py-1.5 text-xs font-black transition ${
-                    sparringStyle === st.id
-                      ? 'bg-[#26c2a3] text-white'
-                      : 'text-[#98a4b8] hover:text-white'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
 
-        {/* Side switcher */}
-        <div className="grid grid-cols-2 gap-2.5">
-          {(['white', 'black'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => {
-                userPickedSideRef.current = true;
-                setPlaySide(s);
-              }}
-              className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
-                playSide === s
-                  ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
-                  : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
-              }`}
-            >
-              <SideIcon side={s} size="md" />
-              <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
-            </button>
-          ))}
+            {mode !== 'sparring' ? (
+              <CustomSelect
+                value={activeVariation?.id ?? ''}
+                onChange={(val) => {
+                  setSelectedVarId(val);
+                  setSearchParams({ opening: selectedFamilyId, variation: val });
+                }}
+                ariaLabel="Variation"
+                searchable={(family?.variations.length ?? 0) > 8}
+                searchPlaceholder={t.library.searchPlaceholder}
+                options={(family?.variations ?? []).map((v) => ({
+                  value: v.id,
+                  label: localizeVariationName(v.name, lang),
+                  badge: v.trigger,
+                  searchText: v.name,
+                }))}
+              />
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#181b22] p-1">
+                {(
+                  [
+                    { id: 'club', label: t.trainer.sparringClub },
+                    { id: 'traps', label: t.trainer.sparringTraps },
+                    { id: 'master', label: t.trainer.sparringMaster },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setSparringStyle(st.id)}
+                    className={`rounded-lg py-1.5 text-xs font-black transition ${
+                      sparringStyle === st.id
+                        ? 'bg-[#26c2a3] text-white'
+                        : 'text-[#98a4b8] hover:text-white'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Side switcher */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {(['white', 'black'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  userPickedSideRef.current = true;
+                  setPlaySide(s);
+                }}
+                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2 text-sm font-black transition ${
+                  playSide === s
+                    ? 'border-[#81b64c] bg-[#81b64c]/18 text-white'
+                    : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
+                }`}
+              >
+                <SideIcon side={s} size="md" />
+                <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Learn Mode Branch Switcher + Watch Demo + Jump to Fork Bar */}
@@ -1595,9 +1646,9 @@ export function TrainerPage() {
                 <button
                   type="button"
                   onClick={handleRetryAfterMistake}
-                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                 >
-                  <RotateCcw className="h-4 w-4" strokeWidth={2.6} />
+                  <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.6} />
                   <span>{t.trainer.retryMove}</span>
                 </button>
 
@@ -1607,9 +1658,9 @@ export function TrainerPage() {
                     onClick={() =>
                       handleSwitchToAlternativeBranch(verdict.alternativeVariationId, verdict.playedUci)
                     }
-                    className="btn-tactile btn-teal flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                    className="btn-tactile btn-teal flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                   >
-                    <GitBranch className="h-4 w-4" />
+                    <GitBranch className="h-4 w-4 shrink-0" />
                     <span>{t.trainer.switchToBranch}</span>
                   </button>
                 )}
@@ -1618,9 +1669,9 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={handleShowAnswerAfterMistake}
-                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                   >
-                    <Eye className="h-4 w-4 text-[#f7c631]" />
+                    <Eye className="h-4 w-4 shrink-0 text-[#f7c631]" />
                     <span>{t.trainer.showAnswer}</span>
                   </button>
                 )}
@@ -1629,9 +1680,9 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={handleContinueSparringAfterMistake}
-                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                   >
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4 shrink-0" />
                     <span>{t.trainer.sparringContinue}</span>
                   </button>
                 )}
@@ -1640,14 +1691,29 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={() => void handleSaveMistakeToPuzzles()}
-                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-black"
-                    title={t.explorer.savePuzzle}
+                    className={`btn-tactile flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-black ${
+                      puzzleSaved ? 'btn-green' : 'btn-slate'
+                    }`}
+                    title={puzzleSaved ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
                   >
                     {puzzleSaved ? (
-                      <Check className="h-4 w-4 text-[#81b64c]" />
+                      <Check className="h-4 w-4 shrink-0 text-white" strokeWidth={2.8} />
                     ) : (
-                      <BookmarkPlus className="h-4 w-4 text-[#ffa459]" />
+                      <BookmarkPlus className="h-4 w-4 shrink-0 text-[#ffa459]" strokeWidth={2.5} />
                     )}
+                    <span>
+                      {puzzleSaved
+                        ? lang === 'ru'
+                          ? 'В моих'
+                          : lang === 'uk'
+                            ? 'У моїх'
+                            : 'Saved'
+                        : lang === 'ru'
+                          ? 'В мои'
+                          : lang === 'uk'
+                            ? 'У мої'
+                            : 'Save'}
+                    </span>
                   </button>
                 )}
               </div>

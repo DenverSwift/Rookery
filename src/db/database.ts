@@ -64,7 +64,7 @@ export async function recordActivity(kind: 'drill' | 'puzzle'): Promise<UserStat
     return fresh;
   }
 
-  let nextStreak = existing.streakDays;
+  let nextStreak = Math.max(1, existing.streakDays);
   if (existing.lastActiveDate !== today) {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     nextStreak = existing.lastActiveDate === yesterday ? existing.streakDays + 1 : 1;
@@ -112,7 +112,7 @@ export async function savePuzzleOutcome(params: {
 
   const updated: UserStatsRecord = {
     key: 'global',
-    streakDays: existing?.streakDays ?? 1,
+    streakDays: existing?.streakDays ?? (params.solvedCleanly ? 1 : 0),
     lastActiveDate: today,
     totalDrillsCompleted: existing?.totalDrillsCompleted ?? 0,
     totalPuzzlesSolved: (existing?.totalPuzzlesSolved ?? 0) + (params.solvedCleanly ? 1 : 0),
@@ -136,7 +136,7 @@ export async function saveRushBestScore(score: number): Promise<number> {
   const best = Math.max(score, existing?.bestRushScore ?? 0);
   const updated: UserStatsRecord = {
     key: 'global',
-    streakDays: existing?.streakDays ?? 1,
+    streakDays: existing?.streakDays ?? (score > 0 ? 1 : 0),
     lastActiveDate: today,
     totalDrillsCompleted: existing?.totalDrillsCompleted ?? 0,
     totalPuzzlesSolved: existing?.totalPuzzlesSolved ?? 0,

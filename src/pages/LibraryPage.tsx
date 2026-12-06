@@ -229,7 +229,7 @@ export function LibraryPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h2 className="line-clamp-2 text-[18px] font-black leading-snug text-white">
+                        <h2 className="line-clamp-2 break-words text-[17px] font-black leading-snug text-white">
                           {localizeOpeningName(fam.id, fam.name, lang)}
                         </h2>
                         <button

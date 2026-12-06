@@ -16,6 +16,7 @@ interface CustomSelectProps {
   placeholder?: string;
   searchPlaceholder?: string;
   searchable?: boolean;
+  hideTriggerBadge?: boolean;
   accent?: 'green' | 'blue';
   className?: string;
 }
@@ -28,6 +29,7 @@ export function CustomSelect({
   placeholder = '',
   searchPlaceholder = 'Поиск...',
   searchable,
+  hideTriggerBadge = false,
   accent = 'green',
   className = '',
 }: CustomSelectProps) {
@@ -137,9 +139,11 @@ export function CustomSelect({
         }`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate">{selected?.label || placeholder}</span>
-          {selected?.badge && (
-            <span className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${accentBadge}`}>
+          <span className="min-w-0 truncate">{selected?.label || placeholder}</span>
+          {!hideTriggerBadge && selected?.badge && (
+            <span
+              className={`max-w-[42%] shrink-0 truncate rounded-md px-2 py-0.5 font-mono text-xs font-extrabold ${accentBadge}`}
+            >
               {selected.badge}
             </span>
           )}

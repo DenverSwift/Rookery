@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import {
   AlertTriangle,
   ArrowRight,
+  BookmarkPlus,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Lightbulb,
   Puzzle,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Trophy,
   XCircle,
@@ -137,6 +139,8 @@ export function PuzzlesPage() {
   const [familyFilter, setFamilyFilter] = useState<string>('all');
   const [themeFilter, setThemeFilter] = useState<PuzzleTheme | 'all'>('all');
   const [savedIdx, setSavedIdx] = useState(0);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [savedCurrent, setSavedCurrent] = useState(false);
 
   // Active puzzle solving state
   const [current, setCurrent] = useState<ActivePuzzle | null>(null);
@@ -228,6 +232,7 @@ export function PuzzlesPage() {
       setHoverArrow(null);
       suppressHoverRef.current = false;
       setRatingBadge(null);
+      setSavedCurrent(false);
 
       if (!puzzle) {
         setBoardFen('');
@@ -808,6 +813,43 @@ export function PuzzlesPage() {
     setSavedIdx(0);
   };
 
+  const isCurrentBookmarked = useMemo(() => {
+    if (savedCurrent) return true;
+    if (!current || tab !== 'rated') return false;
+    const savedId = `pack-${current.id}`;
+    return savedPuzzles.some((p) => p.id === savedId || p.fen === current.fen);
+  }, [current, savedCurrent, savedPuzzles, tab]);
+
+  const handleSaveCurrentToMyPuzzles = useCallback(async () => {
+    if (!current || tab !== 'rated') return;
+    const savedId = `pack-${current.id}`;
+    const famDisplay = localizeOpeningName(current.familyId, current.familyName, lang);
+    const firstUci = current.solutionMoves[0] ?? '';
+    const firstSan = firstUci ? uciToSan(current.fen, firstUci) ?? firstUci : '';
+    const record: CustomPuzzle = {
+      id: savedId,
+      title: famDisplay,
+      familyId: current.familyId,
+      familyName: current.familyName,
+      side: current.side,
+      setupFen: current.setupFen,
+      blunderUci: current.blunderUci,
+      fen: current.fen,
+      solutionMoves: current.solutionMoves,
+      solutionUci: firstUci,
+      solutionSan: firstSan,
+      rating: current.rating,
+      themes: current.themes,
+      source: 'explorer',
+      solvedCount: 0,
+      attempts: 0,
+      createdAt: Date.now(),
+    };
+    await db.puzzles.put(record);
+    setSavedPuzzles((prev) => [record, ...prev.filter((p) => p.id !== savedId)]);
+    setSavedCurrent(true);
+  }, [current, lang, tab]);
+
   const handleReviewMissedFromRush = (item: PuzzlePackItem) => {
     setTab('rated');
     setRushPhase('idle');
@@ -1079,67 +1121,158 @@ export function PuzzlesPage() {
         ) : (
           /* === MODES: RATED ADAPTIVE PUZZLES & SAVED PUZZLES === */
           <>
-            {/* Opening & Theme Filters */}
-            <div className={`grid gap-2 ${tab === 'rated' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              <CustomSelect
-                value={familyFilter}
-                onChange={(val) => {
-                  setFamilyFilter(val);
-                  setSavedIdx(0);
-                }}
-                ariaLabel={t.puzzles.filterAll}
-                accent="blue"
-                searchable={availableFamilies.length > 8}
-                searchPlaceholder={t.library.searchPlaceholder}
-                options={[
-                  { value: 'all', label: t.puzzles.filterAll },
-                  ...availableFamilies.map(([id, name]) => ({
-                    value: id,
-                    label: localizeOpeningName(id, name, lang),
-                    searchText: getAllOpeningNameAliases(id, name),
-                  })),
-                ]}
-              />
+            {/* Mobile Compact Filter Toggle Bar (< lg) */}
+            {(tab === 'rated' || savedPuzzles.length > 0) && (
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                className="flex items-center justify-between gap-2 rounded-xl bg-[#181b22] px-3 py-2 text-left text-xs font-extrabold text-[#cbd5e1] lg:hidden"
+              >
+                <span className="min-w-0 truncate">
+                  {familyFilter === 'all'
+                    ? t.puzzles.filterAll
+                    : localizeOpeningName(
+                        familyFilter,
+                        availableFamilies.find(([id]) => id === familyFilter)?.[1] ?? familyFilter,
+                        lang,
+                      )}
+                  {tab === 'rated' && (
+                    <span className="text-[#8d99ae]">
+                      {' · '}
+                      {themeFilter === 'all' ? t.puzzles.filterAllThemes : t.puzzles.themes[themeFilter]}
+                    </span>
+                  )}
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-white">
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>
+                    {mobileFiltersOpen
+                      ? lang === 'ru'
+                        ? 'Скрыть'
+                        : lang === 'uk'
+                          ? 'Сховати'
+                          : 'Hide'
+                      : lang === 'ru'
+                        ? 'Фильтры'
+                        : lang === 'uk'
+                          ? 'Фільтри'
+                          : 'Filters'}
+                  </span>
+                </span>
+              </button>
+            )}
 
-              {tab === 'rated' && (
+            {/* Opening & Theme Filters (collapsible on mobile, always shown on desktop) */}
+            {(tab === 'rated' || savedPuzzles.length > 0) && (
+              <div
+                className={`${mobileFiltersOpen ? 'grid' : 'hidden'} gap-2 lg:grid ${
+                  tab === 'rated' ? 'grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
                 <CustomSelect
-                  value={themeFilter}
-                  onChange={(val) => setThemeFilter(val as PuzzleTheme | 'all')}
-                  ariaLabel={t.puzzles.filterAllThemes}
+                  value={familyFilter}
+                  onChange={(val) => {
+                    setFamilyFilter(val);
+                    setSavedIdx(0);
+                  }}
+                  ariaLabel={t.puzzles.filterAll}
                   accent="blue"
-                  searchable={false}
+                  searchable={availableFamilies.length > 8}
+                  searchPlaceholder={t.library.searchPlaceholder}
                   options={[
-                    { value: 'all', label: t.puzzles.filterAllThemes },
-                    ...ALL_THEMES.map((th) => ({
-                      value: th,
-                      label: t.puzzles.themes[th],
+                    { value: 'all', label: t.puzzles.filterAll },
+                    ...availableFamilies.map(([id, name]) => ({
+                      value: id,
+                      label: localizeOpeningName(id, name, lang),
+                      searchText: getAllOpeningNameAliases(id, name),
                     })),
                   ]}
                 />
-              )}
-            </div>
+
+                {tab === 'rated' && (
+                  <CustomSelect
+                    value={themeFilter}
+                    onChange={(val) => setThemeFilter(val as PuzzleTheme | 'all')}
+                    ariaLabel={t.puzzles.filterAllThemes}
+                    accent="blue"
+                    searchable={false}
+                    options={[
+                      { value: 'all', label: t.puzzles.filterAllThemes },
+                      ...ALL_THEMES.map((th) => ({
+                        value: th,
+                        label: t.puzzles.themes[th],
+                      })),
+                    ]}
+                  />
+                )}
+              </div>
+            )}
 
             {packLoading ? (
               <div className="flex flex-1 items-center justify-center rounded-2xl bg-[#1b1f27]">
                 <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#4aa3ff]/25 border-t-[#4aa3ff]" />
               </div>
             ) : !current ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-[#1b1f27] p-6 text-center">
-                <Puzzle className="h-12 w-12 text-[#4aa3ff]/50" />
-                <p className="max-w-xs text-sm font-extrabold text-[#98a4b8]">
-                  {tab === 'saved' ? t.puzzles.emptySaved : t.puzzles.emptyFilter}
-                </p>
-                {tab === 'rated' && (familyFilter !== 'all' || themeFilter !== 'all') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFamilyFilter('all');
-                      setThemeFilter('all');
-                    }}
-                    className="btn-tactile btn-green rounded-xl px-4 py-2 text-sm font-black"
-                  >
-                    {t.library.clearFilters}
-                  </button>
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl bg-[#1b1f27] p-6 text-center">
+                {tab === 'saved' ? (
+                  <>
+                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#2e261f] text-[#ffa459]">
+                      <BookmarkPlus className="h-7 w-7" strokeWidth={2.4} />
+                    </span>
+                    <div className="max-w-xs space-y-1.5">
+                      <h2 className="text-lg font-black text-white">
+                        {lang === 'ru'
+                          ? 'Личная коллекция пуста'
+                          : lang === 'uk'
+                            ? 'Особиста колекція порожня'
+                            : 'No saved puzzles yet'}
+                      </h2>
+                      <p className="text-[13.5px] font-bold leading-snug text-[#98a4b8]">
+                        {lang === 'ru'
+                          ? 'Нажимай оранжевую кнопку закладки «В мои» в Задачках, Дереве или после ошибки в Тренировке — позиция сохранится сюда.'
+                          : lang === 'uk'
+                            ? 'Натискай помаранчеву кнопку закладки «У мої» у Задачах, Дереві або після помилки у Тренуванні — позиція збережеться сюди.'
+                            : 'Tap the orange Bookmark button in Puzzles, Tree, or after a mistake in Trainer to save positions here for review.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('rated')}
+                        className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
+                      >
+                        <Puzzle className="h-4 w-4" />
+                        <span>
+                          {t.puzzles.curated} ({pack.length})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/explore/start')}
+                        className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
+                      >
+                        <GitBranch className="h-4 w-4 text-[#26c2a3]" />
+                        <span>{t.nav.explorer}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Puzzle className="h-12 w-12 text-[#4aa3ff]/50" />
+                    <p className="max-w-xs text-sm font-extrabold text-[#98a4b8]">{t.puzzles.emptyFilter}</p>
+                    {(familyFilter !== 'all' || themeFilter !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFamilyFilter('all');
+                          setThemeFilter('all');
+                        }}
+                        className="btn-tactile btn-green rounded-xl px-4 py-2 text-sm font-black"
+                      >
+                        {t.library.clearFilters}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
@@ -1147,7 +1280,7 @@ export function PuzzlesPage() {
                 {/* Puzzle Metadata Header (NO spoilers in title!) */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-3 py-1.5 text-xs font-black text-[#b0ec74]">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-3 py-1.5 text-xs font-black text-[#dce4f0]">
                       <SideIcon side={current.side} size="sm" />
                       <span>{localizeOpeningName(current.familyId, current.familyName, lang)}</span>
                     </span>
@@ -1161,12 +1294,46 @@ export function PuzzlesPage() {
                     )}
                   </div>
 
-                  {current.source === 'explorer' && (
+                  {tab === 'rated' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveCurrentToMyPuzzles()}
+                      disabled={isCurrentBookmarked}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
+                        isCurrentBookmarked
+                          ? 'bg-[#223225] text-[#b0ec74]'
+                          : 'bg-[#2e3442] text-[#dce4f0] hover:bg-[#384052] hover:text-white'
+                      }`}
+                      title={isCurrentBookmarked ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
+                    >
+                      {isCurrentBookmarked ? (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />
+                      ) : (
+                        <BookmarkPlus className="h-3.5 w-3.5 shrink-0 text-[#ffa459]" strokeWidth={2.5} />
+                      )}
+                      <span className="whitespace-nowrap">
+                        {isCurrentBookmarked
+                          ? lang === 'ru'
+                            ? 'В моих'
+                            : lang === 'uk'
+                              ? 'У моїх'
+                              : 'Saved'
+                          : lang === 'ru'
+                            ? 'В мои'
+                            : lang === 'uk'
+                              ? 'У мої'
+                              : 'Save'}
+                      </span>
+                    </button>
+                  )}
+
+                  {tab === 'saved' && (
                     <button
                       type="button"
                       onClick={() => void handleDeleteSaved(current.id)}
                       className="rounded-xl bg-[#2e3442] p-2 text-[#98a4b8] hover:bg-[#fa412d]/20 hover:text-[#fa412d]"
                       title={t.puzzles.deletePuzzle}
+                      aria-label={t.puzzles.deletePuzzle}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1241,21 +1408,21 @@ export function PuzzlesPage() {
                         </div>
                       )}
 
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={handleRetryWrong}
-                          className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black"
+                          className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                         >
-                          <RotateCcw className="h-4 w-4" strokeWidth={2.6} />
+                          <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.6} />
                           <span>{t.puzzles.retryMove}</span>
                         </button>
                         <button
                           type="button"
                           onClick={handleShowSolution}
-                          className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
+                          className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-black"
                         >
-                          <Eye className="h-4 w-4 text-[#f7c631]" />
+                          <Eye className="h-4 w-4 shrink-0 text-[#f7c631]" />
                           <span>{t.puzzles.showSolution}</span>
                         </button>
                       </div>
