@@ -55,6 +55,8 @@ export interface BriefingSlideStep {
 
 export interface BriefingMoveChallengeStep {
   kind: 'move_challenge';
+  /** Optional chapter badge for cognitive chunking (e.g. "Глава 1 · Построение Дракона") */
+  chapter?: TriText;
   title: TriText;
   prompt: TriText;
   voiceByCoach?: Partial<Record<CoachId, TriText>>;
@@ -62,6 +64,8 @@ export interface BriefingMoveChallengeStep {
   moves: string[];
   /** Optional move-by-move entrance animation before asking the user to move */
   animateFromPly?: number;
+  /** Non-spoiler visual arrows showing opponent threats or structural targets BEFORE the user moves */
+  threatArrows?: Array<{ from: string; to: string; tone: 'green' | 'blue' | 'orange' }>;
   /** Accepted SAN moves (first is canonical best/thematic move) */
   acceptedSans: string[];
   /** Optional follow-up moves animated right after the user plays the right move */
@@ -74,6 +78,10 @@ export interface BriefingMoveChallengeStep {
   solvedArrows?: Array<{ from: string; to: string; tone: 'green' | 'blue' | 'orange' }>;
   /** Optional concrete side-line proof unlocked after solving */
   proof?: LessonProofSpec;
+  /** Concise 1-sentence memory anchor ("Запомни: ...") shown on key checkpoints */
+  takeaway?: TriText;
+  /** Optional post-lesson 3-rule summary shown after completing the final step */
+  recapRules?: TriText[];
   explanation: TriText;
   solvedVoiceByCoach?: Partial<Record<CoachId, TriText>>;
   ctaLabel?: TriText;
@@ -103,6 +111,7 @@ export interface OpeningBriefingSpec {
 
 export interface ResolvedBriefingStep {
   kind: 'intro' | 'idea' | 'plan' | 'warning' | 'move_challenge' | 'quiz';
+  chapter?: string;
   title: string;
   narratorText?: string;
   voiceByCoach?: Partial<Record<CoachId, string>>;
@@ -122,6 +131,8 @@ export interface ResolvedBriefingStep {
   autoAdvance?: boolean;
   solvedRating?: 'best' | 'brilliant';
   proofDemo?: ResolvedProofDemo;
+  takeaway?: string;
+  recapRules?: string[];
   arrows: BoardArrow[];
   solvedArrows?: BoardArrow[];
   bullets?: string[];
@@ -2519,83 +2530,98 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
     side: 'black',
     handcrafted: true,
     tagline: {
-      en: 'Interactive Dragon masterclass — from the opening center trade to the iconic exchange sacrifice',
-      uk: 'Інтерактивний розбір Дракона — від розміну в центрі до фірмової жертви якості',
-      ru: 'Интерактивный разбор Дракона — от размена в центре до фирменной жертвы качества',
+      en: 'Step-by-step Sicilian Dragon masterclass — play every single move from move 5 to move 15',
+      uk: 'Покроковий розбір Варіанта дракона — зіграй кожен хід від 5-го до 15-го власноруч',
+      ru: 'Пошаговый разбор Варианта дракона — сыграй каждый ход от 5-го до 15-го своими руками',
     },
     steps: [
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Dragon',
+          uk: 'Глава 1 · Побудова Дракона',
+          ru: 'Глава 1 · Построение Дракона',
+        },
         title: {
           en: 'Asymmetric Center Trade & Dragon Setup',
           uk: 'Асиметричний розмін і старт Дракона',
           ru: 'Асимметричный размен и старт Дракона',
         },
         prompt: {
-          en: 'After 3...cxd4 you swap a flank pawn for White’s central pawn and open the c-file, while White leads in development — so passive play gets punished. Launch the Dragon by opening the long diagonal for your dark-squared bishop!',
-          uk: 'Після 3...cxd4 ти міняєш флангового пішака на центрального й відкриваєш лінію c, але білі швидше розвиваються — чекати не можна. Запускай Дракона: відкрий велику чорну діагональ для слона!',
-          ru: 'После 3...cxd4 ты меняешь фланговую пешку на центральную и открываешь линию c, но белые быстрее развиваются — пасивно играть нельзя. Запускай Дракона: открой большую диагональ для чернопольного слона!',
+          en: 'After 3...cxd4 you traded a flank pawn for White’s center pawn and opened the c-file (blue arrow). White develops faster, so passive play fails — open the long dark diagonal for your Dragon bishop!',
+          uk: 'Після 3...cxd4 ти поміняв флангового пішака на центрального й відкрив лінію c (синя стрілка). Білі швидше розвиваються, тому потрібна активна схема — відкрий велику діагональ для слона!',
+          ru: 'После 3...cxd4 ты обменял фланговую пешку на центральную и открыл полуоткрытую линию c (синяя стрелка). Белые обгоняют в развитии, поэтому сидеть в защите нельзя — открой большую диагональ для слона!',
         },
         voiceByCoach: {
           borg: {
-            en: 'Watch! After 3...cxd4 you swap side stick for White’s middle stick and open c-road! Now push g-pawn one step — open cave on g7 for sneaky bishop!',
-            uk: 'Дивись! Після 3...cxd4 у тебе відкрита дорога по лінії c! Тепер штовхай пішака g на крок — відкрий печеру на g7 для слона!',
-            ru: 'Смотри! После 3...cxd4 у тебя открыта дорога по линии c! Теперь толкай пешку g на шаг вперёд — открой пещеру на g7 для нашего хитрого слона!',
+            en: 'Look! After 3...cxd4 you got open c-road! Now push g-pawn one step — dig warm cave on g7 for sneaky bishop!',
+            uk: 'Дивись! Після 3...cxd4 у тебе відкрита дорога по лінії c! Штовхай пішака g на крок — відкрий печеру на g7 для слона!',
+            ru: 'Смотри! После 3...cxd4 у тебя открыта дорога по линии c! Теперь толкай пешку g на шаг вперёд — вырой пещеру на g7 для хитрого слона!',
           },
           lera: {
-            en: 'After 3...cxd4 you traded a flank pawn for White’s center and opened the c-file highway! White develops faster though — open the long diagonal on g7 right now!',
-            uk: 'Після 3...cxd4 ти виміняв флангового пішака на центр і відкрив шосе c! Не гальмуй — відкривай будиночок для слона на g7 прямо зараз!',
-            ru: 'После 3...cxd4 ты обменял боковую пешку на центральную и открыл шоссе по линии c! Но белые быстрые — открывай домик для слона на g7 прямо на доске!',
+            en: 'After 3...cxd4 you swapped a flank pawn for White’s center and opened the c-file highway! White develops fast though — open the long diagonal on g7 right now!',
+            uk: 'Після 3...cxd4 ти виміняв флангового пішака на центр і відкрив шосе c! Не спи — відкривай домік для слона на g7!',
+            ru: 'После 3...cxd4 ты обменял боковую пешку на центральную и открыл шоссе по линии c! Белые быстрые — открывай домик для слона на g7 прямо сейчас!',
           },
           flencher: {
-            en: 'Pay attention. After 3...cxd4 you hold an extra central pawn and the half-open c-file, while White leads in development. Don’t drag — open the long dark diagonal right now.',
-            uk: 'Уважно. Після 3...cxd4 у тебе зайвий центральний пішак і лінія c, але в білих темп. Не гальмуй — відкривай велику діагональ просто зараз.',
-            ru: 'Смотри внимательно. После 3...cxd4 у тебя лишняя центральная пешка и полуоткрытая линия c, но у белых темп в развитии. Не тормози — открывай большую диагональ прямо сейчас.',
+            en: 'After 3...cxd4 you hold an extra central pawn and the c-file, while White holds a lead in development. Don’t stall — open the long dark diagonal now.',
+            uk: 'Після 3...cxd4 у тебе зайвий центральний пішак і лінія c, але в білих темп. Не гальмуй — відкривай велику діагональ просто зараз.',
+            ru: 'После 3...cxd4 у тебя лишняя центральная пешка и линия c, но у белых темп. Не тормози — открывай большую диагональ прямо сейчас.',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3'],
         animateFromPly: 0,
+        threatArrows: [
+          { from: 'c8', to: 'c1', tone: 'blue' },
+          { from: 'd6', to: 'd5', tone: 'blue' },
+        ],
         acceptedSans: ['g6'],
         afterSolveSans: ['Be3'],
         autoAdvance: true,
         explanation: {
-          en: 'White immediately answers 6. Be3 — the Yugoslav Attack begins.',
-          uk: 'Білі одразу відповідають 6. Сe3 — починається Югославська атака.',
+          en: 'White immediately answers 6. Be3 — aiming straight at your kingside.',
+          uk: 'Білі одразу відповідають 6. Сe3 — починають Югославську атаку.',
           ru: 'Белые сразу отвечают 6. Сe3 — начинается Югославская атака.',
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Dragon',
+          uk: 'Глава 1 · Побудова Дракона',
+          ru: 'Глава 1 · Построение Дракона',
+        },
         title: {
           en: 'Unleash the Dragon Bishop',
           uk: 'Слон виходить на велику діагональ',
           ru: 'Слон выходит на большую диагональ',
         },
         prompt: {
-          en: 'White immediately developed 6. Be3 to build the Yugoslav battery against your kingside. Complete the fianchetto on g7 and watch why White is forced to guard g4 next.',
-          uk: 'Білі одразу вивели 6. Сe3, готуючи югославську батарею. Завершуй фіанкетто на g7 — і дивись, чому білі одразу змушені захищати g4.',
-          ru: 'Белые сразу вывели 6. Сe3, готовя югославскую батарею. Завершай фианкетто на g7 — и посмотри, почему белые обязаны защитить поле g4.',
+          en: 'White answered 6. Be3 (orange arrow) preparing to trade off your future kingside defender. Put your bishop on the long diagonal now — and watch why White is forced to defend g4 next.',
+          uk: 'Білі відповіли 6. Сe3 (помаранчева стрілка), готуючи обмін твого майбутнього захисника. Став слона на велику діагональ — і дивись, чому білі одразу змушені захищати g4.',
+          ru: 'Белые вывели 6. Сe3 (оранжевая стрелка), готовя будущий размен твоего главного защитника. Ставь слона на большую диагональ — и посмотри, почему белые обязаны сразу прикрыть g4.',
         },
         voiceByCoach: {
           borg: {
-            en: 'White put bishop out with 6. Be3 to fight you! Put your dark sniper in g7 cave right now!',
-            uk: 'Білі вивели 6. Сe3! Став свого слона-снайпера в печеру g7 просто зараз!',
+            en: 'White put bishop out with 6. Be3 to hunt your king! Put your dark sniper in g7 cave right now!',
+            uk: 'Білі вивели 6. Сe3! Заводь нашого слона-снайпера в печеру g7 просто зараз!',
             ru: 'Белые вывели 6. Сe3! Заводи нашего слона-снайпера в пещеру g7 прямо сейчас!',
           },
           lera: {
-            en: 'White answered 6. Be3 right away — Yugoslav Attack time! Drop your bishop on g7 like a cat on a high shelf.',
-            uk: 'Білі одразу відповіли 6. Сe3 — почалась Югославська атака! Став слона на g7!',
-            ru: 'Белые сразу ответили 6. Сe3 — начинается Югославская атака! Сажай слона на g7, как кота на шкаф.',
+            en: 'White answered 6. Be3 right away — Yugoslav Attack incoming! Park your bishop on g7 so it controls the whole diagonal.',
+            uk: 'Білі одразу відповіли 6. Сe3 — Югославська атака! Паркуй слона на g7, щоб тримати всю діагональ.',
+            ru: 'Белые сразу ответили 6. Сe3 — идёт Югославская атака! Сажай слона на g7, пусть простреливает всю диагональ.',
           },
           flencher: {
-            en: 'White answered 6. Be3 — the Yugoslav Attack starts here. Complete the fianchetto on g7. Now.',
-            uk: 'Білі відповіли 6. Сe3 — Югославська атака почалась. Став слона на g7. Швидко.',
+            en: 'White played 6. Be3 aiming for your dark squares. Complete the fianchetto on g7. Now.',
+            uk: 'Білі зіграли 6. Сe3. Завершуй фіанкетто на g7. Швидко.',
             ru: 'Белые ответили 6. Сe3 — начинается Югославская атака. Ставь слона на g7. Без задержек.',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3'],
+        threatArrows: [{ from: 'e3', to: 'h6', tone: 'orange' }],
         acceptedSans: ['Bg7'],
-        afterSolveSans: ['f3', 'O-O', 'Qd2', 'Nc6'],
+        afterSolveSans: ['f3'],
         solvedArrows: [
           { from: 'g7', to: 'b2', tone: 'green' },
           { from: 'f3', to: 'g4', tone: 'orange' },
@@ -2613,115 +2639,310 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
             { from: 'e3', to: 'h6', tone: 'orange' },
           ],
           caption: {
-            en: 'Without 7. f3, Black immediately leaps 7...Ng4! and trades off White’s vital e3-bishop — killing the kingside attack before it starts.',
-            uk: 'Без 7. f3 чорні одразу стрибають 7...Кg4! і розмінюють головного слона e3 — атака на короля помирає на старті.',
+            en: 'Without 7. f3, Black immediately jumps 7...Ng4! and eliminates White’s vital e3-bishop — killing their kingside attack before it even begins.',
+            uk: 'Без 7. f3 чорні одразу стрибають 7...Кg4! і вибивають головного слона e3 — атака білих гине на старті.',
             ru: 'Без 7. f3 чёрные сразу прыгают 7...Кg4! и выбивают главного слона e3 — белые теряют пару слонов и идею атаки на короля.',
           },
         },
+        takeaway: {
+          en: 'White spends a full tempo on 7. f3 solely to block 7...Ng4! — if an opponent ever skips it, punish them immediately.',
+          uk: 'Білі витрачають цілий темп на 7. f3 лише щоб не пустити 7...Кg4! — якщо суперник пропустить цей хід, карай одразу.',
+          ru: 'Белые тратят целый ход на 7. f3 только ради защиты от 7...Кg4! — если в партии соперник пропустит f3, сразу прыгай конём.',
+        },
         explanation: {
-          en: 'Watch the pieces flow onto the board: White plays 7. f3 specifically to stop your knight jump, then both sides finish development. Tap below to see what happens if White skips it.',
-          uk: 'Дивись на розстановку: білі грають 7. f3 саме проти стрибка коня на g4, після чого сторони завершують розвиток. Кнопка нижче покаже, що буде без цього ходу.',
-          ru: 'Смотри на расстановку: белые играют 7. f3 именно против прыжка коня на g4, после чего стороны готовы к бою. Кнопка ниже покажет на доске, что случится без этого хода.',
+          en: 'See why White stopped developing to play 7. f3? Without it your knight leaps onto g4 and removes their bishop! Check the sideline below — or castle kingside right on the board to keep going.',
+          uk: 'Бачиш, чому білі зупинили розвиток і зіграли 7. f3? Без нього твій кінь стрибає на g4 і знімає слона! Глянь доказ нижче — або одразу рокіруйся на дошці.',
+          ru: 'Видишь, зачем белые остановили развитие ради 7. f3? Без него твой конь прыгает на g4 и забирает их слона! Можешь посмотреть доказательство ниже — или сразу рокироваться на доске.',
         },
         solvedVoiceByCoach: {
           borg: {
-            en: 'Bishop on g7! White scared of horse jump to g4 so White push 7. f3. Tap below to see horse bonk e3!',
-            uk: 'Слон на g7! Білі бояться стрибка коня на g4 і грають 7. f3. Тисни нижче — побачиш, як кінь зносить слона!',
-            ru: 'Слон на g7! Белые боятся прыжка коня на g4, поэтому играют 7. f3. Жми ниже — увидишь, как конь сносит слона!',
+            en: 'Bishop on g7! White scared of horse jump to g4 so White push 7. f3. Tap below to see why, or hide your king in castle right now!',
+            uk: 'Слон на g7! Білі бояться стрибка коня на g4 і грають 7. f3. Глянь нижче або ховай короля в рокіровку!',
+            ru: 'Слон на g7! Белые испугались прыжка коня на g4 и сыграли 7. f3. Жми ниже посмотреть почему — или сразу прячь короля в рокировку на доске!',
           },
           lera: {
-            en: 'Nice! Notice 7. f3 isn’t random — without it your knight jumps to g4 and eats that e3-bishop. Tap below to watch it live!',
-            uk: 'Клас! 7. f3 не випадковий — без нього твій кінь стрибає на g4 і знімає слона e3. Глянь нижче!',
-            ru: 'Чётко! Заметь: 7. f3 не просто так — без него твой конь прыгает на g4 и забирает слона e3. Можешь посмотреть вживую по кнопке ниже!',
+            en: 'Nice! Notice 7. f3 isn’t random — without it you leap to g4 and eat that bishop. Watch it below if you want, or castle right on the board!',
+            uk: 'Клас! 7. f3 не випадковий — без нього ти стрибаєш на g4 і знімаєш слона. Глянь нижче або одразу рокіруйся!',
+            ru: 'Чётко! 7. f3 не просто так — без него твой конь прыгает на g4 и съедает слона. Можешь проверить ниже или сразу делать рокировку на доске!',
           },
           flencher: {
-            en: 'Now you see why White plays 7. f3 — not to look pretty, but to stop 7...Ng4!. Verify the refutation below if you doubt it.',
-            uk: 'Ось навіщо білим 7. f3 — щоб не пустити 7...Кg4!. Перевір спростування нижче.',
-            ru: 'Видишь, зачем белым 7. f3? Не для красоты, а чтобы не пустить 7...Кg4!. Нажми ниже, если хочешь увидеть конкретное наказание.',
+            en: 'Now you see why White plays 7. f3 — to prevent 7...Ng4!. Verify the refutation below if you doubt it, or castle immediately.',
+            uk: 'Ось навіщо білим 7. f3 — щоб не пустити 7...Кg4!. Перевір нижче або одразу рокіруйся.',
+            ru: 'Видишь, зачем белым 7. f3? Чтобы не пустить 7...Кg4!. Проверь доказательство ниже или сразу рокируйся на доске.',
           },
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Dragon',
+          uk: 'Глава 1 · Побудова Дракона',
+          ru: 'Глава 1 · Построение Дракона',
+        },
         title: {
-          en: 'Opposite Castling: Seize the c-File',
-          uk: 'Різносторонні рокіровки: захопи лінію c',
-          ru: 'Разносторонние рокировки: захвати линию c',
+          en: 'Tuck the King Away',
+          uk: 'Ховаємо короля в рокіровку',
+          ru: 'Уводим короля в рокировку',
         },
         prompt: {
-          en: 'White just castled queenside! Their king sits right on c1 — bring your rook onto the half-open file to X-ray both their bishop and king.',
-          uk: 'Білі щойно пішли в довгу рокіровку! Їхній король прямо на c1 — став туру на напіввідкриту лінію під рентген на слона й короля.',
-          ru: 'Белые только что ушли в длинную рокировку! Их король встал прямо под рентген на c1 — бросай ладью на полуоткрытую линию, атакуя ферзевый фланг.',
+          en: 'Your bishop guards the kingside fortress and White spent a move on 7. f3. Before launching any counterplay in the center or on the c-file, get your king safe.',
+          uk: 'Слон уже прикриває королівський фланг, а білі витратили хід на 7. f3. Перш ніж починати контргру, надійно сховай короля.',
+          ru: 'Слон уже прикрывает королевский фланг, а белые потратили темп на 7. f3. Прежде чем начинать контригру, убери короля из центра.',
         },
         voiceByCoach: {
           borg: {
-            en: 'White king hide on c1! Put big tower on c-road right now — aim straight at king!',
+            en: 'Hide king in warm cave now! Safe king first, big bonk later!',
+            uk: 'Ховай короля в печеру! Спочатку безпека, потім битва!',
+            ru: 'Прячь короля в тёплую пещеру! Сначала безопасность, потом драка!',
+          },
+          lera: {
+            en: 'King safety time! Castle kingside so your f8-rook is ready to join the fight.',
+            uk: 'Час сховати короля! Рокіруйся, щоб підключити туру.',
+            ru: 'Время спрятать короля! Делай короткую рокировку, чтобы подключить ладью.',
+          },
+          flencher: {
+            en: 'Don’t leave your king sitting in the center. Castle now.',
+            uk: 'Не залишай короля в центрі. Рокіруйся.',
+            ru: 'Не оставляй короля в центре. Рокируйся прямо сейчас.',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3'],
+        acceptedSans: ['O-O'],
+        afterSolveSans: ['Qd2'],
+        autoAdvance: true,
+        explanation: {
+          en: 'White completes the queen+bishop battery with 8. Qd2.',
+          uk: 'Білі вибудовують батарею ферзь+слон ходом 8. Фd2.',
+          ru: 'Белые выстраивают батарею ферзь+слон ходом 8. Фd2.',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Dragon',
+          uk: 'Глава 1 · Побудова Дракона',
+          ru: 'Глава 1 · Построение Дракона',
+        },
+        title: {
+          en: 'Bring Your Queenside Knight Out',
+          uk: 'Підключаємо ферзевого коня',
+          ru: 'Подключаем ферзевого коня',
+        },
+        prompt: {
+          en: 'White just played 8. Qd2 — their battery is aimed at h6 (orange arrow) and queenside castling is next. Develop your queenside knight to its active central square, keeping an eye on d4 and e5.',
+          uk: 'Білі зіграли 8. Фd2 — батарея націлена на h6 (помаранчева стрілка), далі буде довга рокіровка. Виведи ферзевого коня на активне поле в центрі.',
+          ru: 'Белые сыграли 8. Фd2 — батарея нацелена на h6 (оранжевая стрелка), дальше пойдёт длинная рокировка. Выводи ферзевого коня на активное поле с прицелом на d4 и e5.',
+        },
+        voiceByCoach: {
+          borg: {
+            en: 'White line up queen + bishop! Bring your sleepy left horse out to fight middle!',
+            uk: 'Білі вишикували ферзя зі слоном! Виводь сонного лівого коня в центр!',
+            ru: 'Белые выстроили ферзя со слоном! Выводи левого коня в бой за центр!',
+          },
+          lera: {
+            en: 'White built their scary queen+bishop laser with 8. Qd2! Don’t panic — develop your b8-knight to c6 to build our counterplay.',
+            uk: 'Білі зібрали батарею 8. Фd2! Без паніки — виводь коня на c6!',
+            ru: 'Белые собрали батарею 8. Фd2! Без паники — выводи коня на c6, начинаем готовить контригру.',
+          },
+          flencher: {
+            en: 'White played 8. Qd2. Develop your queenside knight to c6 — every piece must work.',
+            uk: 'Білі зіграли 8. Фd2. Виводь коня на c6 — кожна фігура має працювати.',
+            ru: 'Белые сыграли 8. Фd2. Выводи коня на c6 — ни одна фигура не должна спать.',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2'],
+        threatArrows: [{ from: 'd2', to: 'h6', tone: 'orange' }],
+        acceptedSans: ['Nc6'],
+        afterSolveSans: ['Bc4'],
+        autoAdvance: true,
+        explanation: {
+          en: 'White claims the a2–g8 diagonal with 9. Bc4.',
+          uk: 'Білі займають діагональ ходом 9. Сc4.',
+          ru: 'Белые захватывают диагональ ходом 9. Сc4.',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite-Side Race',
+          uk: 'Глава 2 · Зустрічна гонка',
+          ru: 'Глава 2 · Встречная гонка',
+        },
+        title: {
+          en: 'Connect Your Rooks First',
+          uk: 'З’єднуємо тури перед боєм',
+          ru: 'Соединяем ладьи перед боем',
+        },
+        prompt: {
+          en: 'White developed 9. Bc4 taking the diagonal toward f7 (orange arrow). Don’t rush to trade on d4 — simply develop your light-squared bishop so your rook can immediately jump to the c-file.',
+          uk: 'Білі вивели 9. Сc4 на діагональ проти f7 (помаранчева стрілка). Не поспішай бити на d4 — виведи білопольного слона, щоб звільнити дорогу турі на лінію c.',
+          ru: 'Белые вывели 9. Сc4 с прицелом на f7 (оранжевая стрелка). Не спеши меняться на d4 — спокойно выведи белопольного слона, чтобы сразу открыть дорогу ладье на линию c.',
+        },
+        voiceByCoach: {
+          borg: {
+            en: 'White put second bishop on c4! Move your last sleepy bishop out so big tower can run to c8!',
+            uk: 'Білі вивели слона на c4! Виводь останнього слона, щоб башта змогла вийти на лінію c!',
+            ru: 'Белые вывели слона на c4! Выводи последнего слона на d7, чтобы освободить дорогу для башни!',
+          },
+          lera: {
+            en: 'White played 9. Bc4. Only one minor piece left on the back rank — tuck your c8-bishop onto d7 so your rooks connect!',
+            uk: 'Білі зіграли 9. Сc4. Залишилась одна легка фігура — виводь слона на d7, з’єднуй тури!',
+            ru: 'Белые сыграли 9. Сc4. Осталась последняя лёгкая фигура — ставь слона на d7 и соединяй ладьи!',
+          },
+          flencher: {
+            en: '9. Bc4. Clear your back rank with your light-squared bishop so the a8-rook can enter the c-file.',
+            uk: '9. Сc4. Звільняй останню лінію слоном на d7, щоб тура вийшла на c8.',
+            ru: '9. Сc4. Выводи слона на d7 и соединяй ладьи — хватит держать ладью a8 взаперти.',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4'],
+        threatArrows: [{ from: 'c4', to: 'f7', tone: 'orange' }],
+        acceptedSans: ['Bd7'],
+        afterSolveSans: ['O-O-O'],
+        autoAdvance: true,
+        explanation: {
+          en: 'White castles long (10. O-O-O) — opposite-side castling means a full-speed race!',
+          uk: 'Білі рокіруються в довгу (10. 0-0-0) — починається гонка атак!',
+          ru: 'Белые ушли в длинную рокировку (10. 0-0-0) — начинается встречная гонка!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite-Side Race',
+          uk: 'Глава 2 · Зустрічна гонка',
+          ru: 'Глава 2 · Встречная гонка',
+        },
+        title: {
+          en: 'Seize the c-File With Tempo',
+          uk: 'Захопи лінію c із темпом',
+          ru: 'Захвати линию c с темпом',
+        },
+        prompt: {
+          en: 'White just castled queenside! Their king landed right on c1 and their c4-bishop sits undefended by pawns (blue arrow). Put your rook on the half-open c-file to threaten a winning X-ray tactic!',
+          uk: 'Білі щойно пішли в довгу рокіровку! Їхній король на c1, а слон на c4 не захищений пішаком (синя стрілка). Став туру на напіввідкриту лінію c під рентген!',
+          ru: 'Белые только что ушли в длинную рокировку! Их король встал прямо на c1, а слон на c4 не защищён пешкой (синяя стрелка). Ставь ладью на полуоткрытую линию c под рентген!',
+        },
+        voiceByCoach: {
+          borg: {
+            en: 'White king hide on c1! Put big tower on c-road right now — aim straight at king and bishop!',
             uk: 'Білий король сховався на c1! Став велику башту на лінію c прямо проти короля!',
-            ru: 'Белый король спрятался на c1! Ставь большую башню на дорогу c прямо против короля!',
+            ru: 'Белый король спрятался на c1! Ставь большую башню на дорогу c прямо против короля и слона!',
           },
           lera: {
             en: 'Ooh, White castled queenside! That means it’s a race — park your rook on the c-file right opposite their king!',
-            uk: 'Ого, білі пішли в довгу рокіровку! Починається гонка — став туру на лінію c навпроти короля!',
-            ru: 'Оп, белые ушли в длинную! Начинается гонка — паркуй ладью на линию c прямо напротив их короля!',
+            uk: 'Ого, білі пішли в довгу! Паркуй туру на лінію c прямо навпроти короля!',
+            ru: 'Оп, белые ушли в длинную! Паркуй ладью на линию c прямо напротив их короля и слона!',
           },
           flencher: {
-            en: 'White castled queenside. Every single tempo decides the game now. Put your rook on the c-file.',
-            uk: 'Білі рокірувалися в довгу. Тепер кожен темп вирішує партію. Став туру на лінію c.',
-            ru: 'Белые ушли в длинную рокировку. Теперь каждый темп решает исход партии. Ладью на линию c. Быстро.',
+            en: 'White castled queenside. Every tempo decides the game now. Put your rook on the c-file.',
+            uk: 'Білі в довгій рокіровці. Тепер кожен темп вирішує партію. Став туру на лінію c.',
+            ru: 'Белые ушли в длинную. Теперь каждый темп решает исход партии. Ладью на линию c. Быстро.',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O'],
-        animateFromPly: 16,
+        threatArrows: [{ from: 'c8', to: 'c1', tone: 'blue' }],
         acceptedSans: ['Rc8'],
         afterSolveSans: ['Bb3'],
         autoAdvance: true,
         explanation: {
-          en: 'Your rook X-ray forces White to spend a tempo retreating 11. Bb3.',
-          uk: 'Рентген тури змушує білих витратити темп на 11. Сb3.',
-          ru: 'Рентген ладьи заставляет белых потратить темп на отступление 11. Сb3.',
+          en: 'Your rook X-ray forced White to waste a tempo retreating 11. Bb3!',
+          uk: 'Рентген тури змусив білих витратити темп на 11. Сb3!',
+          ru: 'Рентген ладьи заставил белых потратить темп на отступление 11. Сb3!',
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite-Side Race',
+          uk: 'Глава 2 · Зустрічна гонка',
+          ru: 'Глава 2 · Встречная гонка',
+        },
         title: {
-          en: 'Clear the c-File & Reroute the Knight',
-          uk: 'Відкрий лінію c і переведи коня',
-          ru: 'Открой линию c и переведи коня',
+          en: 'Unblock the Rook & Aim for c4',
+          uk: 'Відкрий туру і націль коня на c4',
+          ru: 'Открой ладью и нацель коня на c4',
         },
         prompt: {
-          en: 'Your rook X-ray forced 11. Bb3! Now your own c6-knight blocks the c-file — reroute the knight to e5 heading for c4 while unleashing your rook.',
-          uk: 'Рентген тури змусив білих відступити 11. Сb3! Тепер твій же кінь на c6 перекриває лінію c — переведи його на e5 із прицілом на c4.',
-          ru: 'Рентген ладьи заставил белых потратить темп на 11. Сb3! Теперь твой же конь на c6 перекрывает линию c — переведи его в центр с идеей прыжка на c4.',
+          en: 'Nice — your rook forced White to retreat 11. Bb3! Notice one bottleneck: your own c6-knight blocks your c8-rook. Reroute that knight toward c4 (blue arrow) while clearing the c-file!',
+          uk: 'Чудово — твоя тура змусила білих відійти 11. Сb3! Але твій же кінь на c6 перекриває лінію c. Переведи його в центр із прицілом на c4 (синя стрілка)!',
+          ru: 'Отлично — твоя ладья заставила белых потратить темп на 11. Сb3! Но твой же конь на c6 сейчас перекрывает линию c. Переведи его в центр с прицелом на c4 (синяя стрелка)!',
         },
         voiceByCoach: {
           borg: {
-            en: 'BOOM! White bishop ran away with 11. Bb3! Now your horse on c6 block your own tower — jump horse to e5 so tower see c3!',
-            uk: 'БУМ! Білий слон утік 11. Сb3! Тепер кінь на c6 заважає твоїй турі — стрибай конем на e5!',
-            ru: 'БУМ! Белый слон убежал 11. Сb3! Теперь конь на c6 мешает твоей же башне — прыгай им на e5, чтобы башня видела c3!',
+            en: 'BOOM! White bishop ran away with 11. Bb3! Now your c6-horse block your own tower — jump horse to e5!',
+            uk: 'БУМ! Слон утік 11. Сb3! Тепер кінь c6 заважає башті — стрибай конем на e5!',
+            ru: 'БУМ! Белый слон убежал 11. Сb3! Теперь конь на c6 мешает твоей же башне — прыгай конём на e5!',
           },
           lera: {
-            en: 'Nice, you forced 11. Bb3! Now your c6-knight is literally standing in your rook’s way — hop it to e5 heading for c4!',
-            uk: 'Клас, ти змусив 11. Сb3! Тепер кінь на c6 перегородив дорогу турі — стрибай на e5 з прицілом на c4!',
-            ru: 'Чётко, ты заставил их отойти 11. Сb3! Теперь конь на c6 перегородил дорогу твоей ладье — прыгай им на e5 с прицелом на c4!',
+            en: 'Yes, you forced 11. Bb3! Now your c6-knight is literally standing in your rook’s way — hop it to e5 heading for c4!',
+            uk: 'Є, ти змусив 11. Сb3! Тепер кінь на c6 стоїть на дорозі тури — стрибай на e5!',
+            ru: 'Чётко, ты заставил их отойти 11. Сb3! Теперь конь на c6 перегородил дорогу твоей ладье — прыгай им на e5!',
           },
           flencher: {
-            en: 'Good — you forced them to bleed a tempo on 11. Bb3. Now your knight on c6 is choking your own rook. Clear the c-file and aim for c4.',
-            uk: 'Добре — ти змусив їх витратити темп на 11. Сb3. Тепер кінь на c6 душить власну туру. Звільни лінію c.',
-            ru: 'Хорошо — ты заставил их потратить темп на 11. Сb3. Теперь конь на c6 душит твою же ладью. Освободи линию c и нацель коня на c4.',
+            en: 'Good — they bled a tempo on 11. Bb3. Now your c6-knight is choking your own rook. Clear the c-file via e5.',
+            uk: 'Добре — витратили темп на 11. Сb3. Тепер кінь c6 душить туру. Звільни лінію c через e5.',
+            ru: 'Хорошо — потратили темп на 11. Сb3. Теперь твой конь на c6 душит твою же ладью. Освободи линию c через e5.',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3'],
+        threatArrows: [{ from: 'e5', to: 'c4', tone: 'blue' }],
         acceptedSans: ['Ne5'],
-        afterSolveSans: ['h4', 'h5', 'Bh6', 'Bxh6', 'Qxh6'],
-        solvedArrows: [
-          { from: 'c8', to: 'c3', tone: 'orange' },
-          { from: 'e5', to: 'c4', tone: 'green' },
+        afterSolveSans: ['h4'],
+        autoAdvance: true,
+        explanation: {
+          en: 'White launches their kingside pawn storm with 12. h4!',
+          uk: 'Білі запускають штурм королівського флангу ходом 12. h4!',
+          ru: 'Белые запускают штурм твоего короля ходом 12. h4!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · Soltis & The Sacrifice',
+          uk: 'Глава 3 · Солтіс і вирішальний удар',
+          ru: 'Глава 3 · Солтис и решающий удар',
+        },
+        title: {
+          en: 'The Soltis Brake: Halt the h-Pawn!',
+          uk: 'Прийом Солтіса: зупини штурм!',
+          ru: 'Приём Солтиса: останови таран!',
+        },
+        prompt: {
+          en: 'CRITICAL MOMENT! White just pushed 12. h4 intending to smash g6 and rip open the h-file (orange arrows). Don’t ignore this threat — physically slam the brakes on White’s h-pawn right now!',
+          uk: 'КРИТИЧНИЙ МОМЕНТ! Білі пішли 12. h4 і хочуть пробити g6 та відкрити лінію h (помаранчеві стрілки). Не ігноруй загрозу — фізично зупини білого пішака h прямо зараз!',
+          ru: 'КРИТИЧЕСКИЙ МОМЕНТ! Белые пошли 12. h4 и хотят пробить зацепку g6, вскрыв линию h под мат (оранжевые стрелки). Не игнорируй угрозу — поставь физический стоп-кран на линии h!',
+        },
+        voiceByCoach: {
+          borg: {
+            en: 'DANGER! White push 12. h4 want smash your cave open! Push your own h-pawn TWO steps — build brick wall!',
+            uk: 'НЕБЕЗПЕКА! Білі пішли 12. h4! Штовхай свого пішака h на два кроки — став стіну!',
+            ru: 'ОПАСНОСТЬ! Белые толкнули 12. h4 и хотят разбить твою пещеру! Двигай свою пешку h на два шага — ставь стену!',
+          },
+          lera: {
+            en: 'Hold everything! White just launched 12. h4 to pry open your king! Slam the brakes on that pawn right now with your own h-pawn!',
+            uk: 'Стій! Білі пішли 12. h4 відкривати твого короля! Жорстко загальмуй їх своїм пішаком h!',
+            ru: 'Стоп! Белые запустили 12. h4, чтобы вскрыть твоего короля! Жёстко поставь тормоз своей пешкой h прямо сейчас!',
+          },
+          flencher: {
+            en: 'Wake up! 12. h4 threatens to tear your kingside apart. Ignore it and you get mated in ten moves. Block the h-file NOW.',
+            uk: 'Прокинься! 12. h4 розірве твого короля. Блокуй лінію h прямо зараз.',
+            ru: 'Проснись! 12. h4 сейчас вскроет твоего короля под мат. Блокируй линию h ПРЯМО СЕЙЧАС.',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4'],
+        threatArrows: [
+          { from: 'h4', to: 'h5', tone: 'orange' },
+          { from: 'h5', to: 'g6', tone: 'orange' },
         ],
+        acceptedSans: ['h5'],
+        afterSolveSans: ['Bh6'],
+        solvedArrows: [{ from: 'h6', to: 'g7', tone: 'orange' }],
         proof: {
           label: {
-            en: 'What if Black jumps to c4 right away?',
-            uk: 'Що буде, якщо одразу стрибнути на c4?',
-            ru: 'Что будет, если сразу прыгнуть на c4?',
+            en: 'What if Black ignores h4 and jumps to c4?',
+            uk: 'Що буде, якщо проігнорувати й стрибнути на c4?',
+            ru: 'Что будет, если проигнорировать и прыгнуть на c4?',
           },
           baseMoves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4'],
           demoMoves: ['Nc4', 'Bxc4', 'Rxc4', 'h5', 'Nxh5', 'g4', 'Nf6', 'Bh6'],
@@ -2730,45 +2951,100 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
             { from: 'h1', to: 'h8', tone: 'orange' },
           ],
           caption: {
-            en: 'If you ignore White’s pawn storm with 12...Nc4?, White breaks through with 14. h5! and rips open the h-file for a crushing mating attack. That’s why 12...h5! (the Soltis defense) is essential.',
-            uk: 'Якщо проігнорувати штурм ходом 12...Кc4?, білі прориваються 14. h5! і розкривають лінію h під мат. Тому 12...h5! (прийом Солтіса) — обов’язкове гальмо.',
-            ru: 'Если проигнорировать штурм ходом 12...Кc4?, белые прорываются 14. h5! и вскрывают линию h под матовую атаку. Поэтому 12...h5! (приём Солтиса) — обязательный тормоз.',
+            en: 'If you ignore White’s pawn with 12...Nc4?, White smashes through with 14. h5! and rips open the h-file for an unstoppable mating attack.',
+            uk: 'Якщо проігнорувати білого пішака ходом 12...Кc4?, білі прориваються 14. h5! і відкривають лінію h під невідворотний мат.',
+            ru: 'Если проигнорировать белую пешку ходом 12...Кc4?, белые пробивают 14. h5! и вскрывают линию h под матовую атаку.',
           },
         },
+        takeaway: {
+          en: 'The Soltis move 12...h5! locks White’s h-file shut — even if they trade dark-squared bishops on h6, they have no open file to mate you.',
+          uk: 'Хід Солтіса 12...h5! наглухо замикає лінію h — навіть розмінявши слонів на h6, білі не мають відкритої лінії для мату.',
+          ru: 'Приём Солтиса 12...h5! намертво запирает линию h — даже разменяв слонов на h6, белые не получают открытой линии для мата.',
+        },
         explanation: {
-          en: 'Watch the follow-up: when White launches the h-pawn, Black plays the famous Soltis brake 12...h5! physically halting their storm. After the bishop trade on h6, you can check the sideline below — or shatter White’s queenside right now!',
-          uk: 'Дивись на продовження: на штурм білих чорні відповідають прийомом Солтіса 12...h5!, фізично зупиняючи пішака. Можеш глянути доказ нижче або одразу завдати головного удару на дошці!',
-          ru: 'Смотри на продолжение: на штурм белых чёрные отвечают знаменитым приёмом Солтиса 12...h5!, физически останавливая пешку. Можешь глянуть боковую линию ниже — или сразу нанести фирменный удар на доске!',
+          en: 'Brilliant defensive reflex! With the h-file jammed, White tries 13. Bh6 to trade your Dragon bishop. Watch the sideline below if you want — or capture on h6 right on the board!',
+          uk: 'Чудовий захисний рефлекс! Лінія h заблокована, і білі грають 13. Сh6 на розмін слонів. Глянь доказ нижче — або одразу бий на h6 на дошці!',
+          ru: 'Мощный защитный приём! Линия h заперта, и белые предлагают размен слонов ходом 13. Сh6. Можешь посмотреть доказательство ниже — или сразу бить на h6 на доске!',
         },
         solvedVoiceByCoach: {
           borg: {
-            en: 'Strong jump! And look: 12...h5! build wall against white pawn! White queen sneak to h6 — smash c3 now or check sideline below!',
-            uk: 'Сильний стрибок! 12...h5! ставить стіну! Білий ферзь заліз на h6 — можеш глянути доказ нижче або одразу бити на c3!',
-            ru: 'Сильный прыжок! И смотри: 12...h5! ставит стену против белой пешки! Белый ферзь залез на h6 — можешь проверить боковую линию ниже или сразу бить на c3!',
+            en: 'WALL BUILT! 12...h5! stop white pawn cold! White offer bishop trade on h6 — check sideline below or take h6 now!',
+            uk: 'СТІНА СТОЇТЬ! 12...h5! зупинив штурм! Глянь доказ нижче або одразу забирай на h6!',
+            ru: 'СТЕНА СТОИТ! 12...h5! намертво остановил штурм! Проверь боковую ниже или сразу бей слона на h6 на доске!',
           },
           lera: {
-            en: 'Sweet! Watch 12...h5! slam the brakes on White’s pawn storm (tap below to see what happens if you skip it) — or go straight for the iconic Dragon firework on the board!',
-            uk: 'Клас! 12...h5! гальмує білого пішака (глянь нижче, що буде без нього) — або одразу бий головний удар на дошці!',
-            ru: 'Супер! 12...h5! жёстко тормозит белую пешку (кнопкой ниже можешь глянуть, что бывает без него) — или сразу сноси защиту на доске!',
+            en: '12...h5! slammed the brakes on White’s attack! Tap below to see the disaster if you skip it — or trade bishops on h6 right on the board!',
+            uk: '12...h5! жорстко загальмував атаку! Глянь нижче, що буде без нього — або одразу міняйся на h6!',
+            ru: '12...h5! жёстко поставил тормоз атаке! Ниже можешь глянуть, что бывает без него — или сразу бей слона на h6 на доске!',
           },
           flencher: {
-            en: 'Exact. And 12...h5! kills White’s breakthrough cold. Doubt it? Click below and watch yourself get mated. Otherwise, play the defining Dragon blow right now.',
-            uk: 'Точно. 12...h5! зупиняє штурм. Сумніваєшся? Перевір нижче. Інакше бий головний удар прямо зараз.',
-            ru: 'Точно. А 12...h5! намертво тормозит штурм. Сомневаешься? Жми ниже и смотри, как тебе ставят мат. Или сразу бей главный удар на доске.',
+            en: '12...h5! kills their kingside breakthrough. Doubt it? Click below and watch yourself get mated. Otherwise take on h6 now.',
+            uk: '12...h5! вбиває прорив білих. Перевір нижче або одразу забирай на h6.',
+            ru: '12...h5! закрывает их прорыв намертво. Сомневаешься — жми ниже. Иначе бей на h6 прямо сейчас.',
           },
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · Soltis & The Sacrifice',
+          uk: 'Глава 3 · Солтіс і вирішальний удар',
+          ru: 'Глава 3 · Солтис и решающий удар',
+        },
+        title: {
+          en: 'Accept the Bishop Trade',
+          uk: 'Приймаємо розмін слонів',
+          ru: 'Принимаем размен слонов',
+        },
+        prompt: {
+          en: 'Because your h5-pawn froze the kingside, you don’t fear trading dark-squared bishops! Capture on h6 — and notice where White’s queen gets pulled.',
+          uk: 'Оскільки пішак h5 заморозив королівський фланг, розмін слонів тобі не страшний! Бий на h6 — і дивись, куди затягує білого ферзя.',
+          ru: 'Поскольку пешка h5 заморозила королевский фланг, размен слонов тебе не страшен! Забирай на h6 — и смотри, куда сейчас затянет белого ферзя.',
+        },
+        voiceByCoach: {
+          borg: {
+            en: 'Trade bishop on h6! Pull white queen far away from her king!',
+            uk: 'Міняй слона на h6! Затягни білого ферзя подалі від короля!',
+            ru: 'Бей слона на h6! Затяни белого ферзя подальше от его короля!',
+          },
+          lera: {
+            en: 'Take on h6! That drags White’s queen all the way to the corner of the board.',
+            uk: 'Бий на h6! Це затягне білого ферзя на самий край дошки.',
+            ru: 'Забирай на h6! Это утащит белого ферзя на самый край доски.',
+          },
+          flencher: {
+            en: 'Take on h6. Drag their queen offside.',
+            uk: 'Бий на h6. Затягни ферзя на край дошки.',
+            ru: 'Бей на h6. Затяни их ферзя на край доски.',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'h5', 'Bh6'],
+        threatArrows: [{ from: 'h6', to: 'g7', tone: 'orange' }],
+        acceptedSans: ['Bxh6'],
+        afterSolveSans: ['Qxh6'],
+        autoAdvance: true,
+        explanation: {
+          en: 'White recaptures 14. Qxh6 — their queen is stranded far away from c1!',
+          uk: 'Білі б’ють 14. Фxh6 — їхній ферзь застряг далеко від короля!',
+          ru: 'Белые бьют 14. Фxh6 — их ферзь увяз на самом краю доски!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · Soltis & The Sacrifice',
+          uk: 'Глава 3 · Солтіс і вирішальний удар',
+          ru: 'Глава 3 · Солтис и решающий удар',
+        },
         title: {
           en: 'The Iconic Dragon Exchange Sacrifice!',
           uk: 'Фірмова жертва якості Дракона!',
           ru: 'Фирменная жертва качества Дракона!',
         },
         prompt: {
-          en: 'White’s queen is stranded on h6, and the c3-knight is the ONLY pillar shielding c1 and defending e4. Ignore material — shatter White’s queenside right now!',
-          uk: 'Білий ферзь застряг на h6, а кінь c3 — єдина опора їхнього короля й пішака e4. Не бійся матеріалу — рознеси ферзевий фланг білих прямо зараз!',
-          ru: 'Белый ферзь увяз на h6, а конь c3 — единственная опора короля c1 и пешки e4. Не считай материал — разнеси прикрытие белого короля фирменным ударом Дракона!',
+          en: 'Look at the board: White’s queen is stranded on h6 (orange), and the c3-knight is the ONLY defender holding c1 and e4 together (blue arrow). Ignore material — shatter White’s queenside right now!',
+          uk: 'Подивись на дошку: білий ферзь застряг на h6, а кінь c3 — єдина опора короля c1 і пішака e4 (синя стрілка). Не рахуй матеріал — рознеси прикриття білого короля прямо зараз!',
+          ru: 'Посмотри на доску: белый ферзь увяз на h6, а конь c3 — единственная опора короля c1 и пешки e4 (синяя стрелка). Не считай материал — разнеси прикрытие белого короля фирменным ударом!',
         },
         voiceByCoach: {
           borg: {
@@ -2777,45 +3053,110 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
             ru: 'ГЛАВНЫЙ МОМЕНТ! Бей белого коня на c3 своей башней!! Разломай пещеру белого короля в щепки!!',
           },
           lera: {
-            en: 'Okay, this is the coolest move in the whole Sicilian Dragon! Smash that knight on c3 with your rook — trust the chaos!',
-            uk: 'Ось він, найкрутіший хід у всьому Драконі! Бий коня на c3 турою — довірся хаосу!',
+            en: 'Here it is — the coolest move in the whole Sicilian Dragon! Smash that knight on c3 with your rook!',
+            uk: 'Ось він, найкрутіший хід у всьому Драконі! Снось коня на c3 турою!',
             ru: 'Вот он, самый крутой ход во всём Варианте дракона! Сноси коня на c3 ладьёй — доверься атаке!',
           },
           flencher: {
-            en: 'White’s queen is offside on h6 and c3 holds their entire camp together. Don’t be a coward — shatter their queenside RIGHT NOW!',
-            uk: 'Білий ферзь застряг на h6, а c3 тримає весь табір. Не будь боягузом — розбивай c3 ПРЯМО ЗАРАЗ!',
-            ru: 'Белый ферзь застрял на h6, а конь c3 держит всю их позицию. Не трусь — сноси c3 ПРЯМО СЕЙЧАС!',
+            en: 'Their queen is offside on h6 and c3 holds their whole camp together. Don’t be a coward — shatter c3 RIGHT NOW!',
+            uk: 'Ферзь на h6, а c3 тримає весь табір. Не трусь — розбивай c3 ПРЯМО ЗАРАЗ!',
+            ru: 'Их ферзь застрял на h6, а c3 держит всю позицию. Не трусь — сноси c3 ПРЯМО СЕЙЧАС!',
           },
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'h5', 'Bh6', 'Bxh6', 'Qxh6'],
+        threatArrows: [{ from: 'c8', to: 'c3', tone: 'blue' }],
         acceptedSans: ['Rxc3'],
-        afterSolveSans: ['bxc3', 'Qa5'],
+        afterSolveSans: ['bxc3'],
         solvedRating: 'brilliant',
+        autoAdvance: true,
+        explanation: {
+          en: '14...Rxc3!! forces 15. bxc3 — tearing White’s king shelter wide open!',
+          uk: '14...Тxc3!! змушує 15. bxc3 — прикриття білого короля розірване!',
+          ru: '14...Лxc3!! вынуждает 15. bxc3 — прикрытие белого короля разорвано в клочья!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · Soltis & The Sacrifice',
+          uk: 'Глава 3 · Солтіс і вирішальний удар',
+          ru: 'Глава 3 · Солтис и решающий удар',
+        },
+        title: {
+          en: 'Bring the Queen Into the Ruins',
+          uk: 'Ферзь вривається в руїни',
+          ru: 'Ферзь врывается в руины',
+        },
+        prompt: {
+          en: 'White had to recapture 15. bxc3 — leaving both c3 and a2 shattered around their king (blue arrows). Swing your queen out immediately to attack both weak pawns and open c8 for your second rook!',
+          uk: 'Білі змушені побити 15. bxc3 — біля короля лишились розбиті пішаки c3 і a2 (сині стрілки). Виводь ферзя на подвійний удар і звільняй c8 для другої тури!',
+          ru: 'Белым пришлось побить 15. bxc3 — вокруг их короля остались дырявые пешки c3 и a2 (синие стрелки). Выбрасывай ферзя с двойным ударом по этим слабостям!',
+        },
+        voiceByCoach: {
+          borg: {
+            en: '14...Rxc3!! BOOM! White shelter GONE! Swing queen to a5 right now — eat c3 and a2!',
+            uk: '14...Тxc3!! БУМ! Будинок короля розвалився! Кидай ферзя на a5 — бий c3 і a2!',
+            ru: '14...Лxc3!! БУМ! Пещера короля развалилась! Выбрасывай ферзя на a5 — атакуй c3 и a2!',
+          },
+          lera: {
+            en: '14...Rxc3!! Look at those broken c3 and a2 pawns! Swing your queen out to a5 to pile onto both of them!',
+            uk: '14...Тxc3!! Дивись на розбиті c3 і a2! Виводь ферзя на a5!',
+            ru: '14...Лxc3!! Посмотри на разбитые пешки c3 и a2! Выводи ферзя на a5 с двойным ударом!',
+          },
+          flencher: {
+            en: '14...Rxc3!! Now finish the idea — swing your queen to a5 attacking both c3 and a2!',
+            uk: '14...Тxc3!! Тепер добивай ідею — ферзь на a5 проти c3 і a2!',
+            ru: '14...Лxc3!! Теперь доведи идею до конца — ферзя на a5 под удар по c3 и a2!',
+          },
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'h5', 'Bh6', 'Bxh6', 'Qxh6', 'Rxc3', 'bxc3'],
+        threatArrows: [
+          { from: 'c3', to: 'c1', tone: 'blue' },
+          { from: 'a2', to: 'c1', tone: 'blue' },
+        ],
+        acceptedSans: ['Qa5'],
         solvedArrows: [
           { from: 'a5', to: 'c3', tone: 'green' },
           { from: 'a5', to: 'a2', tone: 'orange' },
           { from: 'f8', to: 'c8', tone: 'blue' },
         ],
+        recapRules: [
+          {
+            en: 'Build the fortress first: 5...g6, 6...Bg7, 7...O-O — and punish White with 7...Ng4! if they ever skip 7. f3.',
+            uk: 'Побудуй фортецю: 5...g6, 6...Сg7, 7...0-0 — і карай ходом 7...Кg4!, якщо білі забудуть 7. f3.',
+            ru: 'Сначала строй крепость: 5...g6, 6...Сg7, 7...0-0 — и наказывай ходом 7...Кg4!, если белые забудут 7. f3.',
+          },
+          {
+            en: 'Counterattack down the c-file: 10...Rc8 forces 11. Bb3, 11...Ne5 clears the rook, and 12...h5! freezes White’s h-pawn storm.',
+            uk: 'Контратака по лінії c: 10...Тc8 змушує 11. Сb3, 11...Кe5 відкриває туру, а 12...h5! заморожує штурм білих.',
+            ru: 'Контригра по линии c: 10...Лc8 заставляет отойти 11. Сb3, 11...Кe5 открывает ладью, а 12...h5! замораживает штурм белых.',
+          },
+          {
+            en: 'When White’s queen drifts to h6, shatter their king with 14...Rxc3!! followed by 15...Qa5! attacking c3 and a2.',
+            uk: 'Коли білий ферзь іде на h6 — розбивай прикриття ударом 14...Тxc3!! і добивай виходом 15...Фa5!.',
+            ru: 'Когда белый ферзь уходит на h6 — сноси прикрытие ударом 14...Лxc3!! и добивай выходом 15...Фa5!.',
+          },
+        ],
         explanation: {
-          en: '14...Rxc3!! followed by 15...Qa5! leaves White’s queenside in ruins: c3 and a2 hang, your second rook is coming to c8, and White’s h-file stays locked shut. Now you feel the soul of the Dragon — time to drill the lines!',
-          uk: '14...Тxc3!! і вихід ферзя 15...Фa5! залишають ферзевий фланг білих у руїнах: висять c3 і a2, а лінія h наглухо закрита. Тепер ти відчуваєш суть Дракона — час закріпити лінії!',
-          ru: '14...Лxc3!! и выход ферзя 15...Фa5! оставляют ферзевый фланг белых в руинах: пешки c3 и a2 под боем, а линия h наглухо перекрыта. Вот настоящая душа Варианта дракона — погнали отрабатывать линии!',
+          en: 'You just played the entire Sicilian Dragon from move 5 to move 15 by yourself! White’s queenside is shattered, your second rook enters c8 next, and White has zero attack on the h-file. Ready to drill the main branches!',
+          uk: 'Ти щойно власноруч розіграв увесь Варіант дракона від 5-го до 15-го ходу! Ферзевий фланг білих розбитий, а їхня атака на h-лінії зупинена. Час закріпити лінії!',
+          ru: 'Ты только что своими руками разыграл весь Вариант дракона с 5-го по 15-й ход! Ферзевый фланг белых в руинах, а их атака по линии h заглохла. Теперь эти идеи никуда не выветрятся — погнали в основные линии!',
         },
         solvedVoiceByCoach: {
           borg: {
-            en: '14...Rxc3!! BOOM!! White king house GONE! Queen jump out on a5 and eat everything! You real Dragon chief now!',
-            uk: '14...Тxc3!! БУМ!! Будинок білого короля ЗНИК! Ферзь вилітає на a5 і все з’їдає! Ти справжній вождь Дракона!',
-            ru: '14...Лxc3!! БУМ!! Пещера белого короля РАЗВАЛИЛАСЬ! Ферзь вылетает на a5 и всё сносит! Теперь ты настоящий вождь Дракона!',
+            en: '15...Qa5! BOOM!! You played EVERY move from 5 to 15 yourself! White king house GONE! You real Dragon chief now!',
+            uk: '15...Фa5! БУМ!! Ти сам зіграв КОЖЕН хід від 5-го до 15-го! Ти справжній вождь Дракона!',
+            ru: '15...Фa5! БУМ!! Ты сам сыграл КАЖДЫЙ ход от 5-го до 15-го! Пещера короля в щепки — ты настоящий вождь Дракона!',
           },
           lera: {
-            en: '14...Rxc3!! White’s entire king shelter just vaporized! Look at those sad pawns on c3 and a2. Ready for Main Lines?',
-            uk: '14...Тxc3!! Прикриття білого короля просто випарувалось! Подивись на бідолашні пішаки c3 і a2. Готовий до основних ліній?',
-            ru: '14...Лxc3!! Прикрытие белого короля просто испарилось! Посмотри на бедные пешки c3 и a2. Всё, погнали в основные линии!',
+            en: '15...Qa5! You literally played the entire Dragon masterclass yourself from start to finish! Lock in the 3 takeaways below and let’s hit Main Lines!',
+            uk: '15...Фa5! Ти пройшов увесь Дракон від початку до кінця сам! Закріпи 3 правила нижче — і погнали в основні лінії!',
+            ru: '15...Фa5! Ты реально сам разыграл всю классику Дракона от и до! Пробегись глазами по 3 якорям ниже — и погнали в основные линии!',
           },
           flencher: {
-            en: '14...Rxc3!! NOW THAT IS MY TEMPO! White’s shelter is shredded and their kingside attack is dead. Move on to Main Lines and don’t drop a move.',
-            uk: '14...Тxc3!! ОСЬ ЦЕ МІЙ ТЕМП! Прикриття білих рознесене вщент. Переходь до основних ліній і не губи темп.',
-            ru: '14...Лxc3!! ВОТ ЭТО МОЙ ТЕМП! Прикрытие белых разнесено в пыль, а их атака заглохла. Переходи к основным линиям — и не смей сбавлять!',
+            en: '15...Qa5! NOW THAT IS MY TEMPO! You played every move yourself without hand-holding. Memorize those three rules below and move to Main Lines.',
+            uk: '15...Фa5! ОСЬ ЦЕ МІЙ ТЕМП! Ти зіграв кожен хід сам. Запам’ятай 3 правила нижче і переходь до основних ліній.',
+            ru: '15...Фa5! ВОТ ЭТО МОЙ ТЕМП! Ты сам провёл всю партию без костылей. Зафиксируй 3 правила ниже — и переходи к основным линиям.',
           },
         },
         ctaLabel: {
@@ -2832,69 +3173,292 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
     side: 'white',
     handcrafted: true,
     tagline: {
-      en: 'Interactive Yugoslav Attack masterclass against the Sicilian Dragon',
-      uk: 'Інтерактивний розбір Югославської атаки проти Варіанта дракона',
-      ru: 'Интерактивный разбор Югославской атаки против Варианта дракона',
+      en: 'Step-by-step Yugoslav Attack masterclass — play every White move against the Dragon',
+      uk: 'Покроковий розбір Югославської атаки — зіграй кожен хід білих проти Дракона',
+      ru: 'Пошаговый разбор Югославской атаки — сыграй каждый ход белых против Дракона',
     },
     steps: [
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Battery',
+          uk: 'Глава 1 · Югославська батарея',
+          ru: 'Глава 1 · Югославская батарея',
+        },
         title: {
-          en: 'Build the Yugoslav Battery',
+          en: 'Start the Yugoslav Battery',
           uk: 'Почни Югославську батарею',
           ru: 'Начни Югославскую батарею',
         },
         prompt: {
-          en: 'Black just played 5...g6, giving you a clear target on the kingside! Start the razor-sharp Yugoslav Attack by developing your dark-squared bishop to its ideal central square.',
-          uk: 'Чорні щойно зіграли 5...g6, створивши зачіпку на королівському фланзі! Починай гостру Югославську атаку — виведи чорнопольного слона в центр.',
-          ru: 'Чёрные только что сыграли 5...g6, создав зацепку на королевском фланге! Запускай Югославскую атаку — выведи чернопольного слона на идеальное поле в центре.',
+          en: 'Black just played 5...g6 — creating a clear hook on the kingside for your future pawn storm! Develop your dark-squared bishop to its central outpost aiming at Black’s future Dragon bishop.',
+          uk: 'Чорні щойно зіграли 5...g6 — створили зачіпку на королівському фланзі! Виведи чорнопольного слона в центр із прицілом на майбутнього слона чорних.',
+          ru: 'Чёрные только что сыграли 5...g6 — эта пешка сразу становится зацепкой для твоего будущего тарана! Выводи чернопольного слона на центральное поле.',
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6'],
         animateFromPly: 0,
+        threatArrows: [{ from: 'g6', to: 'h5', tone: 'blue' }],
         acceptedSans: ['Be3'],
-        afterSolveSans: ['Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5'],
+        afterSolveSans: ['Bg7'],
         autoAdvance: true,
         explanation: {
-          en: 'Watch the classic Yugoslav setup click into place: 7. f3 blocks the knight jump, long castling brings the rook into play, and 11. Bb3 steps cleanly out of the c-file X-ray.',
-          uk: 'Дивись, як складається класична схема: 7. f3 перекриває стрибок коня, довга рокіровка підключає туру, а 11. Сb3 йде з-під рентгена.',
-          ru: 'Смотри, как складывается классическая схема: 7. f3 отрезает прыжок коня, длинная рокировка подключает ладью, а 11. Сb3 уходит из-под рентгена.',
+          en: 'Black completes the fianchetto with 6...Bg7 — now watch out for a sneaky tactical threat!',
+          uk: 'Чорні виводять слона 6...Сg7 — тепер увага на тактичну загрозу!',
+          ru: 'Чёрные выводят слона 6...Сg7 — теперь внимание на скрытую угрозу!',
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Battery',
+          uk: 'Глава 1 · Югославська батарея',
+          ru: 'Глава 1 · Югославская батарея',
+        },
         title: {
-          en: 'Launch the Kingside Storm',
-          uk: 'Запусти штурм королівського флангу',
-          ru: 'Запусти таран королевского фланга',
+          en: 'Stop the Knight Jump to g4!',
+          uk: 'Перекрий стрибок коня на g4!',
+          ru: 'Отрежь прыжок коня на g4!',
         },
         prompt: {
-          en: 'The Yugoslav setup is complete (7. f3 blocked the knight, long castling connected the rook, and 11. Bb3 dodged the X-ray). It’s a pure attack race — start tearing open the h-file right now!',
-          uk: 'Югославська схема готова (7. f3 перекрив коня, 11. Сb3 пішов з-під рентгена). Починається гонка атак — запускай головний таран по лінії h!',
-          ru: 'Вся югославская схема расставлена (7. f3 отрезал коня, а 11. Сb3 ушёл из-под рентгена). Это гонка атак — запускай главный таран по линии h!',
+          en: 'Before playing your queen out, Black threatens to jump their f6-knight to g4 (orange arrow) and eliminate your precious e3-bishop! Reinforce e4 and lock out g4 right now.',
+          uk: 'Перш ніж виводити ферзя, чорні загрожують стрибком коня на g4 (помаранчева стрілка) зі знищенням слона e3! Зміцни e4 і забери поле g4 прямо зараз.',
+          ru: 'Прежде чем выводить ферзя, чёрные грозят прыгнуть конём на g4 (оранжевая стрелка) и выбить твоего главного слона e3! Укрепи e4 и отрежь поле g4 прямо сейчас.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7'],
+        threatArrows: [{ from: 'f6', to: 'g4', tone: 'orange' }],
+        acceptedSans: ['f3'],
+        afterSolveSans: ['O-O'],
+        proof: {
+          label: {
+            en: 'Show what happens if White skips f3',
+            uk: 'Показати, що буде без ходу f3',
+            ru: 'Показать, что будет без хода f3',
+          },
+          baseMoves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7'],
+          demoMoves: ['Qd2', 'Ng4', 'O-O-O', 'Nxe3', 'Qxe3'],
+          arrows: [
+            { from: 'g4', to: 'e3', tone: 'orange' },
+            { from: 'g7', to: 'd4', tone: 'orange' },
+          ],
+          caption: {
+            en: 'Rushing 7. Qd2? allows 7...Ng4! wiping out your dark-squared bishop and killing your kingside attack.',
+            uk: 'Поспішне 7. Фd2? пускає 7...Кg4! зі знищенням твого головного чорнопольного слона.',
+            ru: 'Поспешное 7. Фd2? сразу пускает 7...Кg4! — чёрные выбивают твоего главного слона и гасят всю атаку.',
+          },
+        },
+        takeaway: {
+          en: 'Always play 7. f3 BEFORE developing the queen — it shuts down 7...Ng4! and anchors your center.',
+          uk: 'Завжди грай 7. f3 ДО виходу ферзя — це наглухо перекриває 7...Кg4! і тримає центр.',
+          ru: 'Всегда играй 7. f3 ДО выхода ферзя — это наглухо закрывает 7...Кg4! и бетонирует центр.',
+        },
+        explanation: {
+          en: 'Exact! Black castles kingside — check the proof below if you want, or build the queen+bishop battery right on the board!',
+          uk: 'Точно! Чорні рокіруються — глянь доказ нижче або одразу виводь ферзя на батарею на дошці!',
+          ru: 'Точно! Чёрные ушли в рокировку — можешь проверить доказательство ниже или сразу выводить ферзя на батарею на доске!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 1 · Building the Battery',
+          uk: 'Глава 1 · Югославська батарея',
+          ru: 'Глава 1 · Югославская батарея',
+        },
+        title: {
+          en: 'Complete the Queen + Bishop Battery',
+          uk: 'Збери батарею ферзь + слон',
+          ru: 'Собери батарею ферзь + слон',
+        },
+        prompt: {
+          en: 'Now that g4 is locked down, connect your queen behind the e3-bishop to prepare long castling and a future bishop trade on h6.',
+          uk: 'Тепер, коли g4 під контролем, став ферзя за слоном e3 — готуй довгу рокіровку й майбутній удар по h6.',
+          ru: 'Теперь, когда поле g4 закрыто, ставь ферзя за слоном e3 — готовь длинную рокировку и будущий размен на h6.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O'],
+        acceptedSans: ['Qd2'],
+        afterSolveSans: ['Nc6'],
+        autoAdvance: true,
+        explanation: {
+          en: 'Black brings out 8...Nc6 to fight for the center.',
+          uk: 'Чорні виводять 8...Кc6 у боротьбу за центр.',
+          ru: 'Чёрные выводят 8...Кc6 в борьбу за центр.',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite Castling & Precision',
+          uk: 'Глава 2 · Довга рокіровка і точність',
+          ru: 'Глава 2 · Длинная рокировка и точность',
+        },
+        title: {
+          en: 'Seize the Key Diagonal',
+          uk: 'Захопи головну діагональ',
+          ru: 'Захвати главную диагональ',
+        },
+        prompt: {
+          en: 'Develop your light-squared bishop to its most active diagonal aiming toward Black’s king and clamping down on d5.',
+          uk: 'Виведи білопольного слона на найактивнішу діагональ проти короля чорних і поля d5.',
+          ru: 'Выводи белопольного слона на самую активную диагональ — под прицел на f7 и контроль поля d5.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6'],
+        acceptedSans: ['Bc4'],
+        afterSolveSans: ['Bd7'],
+        autoAdvance: true,
+        explanation: {
+          en: 'Black connects their rooks with 9...Bd7 — time to castle!',
+          uk: 'Чорні з’єднують тури ходом 9...Сd7 — час рокіруватися!',
+          ru: 'Чёрные соединяют ладьи ходом 9...Сd7 — пора рокироваться!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite Castling & Precision',
+          uk: 'Глава 2 · Довга рокіровка і точність',
+          ru: 'Глава 2 · Длинная рокировка и точность',
+        },
+        title: {
+          en: 'Castle Queenside to Connect the Rook',
+          uk: 'Довга рокіровка для атаки',
+          ru: 'Длинная рокировка для атаки',
+        },
+        prompt: {
+          en: 'Get your king out of the center and bring your d1-rook into the game — setting up opposite-side castling so you can throw your kingside pawns forward!',
+          uk: 'Прибери короля з центру й підключи туру на лінію d — після довгої рокіровки зможеш сміливо гнати пішаків на короля чорних!',
+          ru: 'Убери короля из центра и подключи ладью на линию d — после длинной рокировки можно смело гнать пешки на чёрного короля!',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7'],
+        acceptedSans: ['O-O-O'],
+        afterSolveSans: ['Rc8'],
+        autoAdvance: true,
+        explanation: {
+          en: 'Watch out! Black just put 10...Rc8 X-raying your c4-bishop!',
+          uk: 'Увага! Чорні щойно поставили 10...Тc8 із рентгеном на слона c4!',
+          ru: 'Внимание! Чёрные только что поставили 10...Лc8 с рентгеном на твоего слона c4!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 2 · Opposite Castling & Precision',
+          uk: 'Глава 2 · Довга рокіровка і точність',
+          ru: 'Глава 2 · Длинная рокировка и точность',
+        },
+        title: {
+          en: 'Dodge the c-File X-Ray!',
+          uk: 'Уведи слона з-під рентгена!',
+          ru: 'Уведи слона из-под рентгена!',
+        },
+        prompt: {
+          en: 'CRITICAL CHECK! Black’s c8-rook X-rays your c4-bishop (orange arrow) — threatening to remove your d4-knight and win the bishop for free! Tuck your bishop safely back on the diagonal.',
+          uk: 'КРИТИЧНИЙ МОМЕНТ! Тура чорних із c8 дає рентген на слона c4 (помаранчева стрілка) — загрожує зняття захисника d4 і втрата фігури! Сховай слона на безпечне поле по діагоналі.',
+          ru: 'КРИТИЧЕСКИЙ МОМЕНТ! Ладья чёрных с c8 держит под рентгеном слона c4 (оранжевая стрелка) — грозит снятие коня d4 и потеря фигуры! Уведи слона на безопасное поле по диагонали.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8'],
+        threatArrows: [{ from: 'c8', to: 'c4', tone: 'orange' }],
+        acceptedSans: ['Bb3'],
+        afterSolveSans: ['Ne5'],
+        proof: {
+          label: {
+            en: 'Show how White loses a piece without retreating',
+            uk: 'Показати, як білі втрачають фігуру без відступу',
+            ru: 'Показать, как белые теряют фигуру без отступления',
+          },
+          baseMoves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8'],
+          demoMoves: ['h4', 'Nxd4', 'Bxd4', 'Rxc4'],
+          arrows: [{ from: 'c4', to: 'd4', tone: 'orange' }],
+          caption: {
+            en: 'If White rushes 11. h4?, Black plays 11...Nxd4! removing the only defender of c4 and scooping up the bishop with 12...Rxc4!.',
+            uk: 'Якщо поспішити 11. h4?, чорні грають 11...Кxd4! і забирають слона ходом 12...Тxc4!.',
+            ru: 'Если поторопиться с 11. h4?, чёрные снимают единственного защитника ходом 11...Кxd4! и забирают слона ходом 12...Лxc4!.',
+          },
+        },
+        takeaway: {
+          en: 'On 10...Rc8 always retreat 11. Bb3 first — it keeps the diagonal AND shields your king on b3.',
+          uk: 'На 10...Тc8 завжди спочатку відходь 11. Сb3 — слон зберігає діагональ і прикриває короля.',
+          ru: 'На 10...Лc8 всегда сначала уводи слона 11. Сb3 — сохраняешь диагональ и не зеваешь фигуру.',
+        },
+        explanation: {
+          en: 'Clean prophylaxis! Black jumps 11...Ne5 aiming for c4. Check the proof below — or launch your h-pawn storm right on the board!',
+          uk: 'Чиста профілактика! Чорні стрибнули 11...Кe5. Глянь доказ нижче — або одразу запускай штурм пішаком h на дошці!',
+          ru: 'Чёткая профилактика! Чёрные прыгнули 11...Кe5. Можешь посмотреть доказательство ниже — или сразу запускать штурм пешкой h на доске!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · The Kingside Breakthrough',
+          uk: 'Глава 3 · Прорив на королівському фланзі',
+          ru: 'Глава 3 · Прорыв на королевском фланге',
+        },
+        title: {
+          en: 'Launch the Kingside Pawn Storm',
+          uk: 'Запусти штурм пішаком h',
+          ru: 'Запусти таран пешкой h',
+        },
+        prompt: {
+          en: 'Every single White piece is safe and ready. Now start tearing open the h-file directly at Black’s g6-hook!',
+          uk: 'Усі фігури білих у безпеці й готові до штурму. Запускай головний таран по лінії h прямо в зачіпку g6!',
+          ru: 'Все фигуры белых в безопасности и готовы к атаке. Запускай главный таран по линии h прямо в зацепку g6!',
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5'],
+        threatArrows: [{ from: 'h2', to: 'g6', tone: 'blue' }],
         acceptedSans: ['h4'],
-        afterSolveSans: ['Nc4', 'Bxc4', 'Rxc4'],
+        afterSolveSans: ['Nc4'],
         autoAdvance: true,
         explanation: {
-          en: '12. h4! Black trades on c4, leaving the h-file completely open for your decisive breakthrough.',
-          uk: '12. h4! Чорні розмінялися на c4, не встигаючи зупинити твій прорив по лінії h.',
-          ru: '12. h4! Чёрные разменялись на c4, не успевая затормозить твой прорыв по линии h.',
+          en: 'Black ignores your pawn storm and jumps 12...Nc4 — let’s trade and punish them!',
+          uk: 'Чорні проігнорували штурм і стрибнули 12...Кc4 — міняємось і караємо!',
+          ru: 'Чёрные проигнорировали штурм и прыгнули 12...Кc4 — меняемся и вскрываем их короля!',
         },
       },
       {
         kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · The Kingside Breakthrough',
+          uk: 'Глава 3 · Прорив на королівському фланзі',
+          ru: 'Глава 3 · Прорыв на королевском фланге',
+        },
         title: {
-          en: 'Rip Open the h-File',
-          uk: 'Вскрий лінію h',
-          ru: 'Вскрой линию h',
+          en: 'Eliminate the Intrusive Knight',
+          uk: 'Зніми коня на c4',
+          ru: 'Сними коня на c4',
         },
         prompt: {
-          en: 'Black traded on c4 and left their kingside wide open. Strike the g6-hook right now — even if Black captures, you rip open the h-file and eliminate their Dragon bishop!',
-          uk: 'Чорні розмінялися на c4, не зупинивши штурм. Бий по зачіпці g6 прямо зараз — ти з темпом розкриваєш лінію h і зносиш їхнього слона!',
-          ru: 'Чёрные разменялись на c4, не успевая затормозить прорыв. Бей по зацепке g6 прямо сейчас — ты с темпом вскрываешь линию h и сносишь их главного защитника!',
+          en: 'Black’s c4-knight hits both your queen and e3-bishop — trade it off cleanly so your attack keeps full speed.',
+          uk: 'Кінь чорних на c4 зачепив ферзя й слона e3 — спокійно забери його, зберігаючи темп атаки.',
+          ru: 'Конь чёрных на c4 напал на ферзя и слона e3 — спокойно разменяй его, не теряя темпа атаки.',
+        },
+        moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'Nc4'],
+        acceptedSans: ['Bxc4'],
+        afterSolveSans: ['Rxc4'],
+        autoAdvance: true,
+        explanation: {
+          en: 'Black recaptures 13...Rxc4 — leaving their kingside completely defenseless!',
+          uk: 'Чорні побили 13...Тxc4 — і залишили короля без гальма!',
+          ru: 'Чёрные побили 13...Лxc4 — оставив короля без защиты на линии h!',
+        },
+      },
+      {
+        kind: 'move_challenge',
+        chapter: {
+          en: 'Chapter 3 · The Kingside Breakthrough',
+          uk: 'Глава 3 · Прорив на королівському фланзі',
+          ru: 'Глава 3 · Прорыв на королевском фланге',
+        },
+        title: {
+          en: 'Rip Open the h-File!',
+          uk: 'Вскрий лінію h!',
+          ru: 'Вскрой линию h!',
+        },
+        prompt: {
+          en: 'Black forgot to stop your h-pawn! Smash straight into the g6-hook right now and watch Black’s fortress collapse!',
+          uk: 'Чорні не зупинили твого пішака h! Бий прямо в зачіпку g6 і дивись, як сиплеться фортеця чорних!',
+          ru: 'Чёрные забыли остановить твою пешку h! Бей прямо в зацепку g6 и смотри, как рушится крепость чёрных!',
         },
         moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6', 'Be3', 'Bg7', 'f3', 'O-O', 'Qd2', 'Nc6', 'Bc4', 'Bd7', 'O-O-O', 'Rc8', 'Bb3', 'Ne5', 'h4', 'Nc4', 'Bxc4', 'Rxc4'],
+        threatArrows: [{ from: 'h4', to: 'g6', tone: 'blue' }],
         acceptedSans: ['h5'],
         afterSolveSans: ['Nxh5', 'g4', 'Nf6', 'Bh6'],
         solvedRating: 'brilliant',
@@ -2902,9 +3466,26 @@ export const HANDCRAFTED_VARIATION_LESSONS: Record<string, OpeningBriefingSpec> 
           { from: 'h6', to: 'g7', tone: 'green' },
           { from: 'h1', to: 'h8', tone: 'orange' },
         ],
+        recapRules: [
+          {
+            en: 'Exact Yugoslav order: 6. Be3, 7. f3 (blocks 7...Ng4!), 8. Qd2, 9. Bc4, 10. O-O-O.',
+            uk: 'Точний порядок Югославської атаки: 6. Сe3, 7. f3 (блокує 7...Кg4!), 8. Фd2, 9. Сc4, 10. 0-0-0.',
+            ru: 'Точный порядок Югославской атаки: 6. Сe3, 7. f3 (отрезает 7...Кg4!), 8. Фd2, 9. Сc4, 10. 0-0-0.',
+          },
+          {
+            en: 'On 10...Rc8 always tuck 11. Bb3 first so you never drop c4 to 11...Nxd4!.',
+            uk: 'На 10...Тc8 завжди спочатку відходь 11. Сb3, щоб не зівнути c4 після 11...Кxd4!.',
+            ru: 'На 10...Лc8 всегда сначала уводи слона 11. Сb3, чтобы не зевнуть фигуру на 11...Кxd4!.',
+          },
+          {
+            en: 'If Black skips 12...h5!, tear open the h-file with 14. h5! and wipe out their Dragon bishop with 16. Bh6!.',
+            uk: 'Якщо чорні не зіграли 12...h5! — вскривай лінію ударом 14. h5! і знось слона ходом 16. Сh6!.',
+            ru: 'Если чёрные пропустили 12...h5! — вскрывай линию ударом 14. h5! и сноси слона ходом 16. Сh6!.',
+          },
+        ],
         explanation: {
-          en: '14. h5! rips the black king wide open, and 16. Bh6! wipes out their only dark-squared defender — mate down the h-file is almost unstoppable. Time to drill the exact lines!',
-          uk: '14. h5! розкриває чорного короля, а 16. Сh6! зносить головного захисника — атака білих нищівна. Час закріпити лінії!',
+          en: '14. h5! rips the black king wide open, and 16. Bh6! wipes out their only dark-squared defender — mate down the h-file is almost unstoppable. Ready to drill the main lines!',
+          uk: '14. h5! розкриває чорного короля, а 16. Сh6! зносить єдиного захисника — атака білих нищівна. Час закріпити лінії!',
           ru: '14. h5! вскрывает чёрного короля, а 16. Сh6! сносит главного защитника g7 — атака белых сокрушительна. Поехали отрабатывать линии!',
         },
         ctaLabel: { en: 'Start Main Lines', uk: 'До основних ліній', ru: 'К основным линиям' },
@@ -3016,6 +3597,7 @@ function resolveBriefingSpec(spec: OpeningBriefingSpec, lang: Lang): ResolvedOpe
         }
         return {
           kind: 'move_challenge',
+          chapter: step.chapter?.[lang],
           title: step.title[lang],
           voiceByCoach: resolveVoiceMap(step.voiceByCoach, lang),
           solvedVoiceByCoach: resolveVoiceMap(step.solvedVoiceByCoach, lang),
@@ -3030,7 +3612,13 @@ function resolveBriefingSpec(spec: OpeningBriefingSpec, lang: Lang): ResolvedOpe
           autoAdvance: step.autoAdvance,
           solvedRating: step.solvedRating ?? 'best',
           proofDemo: resolveProofDemo(step.proof, lang),
-          arrows: [],
+          takeaway: step.takeaway?.[lang],
+          recapRules: step.recapRules?.map((r) => r[lang]),
+          arrows: (step.threatArrows ?? []).map((a) => ({
+            from: a.from,
+            to: a.to,
+            color: toneToColor(a.tone),
+          })),
           solvedArrows: (step.solvedArrows ?? []).map((a) => ({
             from: a.from,
             to: a.to,

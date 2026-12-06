@@ -192,7 +192,7 @@ export function BriefingSession({
           const followUps = targetStep.afterSolveMoves;
           const startId = window.setTimeout(() => {
             runSequenceAnimation(postUserFen, { from, to }, followUps, {
-              stepMs: followUps.length > 5 ? 360 : 440,
+              stepMs: followUps.length > 4 ? 460 : 520,
               onFinish: () => {
                 const last = followUps[followUps.length - 1];
                 setChallengeFenOverride(last.fen);
@@ -203,18 +203,18 @@ export function BriefingSession({
                   const advId = window.setTimeout(() => {
                     resetStepInteraction();
                     setStepIdx(targetIdx + 1);
-                  }, 240);
+                  }, 520);
                   timersRef.current.push(advId);
                 }
               },
             });
-          }, 260);
+          }, 340);
           timersRef.current.push(startId);
         } else if (shouldAutoAdvance) {
           const advId = window.setTimeout(() => {
             resetStepInteraction();
             setStepIdx(targetIdx + 1);
-          }, 340);
+          }, 480);
           timersRef.current.push(advId);
         }
         return true;
@@ -249,7 +249,7 @@ export function BriefingSession({
 
     if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
       runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
-        stepMs: step.animMoves.length > 6 ? 340 : 420,
+        stepMs: step.animMoves.length > 6 ? 520 : 580,
         onFinish: () => {
           setAnimFen(null);
           setAnimLastMove(null);
@@ -430,7 +430,8 @@ export function BriefingSession({
         const uci = step.acceptedUcis[0];
         return [{ from: uci.slice(0, 2), to: uci.slice(2, 4), color: 'rgba(129, 182, 76, 0.92)' }];
       }
-      return [];
+      // Show non-spoiler threat / structural target arrows so the player visually sees WHY the move matters
+      return step.arrows;
     }
     return step.arrows;
   }, [challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, step]);
@@ -666,9 +667,11 @@ export function BriefingSession({
       {/* RIGHT: Focused Coach Storyboard Panel (Zero bullet clutter!) */}
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-0.5">
-          {/* Clean Header (Zero extra subtitle badges!) */}
+          {/* Clean Header (Chapter label when in multi-chapter storyboard, zero subtitle bloat!) */}
           <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
-            <h1 className="truncate text-base font-black text-white">{openingTitle}</h1>
+            <h1 className="truncate text-base font-black text-white">
+              {step.chapter || openingTitle}
+            </h1>
             {canReplay && (
               <button
                 type="button"
@@ -778,6 +781,56 @@ export function BriefingSession({
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Calm Memory Anchor ("Запомни") shown on key concept checkpoints */}
+          {challengeSolved && !proofActive && !isAnimating && step.takeaway && (
+            <div className="rounded-xl border-l-4 border-[#26c2a3] bg-[#1a242b] px-4 py-3">
+              <div className="mb-1 text-[11px] font-black uppercase tracking-wider text-[#58ebd0]">
+                {lang === 'ru' ? 'Запомни' : lang === 'uk' ? 'Запам’ятай' : 'Key takeaway'}
+              </div>
+              <p className="text-[13.5px] font-bold leading-relaxed text-[#dce4f0]">
+                <RichChessText
+                  text={step.takeaway}
+                  theme="dark"
+                  interactiveMoves={interactiveMoves}
+                  onHoverMove={setHoverMoveRef}
+                  onClickMove={handleTogglePinMove}
+                />
+              </p>
+            </div>
+          )}
+
+          {/* Post-Lesson 3-Rule Recap (shown ONLY after the user completes the final move!) */}
+          {challengeSolved && !proofActive && !isAnimating && step.recapRules && step.recapRules.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#b0ec74]">
+                {lang === 'ru'
+                  ? '3 главных правила, которые ты закрепил'
+                  : lang === 'uk'
+                    ? '3 головні правила, які ти закріпив'
+                    : '3 core ideas you just played'}
+              </div>
+              {step.recapRules.map((rule, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2.5 rounded-xl bg-[#1b1f27] px-3.5 py-2.5 text-[13px] font-bold leading-snug text-[#dce4f0]"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#223225] font-mono text-[11px] font-black text-[#b0ec74]">
+                    {i + 1}
+                  </span>
+                  <span>
+                    <RichChessText
+                      text={rule}
+                      theme="dark"
+                      interactiveMoves={interactiveMoves}
+                      onHoverMove={setHoverMoveRef}
+                      onClickMove={handleTogglePinMove}
+                    />
+                  </span>
+                </div>
+              ))}
             </div>
           )}
 
