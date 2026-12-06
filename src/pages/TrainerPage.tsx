@@ -7,6 +7,7 @@ import { db, recordActivity } from '../db/database';
 import { ensureSrsCardsForVariation, extractVariationLines, gradeSrsCard } from '../engine/srsEngine';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
@@ -396,7 +397,7 @@ export function TrainerPage() {
                   : 'border-transparent bg-[#2e3442] text-[#98a4b8] hover:text-white'
               }`}
             >
-              <img src={s === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'} alt="" className="h-6 w-6" />
+              <SideIcon side={s} size="md" />
               <span>{s === 'white' ? t.trainer.playForWhite : t.trainer.playForBlack}</span>
             </button>
           ))}

@@ -5,6 +5,7 @@ import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import { db, recordActivity } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
+import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizePuzzleTitle } from '../i18n/openingNames';
@@ -226,11 +227,7 @@ export function PuzzlesPage() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-3 py-1 text-xs font-black text-[#b0ec74]">
-                  <img
-                    src={current.side === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
-                    alt=""
-                    className="h-4.5 w-4.5"
-                  />
+                  <SideIcon side={current.side} size="sm" />
                   <span>{localizeOpeningName(current.familyId, current.familyName, lang)}</span>
                 </span>
                 <h2 className="mt-2 text-2xl font-black leading-snug text-white">

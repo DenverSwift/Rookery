@@ -4,6 +4,7 @@ import { Flame, GitBranch, Search, Star, X } from 'lucide-react';
 import { loadOpeningsIndex } from '../data/openingsLoader';
 import { db } from '../db/database';
 import { MiniBoard } from '../components/chess/MiniBoard';
+import { SideIcon } from '../components/chess/SideIcon';
 import { useT } from '../i18n/useT';
 import { formatCountWord } from '../i18n/translations';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
@@ -161,13 +162,7 @@ export function LibraryPage() {
                 sideFilter === s ? 'bg-[#384052] text-white' : 'text-[#98a4b8] hover:text-white'
               }`}
             >
-                {s !== 'all' && (
-                <img
-                  src={s === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
-                  alt=""
-                  className="h-5 w-5"
-                />
-              )}
+                {s !== 'all' && <SideIcon side={s} size="sm" />}
               <span>{s === 'all' ? t.library.all : s === 'white' ? t.library.white : t.library.black}</span>
             </button>
           ))}
@@ -244,11 +239,7 @@ export function LibraryPage() {
                           {fam.rootPgn}
                         </span>
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1 text-[13px] font-extrabold text-[#c4cedf]">
-                          <img
-                            src={fam.side === 'white' ? '/pieces/wK.svg?v=maestro' : '/pieces/bK.svg?v=maestro'}
-                            alt=""
-                            className="h-4 w-4"
-                          />
+                          <SideIcon side={fam.side} size="sm" />
                           <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                         </span>
                       </div>
