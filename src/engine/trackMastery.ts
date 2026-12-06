@@ -123,6 +123,7 @@ export function computeTrackMastery(params: {
   );
   const totalVarCards = varSrs.length > 0 ? varSrs.length : estimatedCards;
   const masteredVarCards = varSrs.filter((c) => c.reps >= 2).length;
+  const practicedVarCards = varSrs.filter((c) => c.reps >= 1).length;
   const partialVarCredit = varSrs.reduce(
     (acc, c) => acc + (c.reps >= 2 ? 1 : c.reps === 1 ? 0.5 : 0),
     0,
@@ -136,7 +137,7 @@ export function computeTrackMastery(params: {
     maxPoints: 25,
     percent: pct(s2Points, 25),
     done: s2Points >= 23 || (varSrs.length > 0 && masteredVarCards === varSrs.length),
-    currentCount: masteredVarCards,
+    currentCount: practicedVarCards,
     targetCount: totalVarCards,
   };
 
