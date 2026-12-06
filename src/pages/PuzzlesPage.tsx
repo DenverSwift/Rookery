@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock,
@@ -30,7 +31,7 @@ import {
 import { buildMoveIdeaHint } from '../engine/moveHints';
 import { stockfish } from '../engine/stockfishClient';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
-import { MoveChipCard } from '../components/chess/MoveChipCard';
+import { InlineMovePill } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { CustomSelect } from '../components/ui/CustomSelect';
@@ -140,6 +141,8 @@ export function PuzzlesPage() {
   const [verdict, setVerdict] = useState<PuzzleAttemptVerdict | null>(null);
   const [refutationShown, setRefutationShown] = useState(false);
   const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
+  const [hoverArrow, setHoverArrow] = useState<BoardArrow | null>(null);
+  const suppressHoverRef = useRef(false);
 
   // Puzzle Rush state
   const [rushPhase, setRushPhase] = useState<RushPhase>('idle');
@@ -208,6 +211,8 @@ export function PuzzlesPage() {
       setVerdict(null);
       setRefutationShown(false);
       setRefutationArrow(null);
+      setHoverArrow(null);
+      suppressHoverRef.current = false;
       setRatingBadge(null);
 
       if (!puzzle) {
@@ -692,6 +697,7 @@ export function PuzzlesPage() {
 
   // Board arrows & hint square
   const arrows: BoardArrow[] = useMemo(() => {
+    if (hoverArrow) return [hoverArrow];
     if (refutationArrow) return [refutationArrow];
     if (status === 'solving' && hintLevel === 2 && expectedUci.length >= 4) {
       return [
@@ -703,7 +709,7 @@ export function PuzzlesPage() {
       ];
     }
     return [];
-  }, [expectedUci, hintLevel, refutationArrow, status]);
+  }, [expectedUci, hintLevel, hoverArrow, refutationArrow, status]);
 
   const hintSquare = status === 'solving' && hintLevel === 1 && expectedUci.length >= 2 ? expectedUci.slice(0, 2) : null;
   const displayedFen = overrideFen ?? boardFen;
@@ -1060,24 +1066,46 @@ export function PuzzlesPage() {
                       </div>
 
                       {verdict.refutationUci && (
-                        <MoveChipCard
-                          fen={verdict.fenAfter}
-                          uci={verdict.refutationUci}
-                          lang={lang}
-                          caption={t.puzzles.opponentReplies}
-                          tone={refutationShown ? 'danger' : 'default'}
-                          arrowActive={
-                            refutationArrow?.from === verdict.refutationUci.slice(0, 2) &&
-                            refutationArrow?.to === verdict.refutationUci.slice(2, 4)
-                          }
-                          onToggleArrow={(from, to) =>
-                            setRefutationArrow((prev) =>
-                              prev && prev.from === from && prev.to === to
-                                ? null
-                                : { from, to, color: 'rgba(250, 65, 45, 0.92)' },
-                            )
-                          }
-                        />
+                        <div
+                          className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-black transition ${
+                            refutationShown ? 'bg-[#362226] text-[#ffb3aa]' : 'bg-[#242934] text-[#98a4b8]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-[#fa412d]" />
+                            <span>{t.puzzles.opponentReplies}:</span>
+                          </span>
+                          <InlineMovePill
+                            fen={verdict.fenAfter}
+                            uci={verdict.refutationUci}
+                            lang={lang}
+                            tone="danger"
+                            pinned={
+                              refutationArrow?.from === verdict.refutationUci.slice(0, 2) &&
+                              refutationArrow?.to === verdict.refutationUci.slice(2, 4)
+                            }
+                            onHoverMove={(m) => {
+                              if (!m) {
+                                suppressHoverRef.current = false;
+                                setHoverArrow(null);
+                                return;
+                              }
+                              if (suppressHoverRef.current) return;
+                              setHoverArrow({ from: m.from, to: m.to, color: 'rgba(250, 65, 45, 0.92)' });
+                            }}
+                            onTogglePin={(from, to) =>
+                              setRefutationArrow((prev) => {
+                                if (prev && prev.from === from && prev.to === to) {
+                                  suppressHoverRef.current = true;
+                                  setHoverArrow(null);
+                                  return null;
+                                }
+                                suppressHoverRef.current = false;
+                                return { from, to, color: 'rgba(250, 65, 45, 0.92)' };
+                              })
+                            }
+                          />
+                        </div>
                       )}
 
                       <div className="flex gap-2">

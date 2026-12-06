@@ -43,7 +43,7 @@ import {
   type UnexpectedMoveVerdict,
 } from '../engine/trainerJudge';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
-import { MoveChipCard } from '../components/chess/MoveChipCard';
+import { InlineMovePill } from '../components/chess/MoveChipCard';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
 import { OpeningGraphTree, type GraphTreeNode } from '../components/explorer/OpeningGraphTree';
@@ -134,7 +134,10 @@ export function TrainerPage() {
   const [verdict, setVerdict] = useState<UnexpectedMoveVerdict | null>(null);
   const [refutationShown, setRefutationShown] = useState(false);
   const [refutationArrow, setRefutationArrow] = useState<BoardArrow | null>(null);
-  const [previewArrow, setPreviewArrow] = useState<BoardArrow | null>(null);
+  const [hoverArrow, setHoverArrow] = useState<BoardArrow | null>(null);
+  const [pinnedArrow, setPinnedArrow] = useState<BoardArrow | null>(null);
+  const [previewBaseBoard, setPreviewBaseBoard] = useState(false);
+  const suppressHoverRef = useRef(false);
   const [puzzleSaved, setPuzzleSaved] = useState(false);
   const [showBranchMap, setShowBranchMap] = useState(false);
   const [demoPlaying, setDemoPlaying] = useState(false);
@@ -172,7 +175,10 @@ export function TrainerPage() {
     setVerdict(null);
     setRefutationShown(false);
     setRefutationArrow(null);
-    setPreviewArrow(null);
+    setHoverArrow(null);
+    setPinnedArrow(null);
+    setPreviewBaseBoard(false);
+    suppressHoverRef.current = false;
     setPuzzleSaved(false);
   }, [clearPendingTimers]);
 
@@ -446,7 +452,7 @@ export function TrainerPage() {
     return currentLine[stepIdx - 1]?.fen ?? INITIAL_FEN;
   }, [currentCard?.fen, currentLine, family?.rootFen, mode, sparringFen, stepIdx]);
 
-  const displayedFen = overrideFen ?? baseFen;
+  const displayedFen = previewBaseBoard ? baseFen : (overrideFen ?? baseFen);
 
   const expectedUci = useMemo(() => {
     if (mode === 'sparring') return '';
@@ -508,7 +514,9 @@ export function TrainerPage() {
         setLastMove({ from: currentStep.uci.slice(0, 2), to: currentStep.uci.slice(2, 4) });
         setRatingBadge({ square: currentStep.uci.slice(2, 4), rating: 'book' });
         setHintLevel(0);
-        setPreviewArrow(null);
+        setHoverArrow(null);
+        setPinnedArrow(null);
+        setPreviewBaseBoard(false);
         if (stepIdx + 1 >= currentLine.length) {
           setStepIdx(currentLine.length);
           setStatus('complete');
@@ -542,9 +550,10 @@ export function TrainerPage() {
     return Math.round((stepIdx / currentLine.length) * 100);
   }, [cardIdx, currentLine.length, mode, sparringScores.length, srsCards.length, status, stepIdx]);
 
-  // Board arrows: clicked MoveChipCard preview > refutation arrow > Level 2 hint arrow
+  // Board arrows: hover preview > click-pinned arrow > refutation arrow > Level 2 hint arrow
   const arrows: BoardArrow[] = useMemo(() => {
-    if (previewArrow) return [previewArrow];
+    if (hoverArrow) return [hoverArrow];
+    if (pinnedArrow) return [pinnedArrow];
     if (refutationArrow) return [refutationArrow];
     if (mode === 'sparring') return [];
     if (status === 'turn' && hintLevel === 2 && expectedUci.length >= 4) {
@@ -557,25 +566,48 @@ export function TrainerPage() {
       ];
     }
     return [];
-  }, [expectedUci, hintLevel, mode, previewArrow, refutationArrow, status]);
+  }, [expectedUci, hintLevel, hoverArrow, mode, pinnedArrow, refutationArrow, status]);
 
-  const toggleChipPreviewArrow = useCallback(
-    (from: string, to: string, color = 'rgba(129, 182, 76, 0.92)', previewOnBaseBoard = false) => {
-      setPreviewArrow((prev) => {
+  const handlePillHover = useCallback(
+    (
+      move: { from: string; to: string } | null,
+      color = 'rgba(129, 182, 76, 0.92)',
+      useBaseBoard = false,
+    ) => {
+      if (!move) {
+        suppressHoverRef.current = false;
+        setHoverArrow(null);
+        if (useBaseBoard && !pinnedArrow) {
+          setPreviewBaseBoard(false);
+        }
+        return;
+      }
+      if (suppressHoverRef.current) return;
+      setHoverArrow({ from: move.from, to: move.to, color });
+      if (useBaseBoard) {
+        setPreviewBaseBoard(true);
+      }
+    },
+    [pinnedArrow],
+  );
+
+  const handlePillTogglePin = useCallback(
+    (from: string, to: string, color = 'rgba(129, 182, 76, 0.92)', useBaseBoard = false) => {
+      setPinnedArrow((prev) => {
         const isSame = prev && prev.from === from && prev.to === to && prev.color === color;
         if (isSame) {
-          if (previewOnBaseBoard && verdict) {
-            setOverrideFen(verdict.fenAfter);
-          }
+          // Immediately hide arrow on second click even while cursor is still hovering
+          suppressHoverRef.current = true;
+          setHoverArrow(null);
+          if (useBaseBoard) setPreviewBaseBoard(false);
           return null;
         }
-        if (previewOnBaseBoard) {
-          setOverrideFen(null);
-        }
+        suppressHoverRef.current = false;
+        if (useBaseBoard) setPreviewBaseBoard(true);
         return { from, to, color };
       });
     },
-    [verdict],
+    [],
   );
 
   // Level 1 piece highlight square (ChessReps Piece Nudge!)
@@ -1503,47 +1535,59 @@ export function TrainerPage() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-[14px] font-bold leading-snug text-[#cbd5e1]">{verdict.message}</p>
+                  <p className="mt-1 text-[14px] font-bold leading-relaxed text-[#cbd5e1]">
+                    {verdict.message}
+                    {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
+                      mode === 'learn' &&
+                      !recallPass &&
+                      expectedUci && (
+                        <>
+                          {' '}
+                          <InlineMovePill
+                            fen={baseFen}
+                            uci={expectedUci}
+                            lang={lang}
+                            pinned={
+                              pinnedArrow?.from === expectedUci.slice(0, 2) &&
+                              pinnedArrow?.to === expectedUci.slice(2, 4)
+                            }
+                            onHoverMove={(m) => handlePillHover(m, 'rgba(129, 182, 76, 0.92)', true)}
+                            onTogglePin={(from, to) =>
+                              handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', true)
+                            }
+                          />
+                        </>
+                      )}
+                  </p>
                 </div>
               </div>
 
               {verdict.kind === 'mistake_refuted' && verdict.refutationUci && (
-                <MoveChipCard
-                  fen={verdict.fenAfter}
-                  uci={verdict.refutationUci}
-                  lang={lang}
-                  caption={t.trainer.opponentReplies}
-                  tone={refutationShown ? 'danger' : 'default'}
-                  arrowActive={
-                    Boolean(
-                      (previewArrow ?? refutationArrow)?.from === verdict.refutationUci.slice(0, 2) &&
-                        (previewArrow ?? refutationArrow)?.to === verdict.refutationUci.slice(2, 4),
-                    )
-                  }
-                  onToggleArrow={(from, to) =>
-                    toggleChipPreviewArrow(from, to, 'rgba(250, 65, 45, 0.92)', false)
-                  }
-                />
-              )}
-
-              {(verdict.kind === 'alternative_book' || verdict.kind === 'alternative_playable') &&
-                mode === 'learn' &&
-                !recallPass &&
-                expectedUci && (
-                  <MoveChipCard
-                    fen={baseFen}
-                    uci={expectedUci}
+                <div
+                  className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-black transition ${
+                    refutationShown ? 'bg-[#362226] text-[#ffb3aa]' : 'bg-[#242934] text-[#98a4b8]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#fa412d]" />
+                    <span>{t.trainer.opponentReplies}:</span>
+                  </span>
+                  <InlineMovePill
+                    fen={verdict.fenAfter}
+                    uci={verdict.refutationUci}
                     lang={lang}
-                    caption={t.trainer.ideaTag}
-                    arrowActive={
-                      previewArrow?.from === expectedUci.slice(0, 2) &&
-                      previewArrow?.to === expectedUci.slice(2, 4)
+                    tone="danger"
+                    pinned={
+                      pinnedArrow?.from === verdict.refutationUci.slice(0, 2) &&
+                      pinnedArrow?.to === verdict.refutationUci.slice(2, 4)
                     }
-                    onToggleArrow={(from, to) =>
-                      toggleChipPreviewArrow(from, to, 'rgba(129, 182, 76, 0.92)', true)
+                    onHoverMove={(m) => handlePillHover(m, 'rgba(250, 65, 45, 0.92)', false)}
+                    onTogglePin={(from, to) =>
+                      handlePillTogglePin(from, to, 'rgba(250, 65, 45, 0.92)', false)
                     }
                   />
-                )}
+                </div>
+              )}
 
               {/* Contextual Action Buttons */}
               <div className="mt-1 flex flex-wrap gap-2">
@@ -1695,8 +1739,12 @@ export function TrainerPage() {
                   <span>{t.trainer.demoWatch}</span>
                 </span>
               </div>
-              {demoStep && <MoveChipCard fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />}
-              <p className="text-[15px] font-bold leading-snug text-[#dce4f0]">
+              <p className="text-[15px] font-bold leading-relaxed text-[#dce4f0]">
+                {demoStep && (
+                  <>
+                    <InlineMovePill fen={demoStep.fenBefore} uci={demoStep.uci} lang={lang} />{' '}
+                  </>
+                )}
                 {demoCaption || t.trainer.opponentTurn}
               </p>
               {playedStepsInLearn.length > 0 && (
@@ -1734,30 +1782,32 @@ export function TrainerPage() {
                 </span>
               </div>
 
-              <p className="text-[15.5px] font-black leading-snug text-white">
+              <p className="text-[15.5px] font-black leading-relaxed text-white">
                 {recallPass && hintLevel === 0
                   ? t.trainer.yourTurn
                   : hintLevel === 0
                     ? ideaHint.idea
                     : ideaHint.pieceNudge}
+                {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
+                  <>
+                    {' '}
+                    <InlineMovePill
+                      fen={baseFen}
+                      uci={expectedUci}
+                      lang={lang}
+                      pinned={
+                        (pinnedArrow?.from === expectedUci.slice(0, 2) &&
+                          pinnedArrow?.to === expectedUci.slice(2, 4)) ||
+                        hintLevel === 2
+                      }
+                      onHoverMove={(m) => handlePillHover(m, 'rgba(129, 182, 76, 0.92)', false)}
+                      onTogglePin={(from, to) =>
+                        handlePillTogglePin(from, to, 'rgba(129, 182, 76, 0.92)', false)
+                      }
+                    />
+                  </>
+                )}
               </p>
-
-              {/* Visual clickable MoveChipCard on variation entry steps OR full Level-2 hint */}
-              {((ideaHint.isEntryMove && !recallPass) || hintLevel === 2) && expectedUci && (
-                <MoveChipCard
-                  fen={baseFen}
-                  uci={expectedUci}
-                  lang={lang}
-                  arrowActive={
-                    (previewArrow?.from === expectedUci.slice(0, 2) &&
-                      previewArrow?.to === expectedUci.slice(2, 4)) ||
-                    hintLevel === 2
-                  }
-                  onToggleArrow={(from, to) =>
-                    toggleChipPreviewArrow(from, to, 'rgba(129, 182, 76, 0.92)', false)
-                  }
-                />
-              )}
 
               {playedStepsInLearn.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">

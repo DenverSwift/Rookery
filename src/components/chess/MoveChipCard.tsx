@@ -1,5 +1,4 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
-import { ArrowRight, Crosshair, Swords } from 'lucide-react';
 import type { Lang, Side } from '../../types/chess';
 
 export interface MoveChipInfo {
@@ -125,10 +124,9 @@ export function describeMoveChip(fen: string, uci: string, lang: Lang): MoveChip
 }
 
 /**
- * Crisp pixel-aligned geometric chess piece silhouettes (24x24) for compact UI cards.
- * Never uses downscaled board SVGs (per docs/DESIGN_SYSTEM.md).
+ * Crisp pixel-aligned geometric chess piece silhouettes (24x24) for compact inline pills.
  */
-export function PieceGlyph({ piece, size = 18 }: { piece: PieceSymbol; size?: number }) {
+export function PieceGlyph({ piece, size = 14 }: { piece: PieceSymbol; size?: number }) {
   switch (piece) {
     case 'p':
       return (
@@ -181,158 +179,97 @@ export function PieceGlyph({ piece, size = 18 }: { piece: PieceSymbol; size?: nu
   }
 }
 
-interface MoveChipCardProps {
+interface InlineMovePillProps {
   fen: string;
   uci: string;
   lang: Lang;
-  /** Optional prefix caption like "Ход в этой ветке" or "Ответ соперника" */
-  caption?: string;
-  /** Visual variant strictly using Rookery's borderless opaque tonal surfaces */
   tone?: 'default' | 'danger';
-  /** Whether the board arrow for this move is currently active */
-  arrowActive?: boolean;
-  /** Click handler to draw/toggle this move's arrow directly on the chessboard */
-  onToggleArrow?: (from: string, to: string) => void;
+  /** True when the arrow has been pinned ON by clicking */
+  pinned?: boolean;
+  /** Called on mouse enter/leave to show temporary hover arrow on the board */
+  onHoverMove?: (move: { from: string; to: string } | null) => void;
+  /** Called on click to pin/unpin the arrow on the board */
+  onTogglePin?: (from: string, to: string) => void;
+  className?: string;
 }
 
 /**
- * Human-readable visual move card with crisp piece glyph, explicit from->to / capture trajectory,
- * and 1-click board arrow preview. Strictly adheres to docs/DESIGN_SYSTEM.md (no 1px hairline borders).
+ * Compact inline move pill embedded directly in coach copy: `[piece icon] e2→e4` (or `c5×d4` / `O-O`).
+ * Hover previews the arrow on the chessboard; click pins/unpins it.
+ * Strictly adheres to docs/DESIGN_SYSTEM.md (solid opaque surfaces, zero 1px hairline borders).
  */
-export function MoveChipCard({
+export function InlineMovePill({
   fen,
   uci,
   lang,
-  caption,
   tone = 'default',
-  arrowActive = false,
-  onToggleArrow,
-}: MoveChipCardProps) {
+  pinned = false,
+  onHoverMove,
+  onTogglePin,
+  className = '',
+}: InlineMovePillProps) {
   const info = describeMoveChip(fen, uci, lang);
   if (!info) return null;
 
-  const isClickable = Boolean(onToggleArrow);
+  const isInteractive = Boolean(onHoverMove || onTogglePin);
   const isDanger = tone === 'danger';
-  const showHintTooltip =
-    lang === 'ru'
-      ? arrowActive
-        ? 'Скрыть стрелку'
-        : 'Показать стрелку на доске'
-      : lang === 'uk'
-        ? arrowActive
-          ? 'Сховати стрілку'
-          : 'Показати стрілку на дошці'
-        : arrowActive
-          ? 'Hide arrow'
-          : 'Show arrow on board';
 
-  const containerCls = isDanger
-    ? arrowActive
-      ? 'bg-[#46272c] border-2 border-[#fa412d]'
-      : 'bg-[#362226] border-2 border-transparent hover:bg-[#41282d]'
-    : arrowActive
-      ? 'bg-[#223225] border-2 border-[#81b64c]'
-      : 'bg-[#242934] border-2 border-transparent hover:bg-[#2e3442]';
+  const pillCls = isDanger
+    ? pinned
+      ? 'bg-[#fa412d] text-white border-2 border-[#ff8b7e]'
+      : 'bg-[#46272c] text-[#ffd0ca] border-2 border-transparent hover:bg-[#572f36]'
+    : pinned
+      ? 'bg-[#223225] text-[#c3f593] border-2 border-[#81b64c]'
+      : 'bg-[#2e3442] text-white border-2 border-transparent hover:bg-[#3a4254]';
 
-  const badgeTileCls =
+  const pieceTileCls =
     info.side === 'white'
-      ? 'bg-[#f7f9fc] text-[#1e2430] shadow-[0_2px_0_#b7c0cf]'
-      : 'bg-[#161922] text-[#e8eef7] shadow-[0_2px_0_#0b0d12]';
+      ? 'bg-[#f7f9fc] text-[#1e2430]'
+      : 'bg-[#161922] text-[#e8eef7]';
 
-  const content = (
+  const body = (
     <>
-      <div className="flex min-w-0 items-center gap-3">
-        {/* Tactile Piece Tile */}
-        <span
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${badgeTileCls}`}
-          aria-hidden="true"
-        >
-          <PieceGlyph piece={info.piece} size={20} />
-        </span>
-
-        {/* Visual Move Trajectory + Human Action Label */}
-        <div className="min-w-0 flex-1 text-left">
-          <div className="flex items-center gap-1.5">
-            {info.isCastleShort || info.isCastleLong ? (
-              <span className="rounded-md bg-[#1b1f27] px-2 py-0.5 font-mono text-[14px] font-black text-white">
-                {info.san}
-              </span>
-            ) : (
-              <>
-                <span className="rounded-md bg-[#1b1f27] px-1.5 py-0.5 font-mono text-[13.5px] font-black text-[#dce4f0]">
-                  {info.from}
-                </span>
-                {info.isCapture ? (
-                  <Swords className="h-3.5 w-3.5 shrink-0 text-[#ffa459]" strokeWidth={2.6} />
-                ) : (
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />
-                )}
-                <span className="rounded-md bg-[#1b1f27] px-1.5 py-0.5 font-mono text-[13.5px] font-black text-white">
-                  {info.to}
-                </span>
-              </>
-            )}
-          </div>
-          <p
-            className={`mt-0.5 truncate text-xs font-extrabold ${
-              isDanger ? 'text-[#ffb3aa]' : 'text-[#98a4b8]'
-            }`}
-          >
-            {caption ? `${caption} · ${info.actionLabel}` : info.actionLabel}
-          </p>
-        </div>
-      </div>
-
-      {/* Right SAN Pill + Board Arrow Indicator */}
-      <div className="flex shrink-0 items-center gap-2">
-        <span
-          className={`rounded-lg px-2.5 py-1 font-mono text-xs font-black ${
-            isDanger
-              ? 'bg-[#fa412d] text-white'
-              : arrowActive
-                ? 'bg-[#81b64c] text-white'
-                : 'bg-[#1b1f27] text-[#c8d2e3]'
-          }`}
-        >
-          {info.san}
-        </span>
-
-        {isClickable && (
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-              arrowActive
-                ? isDanger
-                  ? 'bg-[#fa412d] text-white'
-                  : 'bg-[#81b64c] text-white'
-                : isDanger
-                  ? 'bg-[#482a2f] text-[#ffb3aa]'
-                  : 'bg-[#2e3442] text-[#b0ec74]'
-            }`}
-            title={showHintTooltip}
-          >
-            <Crosshair className="h-3.5 w-3.5" strokeWidth={2.6} />
+      <span
+        className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${pieceTileCls}`}
+        aria-hidden="true"
+      >
+        <PieceGlyph piece={info.piece} size={13} />
+      </span>
+      {info.isCastleShort || info.isCastleLong ? (
+        <span className="font-mono text-[13px] font-black leading-none">{info.san}</span>
+      ) : (
+        <span className="inline-flex items-center gap-0.5 font-mono text-[13px] font-black leading-none">
+          <span>{info.from}</span>
+          <span className={info.isCapture ? 'text-[#ffa459]' : isDanger ? 'text-[#ff9f94]' : 'text-[#81b64c]'}>
+            {info.isCapture ? '×' : '→'}
           </span>
-        )}
-      </div>
+          <span>{info.to}</span>
+        </span>
+      )}
     </>
   );
 
-  if (!isClickable) {
+  if (!isInteractive) {
     return (
-      <div className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 ${containerCls}`}>
-        {content}
-      </div>
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 align-middle ${pillCls} ${className}`}
+        title={`${info.actionLabel} (${info.san})`}
+      >
+        {body}
+      </span>
     );
   }
 
   return (
     <button
       type="button"
-      onClick={() => onToggleArrow?.(info.from, info.to)}
-      title={showHintTooltip}
-      className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 transition ${containerCls}`}
+      onMouseEnter={() => onHoverMove?.({ from: info.from, to: info.to })}
+      onMouseLeave={() => onHoverMove?.(null)}
+      onClick={() => onTogglePin?.(info.from, info.to)}
+      title={`${info.actionLabel} (${info.san})`}
+      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-0.5 align-middle transition ${pillCls} ${className}`}
     >
-      {content}
+      {body}
     </button>
   );
 }
