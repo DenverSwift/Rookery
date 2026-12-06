@@ -159,10 +159,10 @@ export function getCoachHubTip(params: {
       }
       if (coachId === 'flencher') {
         return lang === 'ru'
-          ? `Осталось ${left} из ${stage.targetCount} ходов. Никаких «примерно помню» — будешь долбить ветку, пока не попадёшь в темп.`
+          ? `Осталось ${left} из ${stage.targetCount} ходов. Никаких «примерно помню» — отработай ветку так, чтобы рука сама шла без заминки.`
           : lang === 'uk'
-            ? `Залишилось ${left} з ${stage.targetCount} ходів. Ніяких «приблизно пам’ятаю» — вчи, поки не потрапиш у темп.`
-            : `${left} of ${stage.targetCount} moves left. No guessing — drill the line until it’s on my tempo.`;
+            ? `Залишилось ${left} з ${stage.targetCount} ходів. Ніяких «приблизно пам’ятаю» — відпрацюй гілку до ідеалу.`
+            : `${left} of ${stage.targetCount} moves left. No guessing — drill the branch until it’s automatic.`;
       }
       return lang === 'ru'
         ? `Выучим ключевые ходы ветки «${variationTitle}» — осталось закрепить ${left} из ${stage.targetCount}.`
@@ -271,10 +271,10 @@ export function getCoachHubTip(params: {
       }
       if (coachId === 'flencher') {
         return lang === 'ru'
-          ? 'Базу ты закрыл — молодец, не растаял. Теперь грузи реальные партии с Chess.com или Lichess. Посмотрим, где ты теряешь темп.'
+          ? 'Базу ты закрыл — молодец, не сломался. Теперь грузи реальные партии с Chess.com или Lichess, разберём твои реальные зевки.'
           : lang === 'uk'
-            ? 'Базу закрив — добре. Тепер вантаж реальні партії з Chess.com або Lichess. Подивимось, де ти губиш темп.'
-            : 'You survived prep. Now import real Chess.com or Lichess games — let’s find every tempo you bleed.';
+            ? 'Базу закрив — добре. Тепер вантаж реальні партії з Chess.com або Lichess, розберемо твої помилки.'
+            : 'You survived prep. Now import real Chess.com or Lichess games — let’s expose your real leaks.';
       }
       return lang === 'ru'
         ? 'Импортируй партии с Chess.com, Lichess или PGN — проверим твои первые 12 ходов против живых людей.'
@@ -284,33 +284,113 @@ export function getCoachHubTip(params: {
   }
 }
 
-export function getCoachWrongLessonMove(coachId: CoachId, wrongSan: string, lang: Lang): string {
+export function getCoachWrongLessonMove(
+  coachId: CoachId,
+  wrongSan: string,
+  lang: Lang,
+  attemptIndex = 0,
+): string {
+  const pick = (pool: string[]) => pool[Math.abs(attemptIndex) % pool.length];
+
   if (coachId === 'borg') {
-    return lang === 'ru'
-      ? `Ой! ${wrongSan} — не тот камень! Борг чесать голова. Подумай ещё или жми подсказка!`
-      : lang === 'uk'
-        ? `Ой! ${wrongSan} — не той камінь! Борг чухає голову. Подумай ще або тисни підказку!`
-        : `Oops! ${wrongSan} wrong rock! Borg scratch head. Try again or press hint!`;
+    if (lang === 'ru') {
+      return pick([
+        `Ой! ${wrongSan} — не тот камень! Борг чесать голова. Попробуй другой ход!`,
+        `Неа, ${wrongSan} мимо мамонта! Смотри внимательнее на доску!`,
+        `${wrongSan}? Борг не понимать! Думай ещё — или жми подсказку!`,
+        `Хитрая позиция — ${wrongSan} не сработать. Найди ход сильнее!`,
+      ]);
+    }
+    if (lang === 'uk') {
+      return pick([
+        `Ой! ${wrongSan} — не той камінь! Борг чухає голову. Спробуй інший хід!`,
+        `Ні, ${wrongSan} повз мамонта! Подивись уважніше на дошку!`,
+        `${wrongSan}? Борг не розуміє! Думай ще або тисни підказку!`,
+      ]);
+    }
+    return pick([
+      `Oops! ${wrongSan} wrong rock! Borg scratch head. Try another move!`,
+      `Nope, ${wrongSan} miss mammoth! Look closer at the board!`,
+      `${wrongSan}? Borg confused! Think again or tap hint!`,
+    ]);
   }
+
   if (coachId === 'lera') {
-    return lang === 'ru'
-      ? `Эээ… ${wrongSan} — ну, смелый ход! Мне велели тебя хвалить, но давай найдём главный ход ветки, ладно?`
-      : lang === 'uk'
-        ? `Еее… ${wrongSan} — ну, сміливий хід! Мені казали тебе хвалити, але знайдімо головний хід гілки!`
-        : `Uhh… ${wrongSan} is certainly creative! I’m supposed to be supportive, so try the main move again!`;
+    if (lang === 'ru') {
+      return pick([
+        `Эээ… ${wrongSan} — смело, но мимо идеи! Давай найдём точный ход.`,
+        `Не-а, после ${wrongSan} соперник выкрутится. Поищи ещё!`,
+        `${wrongSan} — почти, но тут есть вариант пожёстче. Глянь внимательнее!`,
+        `Ой, ${wrongSan} не сюда — перечитай подсказку ниже и попробуй снова!`,
+      ]);
+    }
+    if (lang === 'uk') {
+      return pick([
+        `Еее… ${wrongSan} — сміливо, але повз ідею! Знайдімо точний хід.`,
+        `Ні, після ${wrongSan} суперник викрутиться. Пошукай ще!`,
+        `${wrongSan} — не сюди, перечитай підказку нижче і спробуй ще раз!`,
+      ]);
+    }
+    return pick([
+      `Uhh… ${wrongSan} is creative, but misses the point! Try the sharper move.`,
+      `Nope, ${wrongSan} lets the opponent off the hook. Look again!`,
+      `${wrongSan} isn’t it — check the cue below and give it another shot!`,
+    ]);
   }
+
   if (coachId === 'flencher') {
-    return lang === 'ru'
-      ? `Стоп! ${wrongSan}?! Ты издеваешься надо мной?! Не мой темп! Думай головой и найди нормальный ход, пока я не швырнул стул!`
-      : lang === 'uk'
-        ? `Стоп! ${wrongSan}?! Ти знущаєшся?! Не мій темп! Думай головою і знайди нормальний хід!`
-        : `Stop! ${wrongSan}?! Are you kidding me?! Not my tempo! Think and play the real move before I throw a chair!`;
+    if (lang === 'ru') {
+      return pick([
+        `Серьёзно, ${wrongSan}? Ты вообще на доску смотришь? Пересчитай.`,
+        `Нет. ${wrongSan} — это ход для блица в три ночи. Соберись.`,
+        `Мимо. После ${wrongSan} соперник просто скажет спасибо. Ищи сильнее.`,
+        `Хватит угадывать. ${wrongSan} ничего не решает — посмотри на главную угрозу.`,
+        `Слабо. ${wrongSan} отдаёт инициативу на ровном месте. Ещё раз.`,
+        `Ты же не на 800 играешь — выбрось ${wrongSan} и найди жёсткий ход.`,
+        `Полумера. С ${wrongSan} партию не выиграть — проверь форсированные ходы.`,
+        `Не сюда. ${wrongSan} проходит мимо цели — включи расчёт.`,
+      ]);
+    }
+    if (lang === 'uk') {
+      return pick([
+        `Серйозно, ${wrongSan}? Ти взагалі на дошку дивишся? Перерахуй.`,
+        `Ні. ${wrongSan} — це хід для бліцу о третій ночі. Зберись.`,
+        `Повз. Після ${wrongSan} суперник просто подякує. Шукай сильніше.`,
+        `Досить вгадувати. ${wrongSan} нічого не вирішує — дивись на головну загрозу.`,
+        `Слабко. ${wrongSan} віддає ініціативу на рівному місці. Ще раз.`,
+        `Не сюди. Перевір форсовані ходи замість ${wrongSan}.`,
+      ]);
+    }
+    return pick([
+      `Seriously, ${wrongSan}? Look at the board and calculate again.`,
+      `No. ${wrongSan} is a 3 AM bullet move. Focus.`,
+      `Miss. After ${wrongSan} your opponent just says thank you. Dig deeper.`,
+      `Stop guessing. ${wrongSan} solves nothing — look at the real threat.`,
+      `Weak. ${wrongSan} hands away the initiative for free. Again.`,
+      `You’re better than ${wrongSan}. Find the forcing move.`,
+    ]);
   }
-  return lang === 'ru'
-    ? `Ход ${wrongSan} здесь не главный — подумай, какой ход запускает идею этой ветки. Если нужно, нажми подсказку!`
-    : lang === 'uk'
-      ? `Хід ${wrongSan} тут не головний — подумай, який хід запускає ідею цієї гілки. За потреби натисни підказку!`
-      : `${wrongSan} isn’t the key move here — think which move launches our main idea, or tap a hint!`;
+
+  if (lang === 'ru') {
+    return pick([
+      `${wrongSan} здесь не главный — посмотри ещё раз на ключевую идею ниже.`,
+      `Нет, после ${wrongSan} мы упускаем суть позиции. Попробуй другой ход.`,
+      `Ход ${wrongSan} не решает главную задачу — поищи более точный ответ.`,
+      `Не совсем: ${wrongSan} проходит мимо цели. Посмотри на форсированные продолжения.`,
+    ]);
+  }
+  if (lang === 'uk') {
+    return pick([
+      `${wrongSan} тут не головний — подивись ще раз на ключову ідею нижче.`,
+      `Ні, після ${wrongSan} ми втрачаємо суть позиції. Спробуй інший хід.`,
+      `Хід ${wrongSan} не вирішує головне завдання — пошукай точніше.`,
+    ]);
+  }
+  return pick([
+    `${wrongSan} misses the key idea here — re-read the hint below and try again.`,
+    `Not quite — ${wrongSan} lets the main point slip. Look for a sharper move.`,
+    `${wrongSan} doesn’t solve the core problem in this position. Try another candidate.`,
+  ]);
 }
 
 export type TrainerCoachEvent =
@@ -379,10 +459,10 @@ export function getCoachTrainerSpeech(
       }
       if (coachId === 'flencher') {
         return lang === 'ru'
-          ? 'В темп. Не расслабляйся — дальше.'
+          ? 'Точно. Не расслабляйся — дальше.'
           : lang === 'uk'
-            ? 'У темп. Не розслабляйся — далі.'
-            : 'On tempo. Don’t relax — keep going.';
+            ? 'Точно. Не розслабляйся — далі.'
+            : 'Sharp. Don’t relax — keep going.';
       }
       return lang === 'ru'
         ? 'Отлично — точно по плану ветки!'
@@ -407,10 +487,10 @@ export function getCoachTrainerSpeech(
       }
       if (coachId === 'flencher') {
         return lang === 'ru'
-          ? 'Чисто и в темп. Наконец-то похоже на шахматы. Следующая ветка.'
+          ? 'Безупречно. Наконец-то похоже на настоящие шахматы. Следующая ветка.'
           : lang === 'uk'
-            ? 'Чисто і в темп. Нарешті схоже на шахи. Наступна гілка.'
-            : 'Clean and on tempo. Finally looks like chess. Next branch.';
+            ? 'Бездоганно. Нарешті схоже на справжні шахи. Наступна гілка.'
+            : 'Spotless. Finally looks like real chess. Next branch.';
       }
       return lang === 'ru'
         ? 'Безупречное повторение по памяти! Ветка закреплена — переходим дальше.'
@@ -464,15 +544,15 @@ export function getCoachTrainerSpeech(
       if (coachId === 'flencher') {
         return lang === 'ru'
           ? acc >= 85
-            ? `${acc}% точности. Сносно. Можешь идти дальше или сыграть ещё одну партию на чистый темп.`
+            ? `${acc}% точности. Сносно. Можешь идти дальше или сыграть ещё партию, чтобы выжать максимум.`
             : `${acc}% точности — слабовато. Переиграй и не отдавай инициативу на ровном месте.`
           : lang === 'uk'
             ? acc >= 85
               ? `${acc}% точності. Непогано. Можеш іти далі або зіграти ще.`
-              : `${acc}% точності — слабко. Переграй і тримай темп.`
+              : `${acc}% точності — слабко. Переграй і тримай позицію.`
             : acc >= 85
               ? `${acc}% accuracy. Passable. Move on or play another clean round.`
-              : `${acc}% accuracy — sloppy. Play again and hold the tempo.`;
+              : `${acc}% accuracy — sloppy. Play again and hold the initiative.`;
       }
       return lang === 'ru'
         ? `Спарринг завершён с точностью ${acc}%! Отличная проверка дебюта в живой игре.`
@@ -581,10 +661,10 @@ export function getCoachTrainerSpeech(
       }
       if (coachId === 'flencher') {
         return lang === 'ru'
-          ? `Стартовый порядок «${varName}». Знаешь его без запинки — жми «К развилке», не трать моё время.`
+          ? `Стартовый порядок «${varName}». Знаешь его без запинки — жми «К развилке», не трать время впустую.`
           : lang === 'uk'
             ? `Стартовий порядок «${varName}». Знаєш без запинки — тисни «До розвилки».`
-            : `Setup order for "${varName}". Already know it cold? Tap "Skip to fork" and stop wasting tempo.`;
+            : `Setup order for "${varName}". Already know it cold? Tap "Skip to fork" and get straight to the fight.`;
       }
       return lang === 'ru'
         ? `Выходим на табию «${varName}». Если стартовый порядок уже знаешь — жми «К развилке».`

@@ -56,9 +56,11 @@ export function BriefingSession({
   const [challengeLastMove, setChallengeLastMove] = useState<{ from: string; to: string } | null>(null);
   const [challengeBadge, setChallengeBadge] = useState<{ square: string; rating: MoveRating } | null>(null);
   const [challengeWrongSan, setChallengeWrongSan] = useState<string | null>(null);
+  const [challengeWrongIdx, setChallengeWrongIdx] = useState(0);
   const [challengeHintLevel, setChallengeHintLevel] = useState<0 | 1 | 2>(0);
   const [challengeCleanCount, setChallengeCleanCount] = useState(0);
   const [stepDirty, setStepDirty] = useState(false);
+  const wrongAttemptCounterRef = useRef(0);
 
   // Continuous animation & side-line tactical proof state
   const [animFen, setAnimFen] = useState<string | null>(null);
@@ -227,6 +229,9 @@ export function BriefingSession({
 
       playErrorSound();
       setStepDirty(true);
+      const nextWrongIdx = wrongAttemptCounterRef.current;
+      wrongAttemptCounterRef.current += 1;
+      setChallengeWrongIdx(nextWrongIdx);
       setChallengeWrongSan(move.san);
       return false;
     },
@@ -548,15 +553,13 @@ export function BriefingSession({
     else coachMood = 'thinking';
   }
 
-  // Spoken text tailored to active coach persona + current state (ZERO bullet clutter on storyboards!)
+  // Spoken text tailored to active coach persona + current state (NEVER overwritten by wrong-move reactions!)
   let bubbleText = '';
   if (proofActive && activeProofDemo) {
     bubbleText = activeProofDemo.caption;
   } else if (step.kind === 'move_challenge') {
     if (challengeSolved) {
       bubbleText = step.solvedVoiceByCoach?.[coachId] ?? step.explanation ?? '';
-    } else if (challengeWrongSan) {
-      bubbleText = getCoachWrongLessonMove(coachId, challengeWrongSan, lang);
     } else {
       bubbleText = step.voiceByCoach?.[coachId] ?? step.prompt ?? '';
     }
@@ -572,6 +575,11 @@ export function BriefingSession({
       step.narratorText ??
       (stepIdx === 0 ? briefing.tagline : step.bullets?.join(' ') ?? briefing.tagline);
   }
+
+  const wrongReactionText =
+    step.kind === 'move_challenge' && !challengeSolved && !proofActive && challengeWrongSan
+      ? getCoachWrongLessonMove(coachId, challengeWrongSan, lang, challengeWrongIdx)
+      : null;
 
   const baseBoardFen =
     animFen ??
@@ -775,6 +783,28 @@ export function BriefingSession({
                   onClickMove={handleTogglePinMove}
                 />
               </h2>
+              {wrongReactionText && (
+                <div className="mb-2 flex items-start justify-between gap-2 rounded-xl bg-[#fdecea] px-3 py-2 text-[13px] font-extrabold leading-snug text-[#9c2317]">
+                  <span>
+                    <RichChessText
+                      text={wrongReactionText}
+                      theme="light"
+                      boardFen={baseBoardFen}
+                      interactiveMoves={interactiveMoves}
+                      onHoverMove={setHoverMoveRef}
+                      onClickMove={handleTogglePinMove}
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChallengeWrongSan(null)}
+                    className="mt-0.5 shrink-0 rounded-md p-0.5 text-[#9c2317]/70 hover:bg-[#f9d6d2] hover:text-[#9c2317]"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <p className="text-[14px] font-bold leading-relaxed text-[#394253]">
                 <RichChessText
                   text={bubbleText}
