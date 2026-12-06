@@ -1,0 +1,87 @@
+import { create } from 'zustand';
+import type { CoachMode, Lang, TreeViewMode } from '../types/chess';
+
+const LANG_KEY = 'rookery_lang';
+const COACH_MODE_KEY = 'rookery_coach_mode';
+const BYOK_PROVIDER_KEY = 'rookery_byok_provider';
+const BYOK_KEY_STORAGE = 'rookery_byok_key';
+const TREE_MODE_KEY = 'rookery_tree_mode';
+
+function readStorage<T extends string>(key: string, fallback: T, allowed?: readonly T[]): T {
+  try {
+    const raw = localStorage.getItem(key) as T | null;
+    if (!raw) return fallback;
+    if (allowed && !allowed.includes(raw)) return fallback;
+    return raw;
+  } catch {
+    return fallback;
+  }
+}
+
+export type ByokProvider = 'gemini' | 'openai' | 'claude' | 'ollama';
+
+interface PromptContext {
+  openingName: string;
+  fen: string;
+  pgn: string;
+  bestSan?: string;
+  evalText?: string;
+}
+
+interface AppState {
+  lang: Lang;
+  coachMode: CoachMode;
+  byokProvider: ByokProvider;
+  byokKey: string;
+  treeViewMode: TreeViewMode;
+  coachModalOpen: boolean;
+  lastFamilyId: string;
+  promptContext: PromptContext | null;
+
+  setLang: (lang: Lang) => void;
+  setCoachMode: (mode: CoachMode) => void;
+  setByokProvider: (provider: ByokProvider) => void;
+  setByokKey: (key: string) => void;
+  setTreeViewMode: (mode: TreeViewMode) => void;
+  setCoachModalOpen: (open: boolean) => void;
+  setLastFamilyId: (familyId: string) => void;
+  setPromptContext: (ctx: PromptContext | null) => void;
+}
+
+export const useAppStore = create<AppState>((set) => ({
+  lang: readStorage<Lang>(LANG_KEY, 'ru', ['en', 'uk', 'ru']),
+  coachMode: readStorage<CoachMode>(COACH_MODE_KEY, 'builtin', ['builtin', 'byok', 'chat']),
+  byokProvider: readStorage<ByokProvider>(BYOK_PROVIDER_KEY, 'gemini', ['gemini', 'openai', 'claude', 'ollama']),
+  byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
+  treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'cards', ['cards', 'inline']),
+  coachModalOpen: false,
+  lastFamilyId: readStorage<string>('rookery_last_family', 'kings-gambit'),
+  promptContext: null,
+
+  setLang: (lang) => {
+    try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
+    set({ lang });
+  },
+  setCoachMode: (coachMode) => {
+    try { localStorage.setItem(COACH_MODE_KEY, coachMode); } catch { /* ignore */ }
+    set({ coachMode });
+  },
+  setByokProvider: (byokProvider) => {
+    try { localStorage.setItem(BYOK_PROVIDER_KEY, byokProvider); } catch { /* ignore */ }
+    set({ byokProvider });
+  },
+  setByokKey: (byokKey) => {
+    try { localStorage.setItem(BYOK_KEY_STORAGE, byokKey.trim()); } catch { /* ignore */ }
+    set({ byokKey: byokKey.trim() });
+  },
+  setTreeViewMode: (treeViewMode) => {
+    try { localStorage.setItem(TREE_MODE_KEY, treeViewMode); } catch { /* ignore */ }
+    set({ treeViewMode });
+  },
+  setCoachModalOpen: (coachModalOpen) => set({ coachModalOpen }),
+  setLastFamilyId: (lastFamilyId) => {
+    try { localStorage.setItem('rookery_last_family', lastFamilyId); } catch { /* ignore */ }
+    set({ lastFamilyId });
+  },
+  setPromptContext: (promptContext) => set({ promptContext }),
+}));

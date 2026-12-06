@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Nunito", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-rk-bg: #1b1f27;
+  --color-rk-surface: #242934;
+  --color-rk-card: #2e3442;
+  --color-rk-card-hi: #384052;
+  --color-rk-muted: #98a4b8;
+
+  --color-rk-green: #81b64c;
+  --color-rk-green-deep: #5c8a31;
+  --color-rk-teal: #26c2a3;
+  --color-rk-teal-deep: #188c75;
+  --color-rk-blue: #4aa3ff;
+  --color-rk-blue-deep: #2573c4;
+  --color-rk-yellow: #f7c631;
+  --color-rk-orange: #ffa459;
+  --color-rk-red: #fa412d;
+  --color-rk-book: #c9965b;
+
+  --color-sq-light: #ebecd0;
+  --color-sq-dark: #739552;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-rk-bg);
+  color: #ffffff;
+  overflow-x: hidden;
+}
+
+/* Tactile Duolingo / Chess.com 3D-lip buttons */
+.btn-tactile {
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.btn-green {
+  background-color: #81b64c;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #5c8a31;
+}
+.btn-green:hover:not(:disabled) {
+  background-color: #8fc458;
+}
+.btn-green:active:not(:disabled) {
+  box-shadow: 0 2px 0 #5c8a31;
+}
+
+.btn-teal {
+  background-color: #26c2a3;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #188c75;
+}
+.btn-teal:hover:not(:disabled) {
+  background-color: #2fd4b3;
+}
+.btn-teal:active:not(:disabled) {
+  box-shadow: 0 2px 0 #188c75;
+}
+
+.btn-slate {
+  background-color: #2e3442;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #191d25;
+}
+.btn-slate:hover:not(:disabled) {
+  background-color: #384052;
+}
+.btn-slate:active:not(:disabled) {
+  box-shadow: 0 2px 0 #191d25;
+}
+
+.card-tactile {
+  background-color: #2e3442;
+  box-shadow: 0 4px 0 rgba(12, 15, 22, 0.45);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(152, 164, 184, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(152, 164, 184, 0.45);
+}
