@@ -851,6 +851,36 @@ describe('Opening Briefings & 4-Pillar Mastery Engine', () => {
             }
           }
         }
+
+        // Verify Trap 4 fast-forwards from Dragon tabiya BEFORE the rook bait, doesn't spoil key sacrifices, and ends in checkmate
+        const trap4Steps = lesson!.steps.filter((s) =>
+          /(?:Trap|Пастка|Ловушка)\s+4\b/u.test(s.chapter ?? ''),
+        );
+        if (trap4Steps.length > 0) {
+          expect(trap4Steps[0].canonicalSan).toBe('Qc7');
+          expect(trap4Steps[0].animMoves?.length ?? 0).toBeGreaterThanOrEqual(10);
+          expect(trap4Steps[1].canonicalSan).toBe('Bf5');
+          expect(trap4Steps[1].solvedRating).toBe('brilliant');
+          expect(trap4Steps[3].canonicalSan).toBe('Bxc3');
+          expect(trap4Steps[3].solvedRating).toBe('brilliant');
+
+          const checkSpoiler = (step: typeof trap4Steps[number], sq: string) => {
+            const re = new RegExp(`\\b${sq}\\b`, 'i');
+            expect(re.test(step.prompt ?? ''), `Trap 4 prompt spoiled ${sq}: ${step.prompt}`).toBe(false);
+            for (const line of Object.values(step.voiceByCoach ?? {})) {
+              expect(re.test(line ?? ''), `Trap 4 coach voice spoiled ${sq}: ${line}`).toBe(false);
+            }
+          };
+          checkSpoiler(trap4Steps[0], 'c7');
+          checkSpoiler(trap4Steps[1], 'f5');
+          checkSpoiler(trap4Steps[3], 'c3');
+
+          const mateStep = trap4Steps[trap4Steps.length - 1];
+          const mateC = new Chess(mateStep.fen);
+          const mateUci = mateStep.acceptedUcis![0];
+          mateC.move({ from: mateUci.slice(0, 2), to: mateUci.slice(2, 4) });
+          expect(mateC.isCheckmate()).toBe(true);
+        }
       }
     }
 

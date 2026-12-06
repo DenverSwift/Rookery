@@ -259,8 +259,16 @@ export function BriefingSession({
     pendingSeamlessMoveRef.current = null;
 
     if (step?.animStartFen && step.animMoves && step.animMoves.length > 0) {
+      const animStepMs =
+        step.animMoves.length >= 12
+          ? 270
+          : step.animMoves.length >= 8
+            ? 310
+            : step.animMoves.length > 5
+              ? 420
+              : 520;
       runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
-        stepMs: step.animMoves.length > 6 ? 520 : 580,
+        stepMs: animStepMs,
         onFinish: () => {
           setAnimFen(null);
           setAnimLastMove(null);
@@ -371,8 +379,9 @@ export function BriefingSession({
       return;
     }
     if (step.animStartFen && step.animMoves && step.animMoves.length > 0) {
+      const replayStepMs = step.animMoves.length >= 12 ? 260 : step.animMoves.length >= 8 ? 300 : 380;
       runSequenceAnimation(step.animStartFen, step.animStartLastMove ?? null, step.animMoves, {
-        stepMs: 380,
+        stepMs: replayStepMs,
         onFinish: () => {
           setAnimFen(null);
           setAnimLastMove(null);
@@ -1121,11 +1130,17 @@ export function BriefingSession({
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-[#1b1f27] px-4 py-3">
                   <span className="text-sm font-bold text-[#aeb9cc]">
                     {isAnimating
-                      ? lang === 'ru'
-                        ? 'Смотри на доску...'
-                        : lang === 'uk'
-                          ? 'Дивись на дошку...'
-                          : 'Watch the moves...'
+                      ? (step.animMoves?.length ?? 0) >= 6
+                        ? lang === 'ru'
+                          ? 'Перематываем к началу ловушки...'
+                          : lang === 'uk'
+                            ? 'Перемотуємо до початку пастки...'
+                            : 'Fast-forwarding to the trap...'
+                        : lang === 'ru'
+                          ? 'Смотри на доску...'
+                          : lang === 'uk'
+                            ? 'Дивись на дошку...'
+                            : 'Watch the moves...'
                       : lang === 'ru'
                         ? 'Твой ход прямо на доске'
                         : lang === 'uk'
