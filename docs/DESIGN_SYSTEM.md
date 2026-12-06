@@ -81,5 +81,6 @@ Everything else (callouts, modals, popovers, floating toolbars, legends, icon ba
 - **Piece set:** volumetric `maestro` SVG set in `public/pieces/*.svg?v=maestro`.
 - **Move animations:** smooth ~210ms GPU FLIP glide (`cubic-bezier(0.22, 1, 0.36, 1)`) for click moves & automated opponent replies; instant settle on pointer drag-and-drop; capture ghost fade (`180ms`).
 - **Move rating badges:** Chess.com corner badges (`MoveRatingBadge.tsx`) pinned cleanly to the top-right corner of the destination square — never obscuring the piece silhouette.
+- **Piece hint highlight (`hintSquare`):** clean solid blue square highlight (`#7cb9f8` on light / `#3c84d6` on dark) — no pulsing rings or circles around the piece.
 - **Inline move references (`InlineMovePill` in `MoveChipCard.tsx`):** whenever coach text mentions a concrete move (entry setup, branch plan, refutation), render it as a compact inline pill (`[piece glyph] e2→e4` / `c5×d4` / `O-O`) embedded directly in the sentence — NOT a bulky full-width card. Hovering previews the arrow on the board; clicking pins/unpins it.
 - **Localization:** 100% EN / UK / RU parity for every UI string, opening family, variation, surname, and puzzle theme (`src/i18n/translations.ts`, `src/i18n/openingNames.ts`).

@@ -368,7 +368,7 @@ export function ChessBoard({
             squareBg = isLight ? '#f6f669' : '#baca2b';
           }
           if (isHintSquare) {
-            squareBg = isLight ? '#9be5d6' : '#35a68f';
+            squareBg = isLight ? '#7cb9f8' : '#3c84d6';
           }
 
           return (
@@ -423,11 +423,6 @@ export function ChessBoard({
               )}
               {targetInfo && targetInfo.isCapture && (
                 <span className="pointer-events-none absolute inset-[5%] z-10 rounded-full border-[6px] border-black/22" />
-              )}
-
-              {/* Piece Hint pulse ring (ChessReps Level 1 hint) */}
-              {isHintSquare && (
-                <span className="pointer-events-none absolute inset-[6%] z-10 animate-pulse rounded-full border-[4px] border-[#f7c631] shadow-[0_0_12px_rgba(247,198,49,0.65)]" />
               )}
 
               {/* Chess piece SVG */}
