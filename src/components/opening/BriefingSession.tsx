@@ -25,6 +25,11 @@ import { getCoachMeta, getCoachName, getCoachWrongLessonMove } from '../../data/
 import { useAppStore } from '../../store/useAppStore';
 import type { LessonAnimStep, ResolvedOpeningBriefing } from '../../data/openingBriefings';
 import type { Lang, MoveRating } from '../../types/chess';
+import {
+  clearLessonCheckpoint,
+  loadLessonCheckpoint,
+  saveLessonCheckpoint,
+} from '../../utils/lessonProgress';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../../utils/sound';
 
 interface BriefingSessionProps {
@@ -32,6 +37,8 @@ interface BriefingSessionProps {
   openingTitle: string;
   sideOverride?: 'white' | 'black';
   lang: Lang;
+  /** Persistent key so closing or reloading mid-lesson resumes at the exact step */
+  resumeKey?: string;
   onComplete: (quizScore: number, quizTotal: number, goToNextStage?: boolean) => void;
   onClose: () => void;
   /** Optional label for the final CTA button (e.g. "К основным линиям" or "К ответам соперника") */
@@ -43,12 +50,30 @@ export function BriefingSession({
   openingTitle,
   sideOverride,
   lang,
+  resumeKey,
   onComplete,
   onClose,
   finalCtaLabel,
 }: BriefingSessionProps) {
   const { coachId } = useAppStore();
-  const [stepIdx, setStepIdx] = useState(0);
+  const initialCheckpoint = useMemo(() => {
+    const saved = loadLessonCheckpoint(resumeKey);
+    if (!saved || briefing.steps.length === 0) return null;
+    if (saved.stepIdx <= 0 && saved.maxStepIdx <= 0) return null;
+    const lastIdx = briefing.steps.length - 1;
+    const clampedStep = Math.min(lastIdx, Math.max(0, saved.stepIdx));
+    const clampedMax = Math.min(lastIdx, Math.max(clampedStep, saved.maxStepIdx));
+    return {
+      ...saved,
+      stepIdx: clampedStep,
+      maxStepIdx: clampedMax,
+    };
+  }, [briefing.steps.length, resumeKey]);
+
+  const [stepIdx, setStepIdx] = useState(() => initialCheckpoint?.stepIdx ?? 0);
+  const [maxStepIdx, setMaxStepIdx] = useState(() =>
+    Math.min(briefing.steps.length - 1, initialCheckpoint?.maxStepIdx ?? initialCheckpoint?.stepIdx ?? 0),
+  );
 
   // Interactive move challenge state
   const [challengeSolved, setChallengeSolved] = useState(false);
@@ -58,7 +83,7 @@ export function BriefingSession({
   const [challengeWrongSan, setChallengeWrongSan] = useState<string | null>(null);
   const [challengeWrongIdx, setChallengeWrongIdx] = useState(0);
   const [challengeHintLevel, setChallengeHintLevel] = useState<0 | 1 | 2>(0);
-  const [challengeCleanCount, setChallengeCleanCount] = useState(0);
+  const [challengeCleanCount, setChallengeCleanCount] = useState(() => initialCheckpoint?.cleanCount ?? 0);
   const [stepDirty, setStepDirty] = useState(false);
   const wrongAttemptCounterRef = useRef(0);
 
@@ -76,7 +101,7 @@ export function BriefingSession({
 
   // Quiz state (kept for legacy Top-20 / auto briefings)
   const [selectedQuizIdx, setSelectedQuizIdx] = useState<number | null>(null);
-  const [quizCorrectCount, setQuizCorrectCount] = useState(0);
+  const [quizCorrectCount, setQuizCorrectCount] = useState(() => initialCheckpoint?.quizCount ?? 0);
 
   const timersRef = useRef<number[]>([]);
   const animEpochRef = useRef(0);
@@ -96,6 +121,38 @@ export function BriefingSession({
   const step = briefing.steps[stepIdx];
   const totalSteps = briefing.steps.length;
   const isLastStep = stepIdx + 1 >= totalSteps;
+
+  // Keep furthest reached step synced & continuously persist progress so reload/close resumes cleanly
+  useEffect(() => {
+    setMaxStepIdx((prev) => Math.max(prev, stepIdx));
+  }, [stepIdx]);
+
+  useEffect(() => {
+    if (!resumeKey || totalSteps <= 0) return;
+    const resolvedStep =
+      (challengeSolved || selectedQuizIdx !== null) && stepIdx + 1 < totalSteps
+        ? stepIdx + 1
+        : stepIdx;
+    const furthest = Math.max(maxStepIdx, resolvedStep);
+    if (furthest > 0) {
+      saveLessonCheckpoint(resumeKey, {
+        stepIdx: resolvedStep,
+        maxStepIdx: furthest,
+        totalSteps,
+        cleanCount: challengeCleanCount,
+        quizCount: quizCorrectCount,
+      });
+    }
+  }, [
+    challengeCleanCount,
+    challengeSolved,
+    maxStepIdx,
+    quizCorrectCount,
+    resumeKey,
+    selectedQuizIdx,
+    stepIdx,
+    totalSteps,
+  ]);
 
   const coachMeta = getCoachMeta(coachId);
   const coachName = getCoachName(coachId, lang);
@@ -404,6 +461,7 @@ export function BriefingSession({
 
   const finishLesson = (goToNextStage: boolean) => {
     clearTimers();
+    clearLessonCheckpoint(resumeKey);
     const quizTotal = briefing.steps.filter((s) => s.kind === 'move_challenge' || s.kind === 'quiz').length;
     const score = challengeCleanCount + quizCorrectCount;
     onComplete(Math.min(quizTotal, score), Math.max(1, quizTotal), goToNextStage);
@@ -705,25 +763,27 @@ export function BriefingSession({
               style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}
             >
               {briefing.steps.map((_, idx) => {
-                const isDone = idx < stepIdx;
                 const isCurrent = idx === stepIdx;
+                const isReached = idx <= maxStepIdx;
+                const isDone = idx < stepIdx || (idx <= maxStepIdx && !isCurrent);
+                const canJump = isReached && !isCurrent;
                 return (
                   <button
                     key={idx}
                     type="button"
-                    disabled={idx > stepIdx}
+                    disabled={!canJump}
                     onClick={() => {
-                      if (idx < stepIdx) {
+                      if (canJump) {
                         resetStepInteraction();
                         setStepIdx(idx);
                       }
                     }}
                     aria-label={`Step ${idx + 1}`}
                     className={`h-2.5 rounded-full transition-colors ${
-                      isDone
-                        ? 'cursor-pointer bg-[#81b64c]'
-                        : isCurrent
-                          ? 'bg-[#a6d973]'
+                      isCurrent
+                        ? 'cursor-default bg-[#a6d973]'
+                        : isDone
+                          ? 'cursor-pointer bg-[#81b64c] hover:bg-[#95ca60]'
                           : 'cursor-default bg-[#242934]'
                     }`}
                   />

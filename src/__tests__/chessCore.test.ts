@@ -48,6 +48,16 @@ import {
 } from '../utils/treeHelpers';
 import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
 import { computeMaterialBalance } from '../utils/materialBalance';
+import {
+  clearLessonCheckpoint,
+  clearTrainerCheckpoint,
+  loadLessonCheckpoint,
+  loadTrainerCheckpoint,
+  makeLessonCheckpointKey,
+  makeTrainerCheckpointKey,
+  saveLessonCheckpoint,
+  saveTrainerCheckpoint,
+} from '../utils/lessonProgress';
 import { formatCountWord } from '../i18n/translations';
 import {
   CURATED_PUZZLE_TITLES,
@@ -1526,5 +1536,102 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
     expect(promo.blackAdvantage).toBe(0);
     expect(promo.capturedByBlack.every((g) => g.count > 0)).toBe(true);
     expect(promo.capturedByBlack.some((g) => g.piece === 'q')).toBe(false);
+  });
+
+  it('persists, restores, isolates, and clears mid-lesson and mid-branch resume checkpoints safely', () => {
+    const backing = new Map<string, string>();
+    const mockStorage: Storage = {
+      get length() {
+        return backing.size;
+      },
+      clear: () => backing.clear(),
+      getItem: (k: string) => backing.get(k) ?? null,
+      key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+      setItem: (k: string, v: string) => {
+        backing.set(k, String(v));
+      },
+    };
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+      writable: true,
+    });
+
+    try {
+      // 1. Briefing / Trap lesson checkpoints (Stage 1 & Stage 3)
+      const ideaKey = makeLessonCheckpointKey('idea', 'sicilian-defense', 'dragon-variation', 'black');
+      const trapsKey = makeLessonCheckpointKey('traps', 'sicilian-defense', 'dragon-variation', 'black');
+      expect(ideaKey).not.toBe(trapsKey);
+      expect(loadLessonCheckpoint(ideaKey)).toBeNull();
+
+      saveLessonCheckpoint(ideaKey, {
+        stepIdx: 4,
+        maxStepIdx: 6,
+        totalSteps: 12,
+        cleanCount: 3,
+        quizCount: 1,
+      });
+      const restored = loadLessonCheckpoint(ideaKey);
+      expect(restored).toMatchObject({
+        stepIdx: 4,
+        maxStepIdx: 6,
+        totalSteps: 12,
+        cleanCount: 3,
+        quizCount: 1,
+      });
+      // Isolated across lesson kinds / sides / variations
+      expect(loadLessonCheckpoint(trapsKey)).toBeNull();
+
+      // maxStepIdx is clamped to at least stepIdx even if caller passes smaller value
+      saveLessonCheckpoint(trapsKey, {
+        stepIdx: 7,
+        maxStepIdx: 3,
+        totalSteps: 15,
+        cleanCount: 5,
+        quizCount: 0,
+      });
+      expect(loadLessonCheckpoint(trapsKey)?.maxStepIdx).toBe(7);
+
+      // Clearing removes only the completed lesson's checkpoint
+      clearLessonCheckpoint(ideaKey);
+      expect(loadLessonCheckpoint(ideaKey)).toBeNull();
+      expect(loadLessonCheckpoint(trapsKey)?.stepIdx).toBe(7);
+
+      // Corrupted JSON or invalid negative stepIdx degrades safely to null
+      mockStorage.setItem(`rookery:lesson-progress:v1:${ideaKey}`, '{bad-json');
+      expect(loadLessonCheckpoint(ideaKey)).toBeNull();
+      mockStorage.setItem(`rookery:lesson-progress:v1:${ideaKey}`, JSON.stringify({ stepIdx: -2 }));
+      expect(loadLessonCheckpoint(ideaKey)).toBeNull();
+
+      // 2. Trainer branch checkpoints (Stage 2, Stage 4 & Standalone Learn)
+      const linesKey = makeTrainerCheckpointKey('lines', 'sicilian-defense', 'dragon-variation', 'black');
+      const devKey = makeTrainerCheckpointKey('deviations', 'sicilian-defense', 'alapin-variation', 'black');
+      expect(loadTrainerCheckpoint(linesKey)).toBeNull();
+
+      saveTrainerCheckpoint(linesKey, {
+        lineId: 'dragon-variation::curated-2',
+        stepIdx: 11,
+        recallPass: true,
+      });
+      expect(loadTrainerCheckpoint(linesKey)).toMatchObject({
+        lineId: 'dragon-variation::curated-2',
+        stepIdx: 11,
+        recallPass: true,
+      });
+      expect(loadTrainerCheckpoint(devKey)).toBeNull();
+
+      clearTrainerCheckpoint(linesKey);
+      expect(loadTrainerCheckpoint(linesKey)).toBeNull();
+    } finally {
+      if (prevStorage) {
+        Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
   });
 });

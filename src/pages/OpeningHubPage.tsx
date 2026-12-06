@@ -35,6 +35,12 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { BriefingSession } from '../components/opening/BriefingSession';
 import { useT } from '../i18n/useT';
 import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
+import {
+  loadLessonCheckpoint,
+  loadTrainerCheckpoint,
+  makeLessonCheckpointKey,
+  makeTrainerCheckpointKey,
+} from '../utils/lessonProgress';
 import { useAppStore } from '../store/useAppStore';
 import type {
   AnalyzedGameRecord,
@@ -74,6 +80,7 @@ export function OpeningHubPage() {
   const [analyzedGames, setAnalyzedGames] = useState<AnalyzedGameRecord[]>([]);
 
   const [activeLessonMode, setActiveLessonMode] = useState<'idea' | 'traps' | null>(null);
+  const [checkpointTick, setCheckpointTick] = useState(0);
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
 
   useEffect(() => {
@@ -251,20 +258,62 @@ export function OpeningHubPage() {
     );
   };
 
+  const openActiveLesson = useCallback(
+    (lessonMode: 'idea' | 'traps') => {
+      setActiveLessonMode(lessonMode);
+      if (activeVariation) {
+        setSearchParams(
+          { side: selectedSide, variation: activeVariation.id, lesson: lessonMode },
+          { replace: true },
+        );
+      }
+    },
+    [activeVariation, selectedSide, setSearchParams],
+  );
+
+  const closeActiveLesson = useCallback(() => {
+    setActiveLessonMode(null);
+    setCheckpointTick((v) => v + 1);
+    if (activeVariation) {
+      setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
+    }
+  }, [activeVariation, selectedSide, setSearchParams]);
+
   useEffect(() => {
     if (loading || !family || !activeVariation) return;
-    if (searchParams.get('launch') !== 'traps') return;
-    setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
-    if (trapLesson) {
-      setActiveLessonMode('traps');
-    } else {
-      navigate(
-        `/puzzles?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
-          activeVariation.id,
-        )}&side=${selectedSide}&fromCourse=1`,
-      );
+    const launchParam = searchParams.get('launch');
+    const lessonParam = searchParams.get('lesson');
+
+    if (launchParam === 'traps') {
+      if (trapLesson) {
+        openActiveLesson('traps');
+      } else {
+        setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
+        navigate(
+          `/puzzles?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
+            activeVariation.id,
+          )}&side=${selectedSide}&fromCourse=1`,
+        );
+      }
+      return;
     }
-  }, [activeVariation, family, loading, navigate, searchParams, selectedSide, setSearchParams, trapLesson]);
+
+    if (lessonParam === 'idea') {
+      setActiveLessonMode('idea');
+    } else if (lessonParam === 'traps' && trapLesson) {
+      setActiveLessonMode('traps');
+    }
+  }, [
+    activeVariation,
+    family,
+    loading,
+    navigate,
+    openActiveLesson,
+    searchParams,
+    selectedSide,
+    setSearchParams,
+    trapLesson,
+  ]);
 
   const launchStage = (stageId: CourseStageId) => {
     if (!family || !activeVariation || !trackMastery) return;
@@ -277,12 +326,12 @@ export function OpeningHubPage() {
     )}&side=${selectedSide}&fromCourse=1`;
 
     if (stageId === 'idea') {
-      setActiveLessonMode('idea');
+      openActiveLesson('idea');
     } else if (stageId === 'lines') {
       navigate(`/train?${baseQuery}&mode=learn&stage=lines`);
     } else if (stageId === 'tactics') {
       if (trapLesson) {
-        setActiveLessonMode('traps');
+        openActiveLesson('traps');
       } else {
         navigate(`/puzzles?${baseQuery}`);
       }
@@ -318,11 +367,14 @@ export function OpeningHubPage() {
     setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
     setSelectedStageId(null);
     setActiveLessonMode(null);
+    setCheckpointTick((v) => v + 1);
     if (goToMainLines) {
       const baseQuery = `opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
         activeVariation.id,
       )}&side=${selectedSide}&fromCourse=1`;
       navigate(`/train?${baseQuery}&mode=learn&stage=lines`);
+    } else {
+      setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
     }
   };
 
@@ -338,6 +390,7 @@ export function OpeningHubPage() {
     setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
     setSelectedStageId(null);
     setActiveLessonMode(null);
+    setCheckpointTick((v) => v + 1);
     if (goToDeviations) {
       const targetDev = pickTargetDeviationId();
       navigate(
@@ -347,6 +400,8 @@ export function OpeningHubPage() {
           activeVariation.id,
         )}&fromCourse=1`,
       );
+    } else {
+      setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
     }
   };
 
@@ -377,15 +432,20 @@ export function OpeningHubPage() {
   const openingTitle = localizeOpeningName(family.id, family.name, lang);
   const variationTitle = localizeVariationName(activeVariation.name, lang);
 
+  const ideaResumeKey = makeLessonCheckpointKey('idea', family.id, activeVariation.id, selectedSide);
+  const trapsResumeKey = makeLessonCheckpointKey('traps', family.id, activeVariation.id, selectedSide);
+
   if (activeLessonMode === 'idea') {
     return (
       <BriefingSession
+        key={ideaResumeKey}
         briefing={briefing}
         openingTitle={`${openingTitle} · ${variationTitle}`}
         sideOverride={selectedSide}
         lang={lang}
+        resumeKey={ideaResumeKey}
         onComplete={(score, total, goNext) => void handleCompleteIdeaLesson(score, total, goNext)}
-        onClose={() => setActiveLessonMode(null)}
+        onClose={closeActiveLesson}
       />
     );
   }
@@ -393,10 +453,12 @@ export function OpeningHubPage() {
   if (activeLessonMode === 'traps' && trapLesson) {
     return (
       <BriefingSession
+        key={trapsResumeKey}
         briefing={trapLesson}
         openingTitle={`${openingTitle} · ${variationTitle}`}
         sideOverride={selectedSide}
         lang={lang}
+        resumeKey={trapsResumeKey}
         finalCtaLabel={
           lang === 'ru'
             ? 'К ответам соперника'
@@ -405,7 +467,7 @@ export function OpeningHubPage() {
               : 'Next: Opponent Deviations'
         }
         onComplete={(_score, _total, goNext) => void handleCompleteTrapLesson(goNext)}
-        onClose={() => setActiveLessonMode(null)}
+        onClose={closeActiveLesson}
       />
     );
   }
@@ -448,13 +510,30 @@ export function OpeningHubPage() {
       ? 'thinking'
       : 'neutral';
 
+  // Include mid-lesson & mid-branch saved checkpoints so Hub displays real partial progress & "Continue" CTA
+  void checkpointTick;
+  const ideaCheckpoint = loadLessonCheckpoint(ideaResumeKey);
+  const trapsCheckpoint = loadLessonCheckpoint(trapsResumeKey);
+  const linesCheckpoint = loadTrainerCheckpoint(
+    makeTrainerCheckpointKey('lines', family.id, activeVariation.id, selectedSide),
+  );
+  const activeDevTargetId = pickTargetDeviationId();
+  const deviationsCheckpoint = loadTrainerCheckpoint(
+    makeTrainerCheckpointKey('deviations', family.id, activeDevTargetId, selectedSide),
+  );
+  const focusedHasCheckpoint =
+    (focusedStage.id === 'idea' && Boolean(ideaCheckpoint && ideaCheckpoint.maxStepIdx > 0)) ||
+    (focusedStage.id === 'tactics' && Boolean(trapsCheckpoint && trapsCheckpoint.maxStepIdx > 0)) ||
+    (focusedStage.id === 'lines' && Boolean(linesCheckpoint)) ||
+    (focusedStage.id === 'deviations' && Boolean(deviationsCheckpoint));
+
   const ctaVerb = focusedStage.done
     ? lang === 'ru'
       ? 'Повторить'
       : lang === 'uk'
         ? 'Повторити'
         : 'Review'
-    : focusedStage.currentCount > 0
+    : focusedStage.currentCount > 0 || focusedHasCheckpoint
       ? lang === 'ru'
         ? 'Продолжить'
         : lang === 'uk'
@@ -665,15 +744,36 @@ export function OpeningHubPage() {
         <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-y-auto p-0.5">
           {trackMastery.stages.map((st) => {
             const isSelected = st.id === focusedStage.id;
+            const stageCheckpoint =
+              !st.done && st.id === 'idea'
+                ? ideaCheckpoint
+                : !st.done && st.id === 'tactics'
+                  ? trapsCheckpoint
+                  : null;
+            const checkpointTotal =
+              stageCheckpoint && stageCheckpoint.totalSteps > 0
+                ? stageCheckpoint.totalSteps
+                : st.id === 'idea'
+                  ? briefing.steps.length
+                  : trapLesson?.steps.length ?? 0;
+            const checkpointFillPct =
+              stageCheckpoint && stageCheckpoint.maxStepIdx > 0 && checkpointTotal > 0
+                ? Math.min(95, Math.round((stageCheckpoint.maxStepIdx / checkpointTotal) * 100))
+                : 0;
             const fillPct = st.done
               ? 100
-              : Math.min(100, Math.max(0, Math.round((st.points / Math.max(1, st.maxPoints)) * 100)));
+              : Math.max(
+                  checkpointFillPct,
+                  Math.min(100, Math.max(0, Math.round((st.points / Math.max(1, st.maxPoints)) * 100))),
+                );
             const isRealGames = st.id === 'real_games';
             const fillBgClass = isRealGames ? 'bg-[#4aa3ff]/18' : 'bg-[#81b64c]/18';
             const barLineClass = isRealGames ? 'bg-[#4aa3ff]' : 'bg-[#81b64c]';
             const countText = st.done
               ? `${st.points}/${st.maxPoints}%`
-              : `${st.currentCount}/${st.targetCount}`;
+              : stageCheckpoint && stageCheckpoint.maxStepIdx > 0 && checkpointTotal > 0
+                ? `${stageCheckpoint.maxStepIdx}/${checkpointTotal}`
+                : `${st.currentCount}/${st.targetCount}`;
 
             return (
               <button

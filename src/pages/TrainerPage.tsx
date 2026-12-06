@@ -73,6 +73,12 @@ import { getCoachMeta, getCoachName, getCoachTrainerSpeech } from '../data/coach
 import { useT } from '../i18n/useT';
 import { getAllOpeningNameAliases, localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { formatEvalLabel, INITIAL_FEN, uciToSan } from '../utils/chessHelpers';
+import {
+  clearTrainerCheckpoint,
+  loadTrainerCheckpoint,
+  makeTrainerCheckpointKey,
+  saveTrainerCheckpoint,
+} from '../utils/lessonProgress';
 import { formatPlySan } from '../utils/treeHelpers';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../utils/sound';
 import { useAppStore } from '../store/useAppStore';
@@ -146,6 +152,7 @@ export function TrainerPage() {
   const [completedLineIds, setCompletedLineIds] = useState<Set<string>>(() => new Set());
   const [completedDeviationIds, setCompletedDeviationIds] = useState<Set<string>>(() => new Set());
   const branchMenuRef = useRef<HTMLDivElement | null>(null);
+  const hydratedResumeKeyRef = useRef<string | null>(null);
 
   // Practice SRS state
   const [srsCards, setSrsCards] = useState<SrsCard[]>([]);
@@ -283,6 +290,11 @@ export function TrainerPage() {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [branchMenuOpen]);
 
+  const trainerResumeKey =
+    family && activeVariation
+      ? makeTrainerCheckpointKey(stageParam || 'learn', family.id, activeVariation.id, playSide)
+      : undefined;
+
   // Reset & initialize Learn/Practice data when opening/variation/side changes
   useEffect(() => {
     if (!family || !activeVariation) return;
@@ -298,6 +310,7 @@ export function TrainerPage() {
     pendingBranchRef.current = null;
     let initialLineIdx = 0;
     let initialStepIdx = 0;
+    let initialRecallPass = false;
     if (pending) {
       let matchIdx = extracted.findIndex(
         (ln) =>
@@ -347,13 +360,36 @@ export function TrainerPage() {
         initialLineIdx = matchIdx;
         initialStepIdx = Math.min(extracted[matchIdx].steps.length, pending.atStep + 1);
       }
+    } else if (trainerResumeKey) {
+      const saved = loadTrainerCheckpoint(trainerResumeKey);
+      if (saved) {
+        const savedIdx = extracted.findIndex((ln) => ln.id === saved.lineId);
+        if (savedIdx >= 0) {
+          const targetLine = extracted[savedIdx];
+          if ((saved.stepIdx > 0 || savedIdx > 0) && saved.stepIdx < targetLine.steps.length) {
+            initialLineIdx = savedIdx;
+            initialStepIdx = saved.stepIdx;
+            initialRecallPass = saved.recallPass;
+          } else if (saved.stepIdx >= targetLine.steps.length && extracted.length > 1) {
+            const nextIdx = (savedIdx + 1) % extracted.length;
+            const nextLn = extracted[nextIdx];
+            initialLineIdx = nextIdx;
+            initialStepIdx =
+              !isDeviationsStage && nextLn.forkPly > 0 && nextLn.forkPly < nextLn.steps.length
+                ? nextLn.forkPly
+                : 0;
+          }
+        }
+      }
     }
+
+    hydratedResumeKeyRef.current = trainerResumeKey ?? null;
     setTrainingLines(extracted);
 
     setLineIdx(initialLineIdx);
     setStepIdx(initialStepIdx);
     setHintLevel(0);
-    setRecallPass(false);
+    setRecallPass(initialRecallPass);
     setLineUsedFullHintOrError(false);
     setStatus(initialStepIdx >= (extracted[initialLineIdx]?.steps.length ?? 1) ? 'complete' : 'turn');
     const lastApplied =
@@ -396,7 +432,7 @@ export function TrainerPage() {
     return () => {
       alive = false;
     };
-  }, [activeVariation, clearFeedbackOverlays, family, playSide]);
+  }, [activeVariation, clearFeedbackOverlays, family, isDeviationsStage, playSide, trainerResumeKey]);
 
   // Initialize a fresh Sparring session (starts directly in the selected variation when chosen!)
   const startSparringGame = useCallback(
@@ -1676,6 +1712,42 @@ export function TrainerPage() {
     }
     return trainingLines.every((ln) => done.has(ln.id));
   }, [activeTrainingLine, completedLineIds, mode, status, trainingLines]);
+
+  // Continuously save Learn-mode branch & step checkpoint so closing/reloading resumes where user left off
+  useEffect(() => {
+    if (
+      mode !== 'learn' ||
+      demoPlaying ||
+      !trainerResumeKey ||
+      hydratedResumeKeyRef.current !== trainerResumeKey ||
+      !activeTrainingLine
+    ) {
+      return;
+    }
+    if (status === 'complete' && allLearnLinesCompleted) {
+      clearTrainerCheckpoint(trainerResumeKey);
+      return;
+    }
+    if (stepIdx > 0 || lineIdx > 0) {
+      saveTrainerCheckpoint(trainerResumeKey, {
+        lineId: activeTrainingLine.id,
+        stepIdx,
+        recallPass,
+      });
+    } else {
+      clearTrainerCheckpoint(trainerResumeKey);
+    }
+  }, [
+    activeTrainingLine,
+    allLearnLinesCompleted,
+    demoPlaying,
+    lineIdx,
+    mode,
+    recallPass,
+    status,
+    stepIdx,
+    trainerResumeKey,
+  ]);
 
   const activeVariationTitle = activeVariation
     ? localizeVariationName(activeVariation.name, lang)
