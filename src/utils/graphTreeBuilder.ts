@@ -211,6 +211,7 @@ export function buildMergedFamilyGraph(params: {
         fen: acc.fen,
         ply: acc.ply,
         label,
+        lineCount: acc.lineCount,
         rating: acc.rating ?? (acc.isTemp ? undefined : 'book'),
         isTemp: acc.isTemp,
         isMainLine: acc.isMainLine && !acc.isTemp,

@@ -18,7 +18,7 @@ export type CoachMode = 'builtin' | 'byok' | 'chat';
 
 export type CoachId = 'mikhail' | 'borg' | 'lera' | 'flencher';
 
-export type TreeViewMode = 'graph' | 'cards' | 'inline';
+export type TreeViewMode = 'moves' | 'cards' | 'graph';
 
 export interface OpeningStep {
   san: string;

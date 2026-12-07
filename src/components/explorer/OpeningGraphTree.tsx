@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crosshair, Maximize2, Minimize2, Minus, Plus, Star } from 'lucide-react';
+import { Check, Crosshair, Maximize2, Minimize2, Minus, Plus, Scan, Star } from 'lucide-react';
 import { MoveRatingBadge } from '../chess/MoveRatingBadge';
-import { SideIcon } from '../chess/SideIcon';
 import { formatPlySan } from '../../utils/treeHelpers';
 import { useT } from '../../i18n/useT';
 import type { MoveRating, Side } from '../../types/chess';
@@ -13,6 +12,7 @@ export interface GraphTreeNode {
   fen: string;
   ply: number;
   label?: string;
+  lineCount?: number;
   rating?: MoveRating;
   isTemp?: boolean;
   isMainLine?: boolean;
@@ -27,13 +27,14 @@ interface OpeningGraphTreeProps {
   activePathIds: Set<string>;
   perspective: Side;
   onSelectNode: (node: GraphTreeNode) => void;
+  onHoverNode?: (node: GraphTreeNode | null) => void;
   compact?: boolean;
   expanded?: boolean;
   onToggleExpand?: () => void;
   className?: string;
 }
 
-interface LayoutNode {
+export interface LayoutNode {
   kind: 'move' | 'more';
   id: string;
   node?: GraphTreeNode;
@@ -48,9 +49,10 @@ interface LayoutNode {
   isActive: boolean;
   isMainLine: boolean;
   isTemp: boolean;
+  hasSiblings: boolean;
 }
 
-interface LayoutEdge {
+export interface LayoutEdge {
   id: string;
   from: LayoutNode;
   to: LayoutNode;
@@ -60,14 +62,25 @@ interface LayoutEdge {
   isMore: boolean;
 }
 
-const NODE_W = 140;
-const NODE_H = 58;
-const ROOT_W = 112;
-const ROOT_H = 40;
-const MORE_W = 54;
-const MORE_H = 34;
-const COL_GAP = 18;
-const ROW_GAP = 36;
+// Top-down fullscreen dimensions (spacious, clean — zero vibe-code headers)
+const TD_NODE_W = 128;
+const TD_NODE_H = 48;
+const TD_ROOT_W = 96;
+const TD_ROOT_H = 34;
+const TD_MORE_W = 50;
+const TD_MORE_H = 30;
+const TD_COL_GAP = 16;
+const TD_ROW_GAP = 34;
+
+// Sidebar Left-to-Right (LTR) dimensions — fits 390-560px inspector cleanly
+const LTR_NODE_W = 96;
+const LTR_NODE_H = 34;
+const LTR_ROOT_W = 78;
+const LTR_ROOT_H = 32;
+const LTR_MORE_W = 48;
+const LTR_MORE_H = 28;
+const LTR_COL_GAP = 30;
+const LTR_ROW_GAP = 10;
 
 export interface VisibleWrapper {
   kind: 'move' | 'more';
@@ -81,6 +94,7 @@ export interface VisibleWrapper {
   isOnPath: boolean;
   isActive: boolean;
   isTemp: boolean;
+  hasSiblings: boolean;
 }
 
 export function buildVisibleHierarchy(
@@ -97,6 +111,7 @@ export function buildVisibleHierarchy(
     depth: number,
     parentOnMainLine: boolean,
     parentIsActive: boolean,
+    hasSiblings: boolean,
   ): VisibleWrapper => {
     const isActive = node.id === activeNodeId;
     const isOnPath = activePathIds.has(node.id) || isActive;
@@ -113,15 +128,16 @@ export function buildVisibleHierarchy(
       isOnPath,
       isActive,
       isTemp: Boolean(node.isTemp),
+      hasSiblings,
     };
 
     if (!node.children.length) return w;
 
-    // Focus-Path expansion (ChessTree-style):
-    // 1. Always expand along the user's active move spine (`isOnPath`)
-    // 2. Always expand any node that contains active or custom temp descendants
-    // 3. Optionally show 1 clean lookahead ply under the active node's Main Line child (on desktop)
-    // 4. Never recursively explode unrelated non-active sibling subtrees!
+    // Focus-pruned expansion:
+    //  1. Always expand along the active spine (`isOnPath`)
+    //  2. Always expand nodes containing active or custom temp descendants
+    //  3. In wide/fullscreen mode, show 1 clean lookahead ply under the active node's Main Line child
+    //  4. Non-active sibling subtrees stay folded until clicked (clicking jumps & unfolds!)
     const hasImportantDescendant = node.children.some(
       (c) => c.isTemp || activePathIds.has(c.id) || c.id === activeNodeId,
     );
@@ -129,21 +145,19 @@ export function buildVisibleHierarchy(
       isOnPath ||
       hasImportantDescendant ||
       expandedDepthNodes.has(node.id) ||
-      (!compact && parentIsActive && isMainLine && node.children.length > 0);
+      (wide && !compact && parentIsActive && isMainLine && node.children.length > 0);
 
     if (!shouldExpand) {
-      // Keep non-active sibling cleanly folded as a clickable card (clicking jumps there & unfolds it!)
       return w;
     }
 
     const showAllSiblings = expandedParents.has(node.id);
-    // Active node gets full next-move fanout (wider in fullscreen); ancestor forks stay lean so the spine stays readable
     const limit = isActive
       ? compact
-        ? 3
+        ? 4
         : wide
-          ? 6
-          : 4
+          ? 7
+          : 5
       : depth === 0
         ? compact
           ? 3
@@ -156,7 +170,6 @@ export function buildVisibleHierarchy(
             ? 4
             : 3;
 
-    // Preview lookahead under a non-active main-line child shows at most 2 top replies (3 in fullscreen)
     const effectiveLimit = !isOnPath && !hasImportantDescendant ? (wide ? 3 : 2) : limit;
 
     const activeChild = node.children.find((c) => activePathIds.has(c.id) || c.id === activeNodeId);
@@ -172,12 +185,12 @@ export function buildVisibleHierarchy(
       for (const tc of tempChildren) mustKeep.push(tc);
       const remainingSlots = Math.max(1, effectiveLimit - mustKeep.length);
       const topBook = bookChildren.slice(0, remainingSlots);
-      // Preserve natural order (main-line book left, active/temp clearly visible without hiding them)
       const keepIds = new Set([...mustKeep.map((c) => c.id), ...topBook.map((c) => c.id)]);
       chosen = node.children.filter((c) => keepIds.has(c.id));
     }
 
     const hiddenSiblings = node.children.length - chosen.length;
+    const childHasSiblings = node.children.length > 1;
 
     chosen.forEach((child, idx) => {
       const childWithMain: GraphTreeNode =
@@ -187,7 +200,7 @@ export function buildVisibleHierarchy(
               ...child,
               isMainLine: isMainLine && !child.isTemp && idx === 0,
             };
-      w.children.push(visit(childWithMain, depth + 1, isMainLine, isActive));
+      w.children.push(visit(childWithMain, depth + 1, isMainLine, isActive, childHasSiblings));
     });
 
     if (hiddenSiblings > 0 && isOnPath) {
@@ -202,15 +215,20 @@ export function buildVisibleHierarchy(
         isOnPath: false,
         isActive: false,
         isTemp: false,
+        hasSiblings: true,
       });
     }
 
     return w;
   };
 
-  return visit(root, 0, true, false);
+  return visit(root, 0, true, false, false);
 }
 
+/**
+ * Top-down spacious layout for fullscreen 2D graph mode.
+ * Mathematically guarantees zero overlapping bounding boxes at every depth.
+ */
 export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
   nodes: LayoutNode[];
   edges: LayoutEdge[];
@@ -218,17 +236,16 @@ export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
 } {
   const nodes: LayoutNode[] = [];
   const edges: LayoutEdge[] = [];
-  const rowStep = NODE_H + ROW_GAP;
+  const rowStep = TD_NODE_H + TD_ROW_GAP;
 
   const getOwnSize = (w: VisibleWrapper) => {
     const isRoot = w.depth === 0 && w.kind === 'move';
     return {
-      width: w.kind === 'more' ? MORE_W : isRoot ? ROOT_W : NODE_W,
-      height: w.kind === 'more' ? MORE_H : isRoot ? ROOT_H : NODE_H,
+      width: w.kind === 'more' ? TD_MORE_W : isRoot ? TD_ROOT_W : TD_NODE_W,
+      height: w.kind === 'more' ? TD_MORE_H : isRoot ? TD_ROOT_H : TD_NODE_H,
     };
   };
 
-  // Pass 1 (bottom-up): compute exact non-overlapping subtree widths
   const subtreeWidths = new Map<VisibleWrapper, number>();
   const measure = (w: VisibleWrapper): number => {
     const { width } = getOwnSize(w);
@@ -239,7 +256,7 @@ export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
     let childrenSum = 0;
     for (let i = 0; i < w.children.length; i++) {
       childrenSum += measure(w.children[i]);
-      if (i > 0) childrenSum += COL_GAP;
+      if (i > 0) childrenSum += TD_COL_GAP;
     }
     const total = Math.max(width, childrenSum);
     subtreeWidths.set(w, total);
@@ -247,7 +264,6 @@ export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
   };
   measure(rootWrapper);
 
-  // Pass 2 (top-down): place every subtree inside its disjoint horizontal slice
   const place = (w: VisibleWrapper, leftX: number): LayoutNode => {
     const { width, height } = getOwnSize(w);
     const totalW = subtreeWidths.get(w) ?? width;
@@ -259,14 +275,14 @@ export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
     if (w.children.length > 0) {
       let childrenTotal = 0;
       for (let i = 0; i < w.children.length; i++) {
-        childrenTotal += subtreeWidths.get(w.children[i]) ?? NODE_W;
-        if (i > 0) childrenTotal += COL_GAP;
+        childrenTotal += subtreeWidths.get(w.children[i]) ?? TD_NODE_W;
+        if (i > 0) childrenTotal += TD_COL_GAP;
       }
       let cursorX = leftX + (totalW - childrenTotal) / 2;
       for (const ch of w.children) {
-        const chW = subtreeWidths.get(ch) ?? NODE_W;
+        const chW = subtreeWidths.get(ch) ?? TD_NODE_W;
         childLayouts.push(place(ch, cursorX));
-        cursorX += chW + COL_GAP;
+        cursorX += chW + TD_COL_GAP;
       }
       const firstCenter = childLayouts[0].x + childLayouts[0].w / 2;
       const lastCenter =
@@ -289,6 +305,130 @@ export function computeTopDownLayout(rootWrapper: VisibleWrapper): {
       isActive: w.isActive,
       isMainLine: w.isMainLine,
       isTemp: w.isTemp,
+      hasSiblings: w.hasSiblings,
+    };
+
+    nodes.push(ln);
+
+    for (const chLn of childLayouts) {
+      edges.push({
+        id: `${ln.id}__${chLn.id}`,
+        from: ln,
+        to: chLn,
+        isOnPath: ln.isOnPath && chLn.isOnPath,
+        isMainLine: ln.isMainLine && chLn.isMainLine,
+        isTemp: chLn.isTemp,
+        isMore: chLn.kind === 'more',
+      });
+    }
+
+    return ln;
+  };
+
+  place(rootWrapper, 0);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const n of nodes) {
+    minX = Math.min(minX, n.x);
+    maxX = Math.max(maxX, n.x + n.w);
+    minY = Math.min(minY, n.y);
+    maxY = Math.max(maxY, n.y + n.h);
+  }
+  if (!Number.isFinite(minX)) {
+    minX = 0;
+    maxX = 200;
+    minY = 0;
+    maxY = 200;
+  }
+
+  return { nodes, edges, bounds: { minX, maxX, minY, maxY } };
+}
+
+/**
+ * Left-to-Right (LTR) compact layout for the sidebar inspector.
+ * Depth advances horizontally left -> right; branches fan cleanly top -> bottom
+ * so multi-branch positions never clip out of the 410-560px sidebar.
+ */
+export function computeLtrLayout(rootWrapper: VisibleWrapper): {
+  nodes: LayoutNode[];
+  edges: LayoutEdge[];
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+} {
+  const nodes: LayoutNode[] = [];
+  const edges: LayoutEdge[] = [];
+  const colStep = LTR_NODE_W + LTR_COL_GAP;
+
+  const getOwnSize = (w: VisibleWrapper) => {
+    const isRoot = w.depth === 0 && w.kind === 'move';
+    return {
+      width: w.kind === 'more' ? LTR_MORE_W : isRoot ? LTR_ROOT_W : LTR_NODE_W,
+      height: w.kind === 'more' ? LTR_MORE_H : isRoot ? LTR_ROOT_H : LTR_NODE_H,
+    };
+  };
+
+  const subtreeHeights = new Map<VisibleWrapper, number>();
+  const measure = (w: VisibleWrapper): number => {
+    const { height } = getOwnSize(w);
+    if (!w.children.length) {
+      subtreeHeights.set(w, height);
+      return height;
+    }
+    let childrenSum = 0;
+    for (let i = 0; i < w.children.length; i++) {
+      childrenSum += measure(w.children[i]);
+      if (i > 0) childrenSum += LTR_ROW_GAP;
+    }
+    const total = Math.max(height, childrenSum);
+    subtreeHeights.set(w, total);
+    return total;
+  };
+  measure(rootWrapper);
+
+  const place = (w: VisibleWrapper, topY: number): LayoutNode => {
+    const { width, height } = getOwnSize(w);
+    const totalH = subtreeHeights.get(w) ?? height;
+    const x = w.depth === 0 ? 0 : LTR_ROOT_W + LTR_COL_GAP + (w.depth - 1) * colStep;
+
+    const childLayouts: LayoutNode[] = [];
+    let centerY = topY + totalH / 2;
+
+    if (w.children.length > 0) {
+      let childrenTotal = 0;
+      for (let i = 0; i < w.children.length; i++) {
+        childrenTotal += subtreeHeights.get(w.children[i]) ?? LTR_NODE_H;
+        if (i > 0) childrenTotal += LTR_ROW_GAP;
+      }
+      let cursorY = topY + (totalH - childrenTotal) / 2;
+      for (const ch of w.children) {
+        const chH = subtreeHeights.get(ch) ?? LTR_NODE_H;
+        childLayouts.push(place(ch, cursorY));
+        cursorY += chH + LTR_ROW_GAP;
+      }
+      const firstCenter = childLayouts[0].y + childLayouts[0].h / 2;
+      const lastCenter =
+        childLayouts[childLayouts.length - 1].y + childLayouts[childLayouts.length - 1].h / 2;
+      centerY = (firstCenter + lastCenter) / 2;
+    }
+
+    const ln: LayoutNode = {
+      kind: w.kind,
+      id: w.id,
+      node: w.node,
+      parentId: w.parentId,
+      hiddenCount: w.hiddenCount,
+      depth: w.depth,
+      x,
+      y: centerY - height / 2,
+      w: width,
+      h: height,
+      isOnPath: w.isOnPath,
+      isActive: w.isActive,
+      isMainLine: w.isMainLine,
+      isTemp: w.isTemp,
+      hasSiblings: w.hasSiblings,
     };
 
     nodes.push(ln);
@@ -334,8 +474,9 @@ export function OpeningGraphTree({
   root,
   activeNodeId,
   activePathIds,
-  perspective,
+  perspective: _perspective,
   onSelectNode,
+  onHoverNode,
   compact = false,
   expanded = false,
   onToggleExpand,
@@ -343,10 +484,11 @@ export function OpeningGraphTree({
 }: OpeningGraphTreeProps) {
   const t = useT();
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const isLtr = !expanded;
 
   const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
   const [expandedDepthNodes, setExpandedDepthNodes] = useState<Set<string>>(new Set());
-  const [camera, setCamera] = useState({ x: 0, y: 24, scale: compact ? 0.9 : 1 });
+  const [camera, setCamera] = useState({ x: 18, y: 24, scale: compact ? 0.92 : 1 });
   const [isPanning, setIsPanning] = useState(false);
   const [isWheelActive, setIsWheelActive] = useState(false);
   const wheelTimerRef = useRef<number | null>(null);
@@ -361,13 +503,12 @@ export function OpeningGraphTree({
     moved: boolean;
   } | null>(null);
 
-  // Reset expansions when root opening changes
   useEffect(() => {
     setExpandedParents(new Set());
     setExpandedDepthNodes(new Set());
   }, [root.id]);
 
-  const { nodes, edges } = useMemo(() => {
+  const { nodes, edges, bounds } = useMemo(() => {
     const hierarchy = buildVisibleHierarchy(
       root,
       activeNodeId,
@@ -377,10 +518,9 @@ export function OpeningGraphTree({
       compact,
       expanded,
     );
-    return computeTopDownLayout(hierarchy);
-  }, [activeNodeId, activePathIds, compact, expanded, expandedDepthNodes, expandedParents, root]);
+    return isLtr ? computeLtrLayout(hierarchy) : computeTopDownLayout(hierarchy);
+  }, [activeNodeId, activePathIds, compact, expanded, expandedDepthNodes, expandedParents, isLtr, root]);
 
-  // Smoothly center camera on active node (frames children below when present, or recent chain above when leaf)
   const focusActiveNode = useCallback(
     (scaleOverride?: number) => {
       const vp = viewportRef.current;
@@ -389,32 +529,61 @@ export function OpeningGraphTree({
       if (!target) return;
 
       const rect = vp.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
       const s = scaleOverride ?? camera.scale;
       const targetCenterX = target.x + target.w / 2;
       const targetCenterY = target.y + target.h / 2;
       const hasVisibleChildren = edges.some((e) => e.from.id === target.id);
-      const nextX = rect.width / 2 - targetCenterX * s;
-      // Place active node higher (38%) when showing candidate replies below, or lower (66%) at tip of a custom line
-      const anchorRatio = hasVisibleChildren ? 0.38 : 0.66;
-      const nextY = Math.min(rect.height * anchorRatio - targetCenterY * s, 28);
-      setCamera({ x: nextX, y: nextY, scale: s });
+
+      if (isLtr) {
+        // Anchor active node ~32% from left edge when showing children to its right,
+        // or ~64% when at the tip of a branch so recent history stays legible.
+        const anchorX = hasVisibleChildren ? 0.32 : 0.64;
+        const nextX = Math.min(rect.width * anchorX - targetCenterX * s, 20);
+        const nextY = rect.height * 0.5 - targetCenterY * s;
+        setCamera({ x: nextX, y: nextY, scale: s });
+      } else {
+        const nextX = rect.width / 2 - targetCenterX * s;
+        const anchorRatio = hasVisibleChildren ? 0.34 : 0.64;
+        const nextY = Math.min(rect.height * anchorRatio - targetCenterY * s, 72);
+        setCamera({ x: nextX, y: nextY, scale: s });
+      }
     },
-    [camera.scale, edges, nodes],
+    [camera.scale, edges, isLtr, nodes],
   );
 
-  // Auto-focus whenever activeNodeId, opening root, expand toggle, or visible node count changes
+  const fitAllVisible = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const rect = vp.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const padX = expanded ? 72 : 28;
+    const padY = expanded ? 84 : 44;
+    const contentW = Math.max(120, bounds.maxX - bounds.minX);
+    const contentH = Math.max(80, bounds.maxY - bounds.minY);
+    const fitScale = Math.max(
+      0.55,
+      Math.min(1.15, (rect.width - padX * 2) / contentW, (rect.height - padY * 2) / contentH),
+    );
+    const cx = (bounds.minX + bounds.maxX) / 2;
+    const cy = (bounds.minY + bounds.maxY) / 2;
+    setCamera({
+      scale: fitScale,
+      x: rect.width / 2 - cx * fitScale,
+      y: rect.height / 2 - cy * fitScale,
+    });
+  }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, expanded]);
+
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
-      focusActiveNode();
+      focusActiveNode(compact ? 0.92 : 1);
     });
     return () => window.cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNodeId, root.id, expanded, nodes.length]);
 
-  // Miro / Figma touchpad & mouse wheel controls:
-  //  - 2-finger touchpad swipe (or plain wheel): 1:1 smooth pan (deltaX, deltaY)
-  //  - Touchpad pinch-to-zoom (ctrlKey/metaKey) or Ctrl+Wheel: smooth exponential zoom around cursor
-  //  - Shift+Wheel: horizontal pan on discrete mouse wheels
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -422,7 +591,6 @@ export function OpeningGraphTree({
       e.preventDefault();
       e.stopPropagation();
 
-      // Disable CSS easing during active wheel gestures so 60Hz trackpad pan/pinch feels 1:1 instant
       setIsWheelActive(true);
       if (wheelTimerRef.current !== null) {
         window.clearTimeout(wheelTimerRef.current);
@@ -437,7 +605,6 @@ export function OpeningGraphTree({
       const dy = e.deltaY * scaleUnit;
 
       if (e.ctrlKey || e.metaKey) {
-        // Pinch-to-zoom on touchpad or Ctrl+Wheel -> smooth exponential zoom around cursor
         const rect = vp.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
@@ -454,7 +621,6 @@ export function OpeningGraphTree({
           };
         });
       } else {
-        // 2-finger trackpad swipe (all directions) or mouse scroll -> Miro-style pan
         const panX = e.shiftKey && dx === 0 ? dy : dx;
         const panY = e.shiftKey && dx === 0 ? 0 : dy;
         setCamera((prev) => ({
@@ -474,7 +640,6 @@ export function OpeningGraphTree({
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    // Allow clicking buttons directly without starting pan unless dragged
     if ((e.target as HTMLElement).closest('button[data-toolbar="true"]')) return;
     panRef.current = {
       active: true,
@@ -538,23 +703,24 @@ export function OpeningGraphTree({
         isPanning ? 'cursor-grabbing' : 'cursor-grab'
       } ${className}`}
       style={{
-        backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px)',
-        backgroundSize: '22px 22px',
+        backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px)',
+        backgroundSize: '20px 20px',
         backgroundPosition: `${camera.x}px ${camera.y}px`,
       }}
     >
-      {/* Floating Zoom & Focus Controls */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded-xl bg-[#202530] p-1 shadow-[0_8px_22px_rgba(0,0,0,0.48)]">
+      {/* Floating Minimal Zoom & Focus Toolbar */}
+      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 rounded-xl border border-white/8 bg-[#202530]/95 p-1 shadow-[0_8px_22px_rgba(0,0,0,0.45)] backdrop-blur-xs">
         <button
           type="button"
           data-toolbar="true"
           onClick={() => zoomBy(-0.15)}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-[#b7c2d4] hover:bg-[#2e3442] hover:text-white"
           title="-"
+          aria-label="Zoom out"
         >
-          <Minus className="h-3.5 w-3.5" strokeWidth={2.8} />
+          <Minus className="h-3.5 w-3.5" strokeWidth={2.6} />
         </button>
-        <span className="min-w-[38px] text-center font-mono text-[11px] font-black text-[#98a4b8]">
+        <span className="min-w-[36px] text-center font-mono text-[11px] font-bold text-[#98a4b8]">
           {Math.round(camera.scale * 100)}%
         </span>
         <button
@@ -563,20 +729,32 @@ export function OpeningGraphTree({
           onClick={() => zoomBy(0.15)}
           className="flex h-7 w-7 items-center justify-center rounded-lg text-[#b7c2d4] hover:bg-[#2e3442] hover:text-white"
           title="+"
+          aria-label="Zoom in"
         >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2.8} />
+          <Plus className="h-3.5 w-3.5" strokeWidth={2.6} />
         </button>
         <span className="mx-0.5 h-4 w-px bg-white/10" />
         <button
           type="button"
           data-toolbar="true"
-          onClick={() => focusActiveNode(compact ? 0.9 : 1)}
-          className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-black text-[#dce4f0] hover:bg-[#2e3442] hover:text-white"
+          onClick={() => focusActiveNode(compact ? 0.92 : 1)}
+          className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-[#dce4f0] hover:bg-[#2e3442] hover:text-white"
           title={t.explorer.focusActive}
         >
-          <Crosshair className="h-3.5 w-3.5" />
+          <Crosshair className="h-3.5 w-3.5 text-[#26c2a3]" />
           <span className="hidden sm:inline">{t.explorer.focusActive}</span>
         </button>
+        {expanded && (
+          <button
+            type="button"
+            data-toolbar="true"
+            onClick={fitAllVisible}
+            className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-[#dce4f0] hover:bg-[#2e3442] hover:text-white"
+            title="Fit"
+          >
+            <Scan className="h-3.5 w-3.5" />
+          </button>
+        )}
         {onToggleExpand && (
           <button
             type="button"
@@ -584,48 +762,59 @@ export function OpeningGraphTree({
             onClick={onToggleExpand}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[#b7c2d4] hover:bg-[#2e3442] hover:text-white"
             title={expanded ? t.explorer.collapseGraph : t.explorer.expandGraph}
+            aria-label={expanded ? t.explorer.collapseGraph : t.explorer.expandGraph}
           >
             {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
         )}
       </div>
 
-      {/* World Canvas (Transformed via Camera) */}
+      {/* World Canvas */}
       <div
         className="absolute top-0 left-0 origin-top-left"
         style={{
           transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
-          transition: isPanning || isWheelActive ? 'none' : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: isPanning || isWheelActive ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-        {/* Vertical Top-Down SVG Bezier Edges */}
+        {/* Clean SVG Cubic Bezier Edges */}
         <svg className="pointer-events-none absolute top-0 left-0 overflow-visible" width="1" height="1">
           {edges.map((edge) => {
-            const x1 = edge.from.x + edge.from.w / 2;
-            const y1 = edge.from.y + edge.from.h;
-            const x2 = edge.to.x + edge.to.w / 2;
-            const y2 = edge.to.y;
-            const midY = (y1 + y2) / 2;
-            const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+            let d: string;
+            if (isLtr) {
+              const x1 = edge.from.x + edge.from.w;
+              const y1 = edge.from.y + edge.from.h / 2;
+              const x2 = edge.to.x;
+              const y2 = edge.to.y + edge.to.h / 2;
+              const midX = (x1 + x2) / 2;
+              d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+            } else {
+              const x1 = edge.from.x + edge.from.w / 2;
+              const y1 = edge.from.y + edge.from.h;
+              const x2 = edge.to.x + edge.to.w / 2;
+              const y2 = edge.to.y;
+              const midY = (y1 + y2) / 2;
+              d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+            }
 
-            let stroke = '#475569';
-            let strokeWidth = 2;
+            let stroke = '#3b4456';
+            let strokeWidth = 1.8;
             let dash: string | undefined;
 
             if (edge.isMore) {
               stroke = '#3b4456';
-              strokeWidth = 1.6;
+              strokeWidth = 1.4;
               dash = '4 4';
             } else if (edge.isTemp) {
               stroke = '#ffa459';
-              strokeWidth = edge.isOnPath ? 3.0 : 2.0;
-              dash = '6 4';
+              strokeWidth = edge.isOnPath ? 2.6 : 1.8;
+              dash = '5 4';
             } else if (edge.isOnPath) {
-              stroke = '#cbd5e1';
-              strokeWidth = 3.2;
+              stroke = '#26c2a3';
+              strokeWidth = 2.8;
             } else if (edge.isMainLine) {
-              stroke = '#c9a24b';
-              strokeWidth = 2.4;
+              stroke = '#5c6880';
+              strokeWidth = 2.0;
             }
 
             return (
@@ -637,13 +826,13 @@ export function OpeningGraphTree({
                 strokeWidth={strokeWidth}
                 strokeDasharray={dash}
                 strokeLinecap="round"
-                opacity={edge.isOnPath ? 1 : edge.isMainLine ? 0.85 : 0.65}
+                opacity={edge.isOnPath ? 1 : edge.isMainLine ? 0.9 : 0.65}
               />
             );
           })}
         </svg>
 
-        {/* Interactive Graph Nodes */}
+        {/* Clean Interactive Nodes — Zero Vibe-Code Strips, Zero "МОЙ ХОД"/"СОПЕРНИК" Spam */}
         {nodes.map((ln) => {
           if (ln.kind === 'more' && ln.parentId) {
             const isDepthMore = ln.id.startsWith('more-depth-');
@@ -660,13 +849,8 @@ export function OpeningGraphTree({
                     setExpandedParents((prev) => new Set(prev).add(ln.parentId!));
                   }
                 }}
-                style={{
-                  left: ln.x,
-                  top: ln.y,
-                  width: ln.w,
-                  height: ln.h,
-                }}
-                className="absolute flex cursor-pointer items-center justify-center rounded-full border-2 border-dashed border-[#5c6880] bg-[#242934] font-mono text-xs font-black text-[#dce4f0] shadow-md transition hover:scale-105 hover:border-white/70 hover:bg-[#2e3442] hover:text-white"
+                style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
+                className="absolute flex cursor-pointer items-center justify-center rounded-full border border-dashed border-[#5c6880] bg-[#222733] font-mono text-[11px] font-black text-[#cbd5e1] transition hover:border-[#26c2a3] hover:bg-[#2c3342] hover:text-white"
               >
                 +{ln.hiddenCount}
               </button>
@@ -686,115 +870,81 @@ export function OpeningGraphTree({
                   if (!isPanning) onSelectNode(node);
                 }}
                 style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-                className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-full border-2 px-3 text-xs font-black transition ${
+                className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-extrabold transition ${
                   ln.isActive
-                    ? 'border-white/85 bg-[#313847] text-white shadow-[0_6px_18px_rgba(0,0,0,0.48)]'
-                    : 'border-transparent bg-[#282e3b] text-[#dce4f0] hover:bg-[#323949] hover:text-white'
+                    ? 'border-[#26c2a3] bg-[#26c2a3]/20 text-white shadow-[0_0_0_2px_rgba(38,194,163,0.18)]'
+                    : 'border-white/10 bg-[#242a36] text-[#cbd5e1] hover:border-white/25 hover:text-white'
                 }`}
               >
-                <span className="h-2 w-2 rounded-full bg-[#cbd5e1]" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#98a4b8]" />
                 <span className="truncate">{node.label || t.explorer.startPosition}</span>
               </button>
             );
           }
 
-          const moverSide: Side = node.ply % 2 === 1 ? 'white' : 'black';
-          const isMyMove = moverSide === perspective;
-          const badgeRating = node.rating ?? (node.isTemp ? undefined : 'book');
-
-          // Top semantic accent strip: Green = My Move | Blue = Opponent Move | Orange = Custom Temp
-          const topStripColor = node.isTemp ? '#ffa459' : isMyMove ? '#81b64c' : '#4aa3ff';
+          const isWhiteMove = node.ply % 2 === 1;
+          const sanText = formatPlySan(node.ply, node.san);
+          // Only show MoveRatingBadge on engine-evaluated off-book moves (never spam book icons!)
+          const nonBookRating = node.rating && node.rating !== 'book' ? node.rating : undefined;
+          const tooltipText = node.label ? `${sanText} — ${node.label}` : sanText;
 
           return (
             <button
               key={ln.id}
               type="button"
+              title={tooltipText}
+              onMouseEnter={() => onHoverNode?.(node)}
+              onMouseLeave={() => onHoverNode?.(null)}
               onClick={(e) => {
                 e.stopPropagation();
+                onHoverNode?.(null);
                 if (!isPanning) onSelectNode(node);
               }}
               style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-              className={`group absolute flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border-2 px-2 pt-2 pb-1.5 text-left transition ${
+              className={`group absolute flex cursor-pointer flex-col justify-center overflow-hidden rounded-xl border px-2 text-left transition ${
                 ln.isActive
-                  ? 'z-10 border-white/85 bg-[#32394a] text-white shadow-[0_8px_22px_rgba(0,0,0,0.52)]'
+                  ? 'z-10 border-[#26c2a3] bg-[#23363a] text-white shadow-[0_0_0_2px_rgba(38,194,163,0.25)]'
                   : node.isTemp
-                    ? 'border-dashed border-[#ffa459]/75 bg-[#2a2630] text-white hover:bg-[#342e3b]'
+                    ? 'border-dashed border-[#ffa459]/75 bg-[#2a242c] text-white hover:border-[#ffa459] hover:bg-[#332c36]'
                     : ln.isOnPath
-                      ? 'border-[#5c6880] bg-[#2a3140] text-white shadow-md'
-                      : ln.isMainLine
-                        ? 'border-[#c9a24b]/45 bg-[#272c38] text-white shadow-sm hover:border-[#f7c631]'
-                        : 'border-transparent bg-[#262c38] text-[#dce4f0] hover:bg-[#313847]'
+                      ? 'border-[#5a677e] bg-[#2b3242] text-white'
+                      : 'border-white/10 bg-[#232834] text-[#dce4f0] hover:border-[#26c2a3]/60 hover:bg-[#2c3342] hover:text-white'
               }`}
             >
-              {/* Role Color Accent Strip */}
-              <span
-                className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
-                style={{ backgroundColor: topStripColor }}
-              />
-
-              {/* Top micro-row: Role tag + Main-line Star / Completed Check */}
               <div className="flex w-full items-center justify-between gap-1">
-                <span
-                  className="truncate text-[9.5px] font-black uppercase tracking-wide"
-                  style={{
-                    color: node.isTemp ? '#ffbe85' : isMyMove ? '#a6e068' : '#7ec1ff',
-                  }}
-                >
-                  {node.isTemp
-                    ? t.explorer.tempBranch
-                    : isMyMove
-                      ? t.explorer.yourMove
-                      : t.explorer.opponentMove}
-                </span>
-
-                <span className="flex shrink-0 items-center gap-0.5">
-                  {ln.isMainLine && !node.isTemp && (
-                    <Star className="h-3 w-3 fill-[#f7c631] text-[#f7c631]" aria-label={t.explorer.mainLine} />
-                  )}
-                  {node.isCompleted && <Check className="h-3 w-3 text-[#81b64c]" strokeWidth={3.2} />}
-                </span>
-              </div>
-
-              {/* Center row: SideIcon + SAN move + Rating badge */}
-              <div className="flex w-full items-center justify-between gap-1">
-                <div className="flex min-w-0 items-center gap-1">
-                  <SideIcon side={moverSide} size="sm" className="!h-3.5 !w-3.5" />
-                  <span className="truncate font-mono text-[13px] font-black leading-none text-white">
-                    {formatPlySan(node.ply, node.san)}
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {/* High-contrast piece-color indicator dot */}
+                  <span
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      isWhiteMove
+                        ? 'border border-[#cbd5e1] bg-[#f8fafc]'
+                        : 'border-[1.5px] border-[#98a4b8] bg-[#14171f]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-mono text-[12px] font-extrabold leading-none text-current">
+                    {sanText}
                   </span>
                 </div>
-                {badgeRating && <MoveRatingBadge rating={badgeRating} size="xs" />}
+
+                <span className="flex shrink-0 items-center gap-0.5">
+                  {nonBookRating && <MoveRatingBadge rating={nonBookRating} size="xs" />}
+                  {ln.isMainLine && !node.isTemp && ln.hasSiblings && (
+                    <Star className="h-2.5 w-2.5 fill-[#f7c631] text-[#f7c631]" aria-hidden="true" />
+                  )}
+                  {node.isCompleted && <Check className="h-2.5 w-2.5 text-[#81b64c]" strokeWidth={3} />}
+                </span>
               </div>
 
-              {/* Optional sub-label (opening or variation name) */}
-              {node.label && (
-                <span className="w-full truncate text-[9.5px] font-extrabold leading-tight text-[#a8b3c7]">
+              {/* In fullscreen mode, show clean 1-line variation/opening label */}
+              {expanded && node.label && (
+                <span className="mt-0.5 w-full truncate text-[10px] font-bold leading-tight text-[#98a4b8]">
                   {node.label}
                 </span>
               )}
             </button>
           );
         })}
-      </div>
-
-      {/* Bottom Compact Semantic Legend */}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2 z-20 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl bg-[#181c24] px-2.5 py-1 text-[10.5px] font-extrabold text-[#a8b3c7] shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
-        <span className="inline-flex items-center gap-1">
-          <Star className="h-3 w-3 fill-[#f7c631] text-[#f7c631]" />
-          <span>{t.explorer.mainLine}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#81b64c]" />
-          <span>{t.explorer.yourMove}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#4aa3ff]" />
-          <span>{t.explorer.opponentMove}</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-0.5 w-3 border-t-2 border-dashed border-[#ffa459]" />
-          <span>{t.explorer.tempBranch}</span>
-        </span>
       </div>
     </div>
   );

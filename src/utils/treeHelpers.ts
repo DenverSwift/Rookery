@@ -113,6 +113,25 @@ export function updateNodeRating(
 }
 
 /**
+ * Immutably removes a node (and its subtree) by ID.
+ */
+export function removeNodeById(roots: MoveTreeNode[], targetId: string): MoveTreeNode[] {
+  function filterNodes(list: MoveTreeNode[]): MoveTreeNode[] {
+    const next: MoveTreeNode[] = [];
+    for (const node of list) {
+      if (node.id === targetId) continue;
+      if (node.children.length) {
+        next.push({ ...node, children: filterNodes(node.children) });
+      } else {
+        next.push(node);
+      }
+    }
+    return next;
+  }
+  return filterNodes(roots);
+}
+
+/**
  * Collapses an unbranched linear chain starting from `start` into an array of consecutive nodes
  * so the UI renders straight lines horizontally instead of wasting vertical nesting.
  */
