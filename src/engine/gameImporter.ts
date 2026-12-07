@@ -1,12 +1,16 @@
 import { Chess } from 'chess.js';
 import type { Side } from '../types/chess';
 
+export type GameTermination = 'checkmate' | 'resignation' | 'timeout' | 'abandoned' | 'draw';
+
 export interface ImportedGameRaw {
   externalId: string;
   source: 'chesscom' | 'lichess' | 'pgn';
   username?: string;
   playedAt: number;
   timeClass?: string;
+  timeControl?: string;
+  termination?: GameTermination;
   whiteName: string;
   blackName: string;
   whiteElo?: number;
@@ -65,6 +69,42 @@ function parseDateMs(headers: Record<string, string>): number {
   const time = headers.UTCTime || '12:00:00';
   const ts = Date.parse(`${match[1]}-${match[2]}-${match[3]}T${time}Z`);
   return Number.isFinite(ts) ? ts : Date.now();
+}
+
+function inferTimeClassFromControl(tc?: string): string | undefined {
+  if (!tc) return undefined;
+  if (tc.includes('/')) return 'daily';
+  const m = tc.match(/^(\d+)(?:\+(\d+))?$/);
+  if (!m) return undefined;
+  const baseSec = Number.parseInt(m[1], 10);
+  const incSec = m[2] ? Number.parseInt(m[2], 10) : 0;
+  if (!Number.isFinite(baseSec)) return undefined;
+  const est = baseSec + incSec * 40;
+  if (est < 180) return 'bullet';
+  if (est < 600) return 'blitz';
+  if (est < 1800) return 'rapid';
+  return 'classical';
+}
+
+function parseTermination(raw?: string, lastSan?: string, pgnResult?: string): GameTermination | undefined {
+  if (lastSan?.endsWith('#')) return 'checkmate';
+  const text = (raw ?? '').toLowerCase();
+  if (text.includes('checkmate') || text.includes('mate')) return 'checkmate';
+  if (text.includes('resign')) return 'resignation';
+  if (text.includes('time') || text.includes('forfeit') || text.includes('timeout')) return 'timeout';
+  if (text.includes('abandon')) return 'abandoned';
+  if (
+    pgnResult === '1/2-1/2' ||
+    text.includes('drawn') ||
+    text.includes('draw') ||
+    text.includes('stalemate') ||
+    text.includes('repetition') ||
+    text.includes('insufficient') ||
+    text.includes('agreed')
+  ) {
+    return 'draw';
+  }
+  return undefined;
 }
 
 function resolveResultForSide(pgnResult: string | undefined, side: Side): 'win' | 'draw' | 'loss' {
@@ -167,12 +207,19 @@ export function parsePgnGames(params: {
         ? headers.Link || headers.Site
         : `${source}-${simpleHash(`${whiteName}|${blackName}|${headers.Date ?? ''}|${uciMoves.slice(0, 12).join('')}`)}`;
 
+    const tcRaw = headers.TimeControl || undefined;
+    const inferredClass = inferTimeClassFromControl(tcRaw);
+    const lastSan = sanMoves[sanMoves.length - 1];
+    const termination = parseTermination(headers.Termination, lastSan, pgnResult);
+
     games.push({
       externalId,
       source,
       username: usernameHint?.trim() || undefined,
       playedAt: parseDateMs(headers),
-      timeClass: headers.TimeControl || undefined,
+      timeClass: inferredClass || tcRaw,
+      timeControl: tcRaw,
+      termination,
       whiteName,
       blackName,
       whiteElo,
@@ -195,7 +242,7 @@ export function parsePgnGames(params: {
 /**
  * Fetches recent standard chess games from Chess.com Public API (zero API key, CORS enabled).
  */
-export async function fetchChessComGames(username: string, maxGames = 20): Promise<ImportedGameRaw[]> {
+export async function fetchChessComGames(username: string, maxGames = 25): Promise<ImportedGameRaw[]> {
   const cleanUser = username.trim().toLowerCase();
   if (!cleanUser) throw new Error('Username is required');
 
@@ -210,7 +257,7 @@ export async function fetchChessComGames(username: string, maxGames = 20): Promi
   }
 
   const archivesJson = (await archivesRes.json()) as { archives?: string[] };
-  const archives = (archivesJson.archives ?? []).slice(-3).reverse(); // up to 3 latest months, newest first
+  const archives = (archivesJson.archives ?? []).slice(-6).reverse(); // up to 6 latest months, newest first
   const collected: ImportedGameRaw[] = [];
 
   for (const monthUrl of archives) {
@@ -223,6 +270,7 @@ export async function fetchChessComGames(username: string, maxGames = 20): Promi
         pgn?: string;
         rules?: string;
         time_class?: string;
+        time_control?: string;
         end_time?: number;
         white?: { username?: string; result?: string };
         black?: { username?: string; result?: string };
@@ -244,10 +292,17 @@ export async function fetchChessComGames(username: string, maxGames = 20): Promi
       if (!parsed.length) continue;
 
       const item = parsed[0];
+      const chessComResultHint = `${g.white?.result ?? ''} ${g.black?.result ?? ''}`;
+      const termination =
+        item.termination ??
+        parseTermination(chessComResultHint, item.sanMoves[item.sanMoves.length - 1], item.pgnResult);
+
       collected.push({
         ...item,
         externalId: g.url || item.externalId,
         timeClass: g.time_class || item.timeClass,
+        timeControl: g.time_control || item.timeControl,
+        termination,
         playedAt: g.end_time ? g.end_time * 1000 : item.playedAt,
       });
     }
@@ -259,13 +314,13 @@ export async function fetchChessComGames(username: string, maxGames = 20): Promi
 /**
  * Fetches recent public standard games from Lichess Public API (zero OAuth required for public games).
  */
-export async function fetchLichessGames(username: string, maxGames = 20): Promise<ImportedGameRaw[]> {
+export async function fetchLichessGames(username: string, maxGames = 25): Promise<ImportedGameRaw[]> {
   const cleanUser = username.trim();
   if (!cleanUser) throw new Error('Username is required');
 
   const url = `https://lichess.org/api/games/user/${encodeURIComponent(
     cleanUser,
-  )}?max=${Math.min(50, Math.max(1, maxGames))}&pgnInJson=false&opening=true&perfType=bullet,blitz,rapid,classical,correspondence&clocks=false&evals=false`;
+  )}?max=${Math.min(100, Math.max(1, maxGames))}&pgnInJson=false&opening=true&perfType=bullet,blitz,rapid,classical,correspondence&clocks=false&evals=false`;
 
   const res = await fetch(url, {
     headers: { Accept: 'application/x-chess-pgn' },

@@ -31,8 +31,10 @@ import { db } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
 import { MoveRatingBadge, RATING_META } from '../components/chess/MoveRatingBadge';
+import { PieceGlyph } from '../components/chess/MoveChipCard';
 import {
   getMovePreviewArrowColor,
+  parseSingleMoveSan,
   RichChessText,
   type InteractiveMoveRef,
 } from '../components/chess/RichChessText';
@@ -70,7 +72,6 @@ import {
   findChildByUci,
   findNodeByUciPath,
   findNodePathById,
-  formatPlySan,
   removeNodeById,
   stepsToPgn,
   updateNodeRating,
@@ -1675,11 +1676,6 @@ export function ExplorerPage() {
         ? []
         : boardArrows;
 
-  const activeVariationLabel =
-    !isFreeStartMode && selectedVarId && activeVariation
-      ? `${localizeVariationName(activeVariation.name, lang)}${activeVariation.eco ? ` · ${activeVariation.eco}` : ''}`
-      : null;
-
   const offBookMood: CoachMood = offBookEvaluating
     ? 'thinking'
     : !feedback
@@ -1706,7 +1702,7 @@ export function ExplorerPage() {
           className="rounded-none"
         />
 
-        <div className="pointer-events-auto absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-white/8 bg-[#202530]/95 p-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-xs">
+        <div className="pointer-events-auto absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl bg-[#202530] p-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
           <CustomSelect
             value={isFreeStartMode ? 'start' : familyId}
             onChange={(val) => {
@@ -1759,7 +1755,7 @@ export function ExplorerPage() {
               <span className="font-mono">{evalBadgeText}</span>
             </button>
           ) : (
-            <div className="flex w-[244px] flex-col gap-2 rounded-2xl border border-white/8 bg-[#202530]/95 p-2.5 shadow-[0_16px_42px_rgba(0,0,0,0.65)] backdrop-blur-xs">
+            <div className="flex w-[244px] flex-col gap-2 rounded-2xl bg-[#202530] p-2.5 shadow-[0_16px_42px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <span className="truncate font-mono text-[11.5px] font-extrabold text-[#dce4f0]">
                   {fullLineSteps.length ? stepsToPgn(fullLineSteps) : t.explorer.startPosition}
@@ -1980,9 +1976,13 @@ export function ExplorerPage() {
                     const isFreeStep = step.id.startsWith('free-');
                     const isPendingStep = step.id.startsWith('pending-');
                     const isActive = idx === fullLineSteps.length - 1;
+                    const isWhiteMove = step.ply % 2 === 1;
                     const moveNum = Math.ceil(step.ply / 2);
-                    const showNum = step.ply % 2 === 1 || idx === 0;
-                    const numPrefix = step.ply % 2 === 1 ? `${moveNum}.` : `${moveNum}...`;
+                    const showNum = isWhiteMove || idx === 0;
+                    const numPrefix = isWhiteMove ? `${moveNum}.` : `${moveNum}...`;
+                    const parsed = parseSingleMoveSan(step.san, isWhiteMove ? 'white' : 'black');
+                    const piece = parsed?.piece ?? 'p';
+                    const moveBody = parsed?.displayBody ?? step.san;
 
                     return (
                       <div key={step.id} className="inline-flex shrink-0 items-center gap-0.5">
@@ -2057,14 +2057,24 @@ export function ExplorerPage() {
                           className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[12px] font-extrabold transition ${
                             isActive
                               ? step.isTemp
-                                ? 'bg-[#332d1e] text-[#f7d875]'
+                                ? 'bg-[#3d331d] text-[#ffe184]'
                                 : 'bg-[#81b64c] text-white'
                               : step.isTemp
                                 ? 'text-[#d9b672] hover:bg-[#2c2732] hover:text-white'
                                 : 'text-[#cbd5e1] hover:bg-[#2a3140] hover:text-white'
                           }`}
                         >
-                          <span>{step.san}</span>
+                          <span
+                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
+                              isWhiteMove
+                                ? 'bg-[#eef2f7] text-[#181c24]'
+                                : 'bg-[#12161f] text-[#f1f5f9]'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <PieceGlyph piece={piece} size={11} />
+                          </span>
+                          <span>{moveBody}</span>
                         </button>
                       </div>
                     );
@@ -2072,8 +2082,12 @@ export function ExplorerPage() {
 
                   {/* Dimmed Future Plies when stepped back */}
                   {futureTrail.map((fStep, fIdx) => {
+                    const isWhiteMove = fStep.ply % 2 === 1;
                     const moveNum = Math.ceil(fStep.ply / 2);
-                    const showNum = fStep.ply % 2 === 1;
+                    const showNum = isWhiteMove;
+                    const parsed = parseSingleMoveSan(fStep.san, isWhiteMove ? 'white' : 'black');
+                    const piece = parsed?.piece ?? 'p';
+                    const moveBody = parsed?.displayBody ?? fStep.san;
                     return (
                       <div
                         key={fStep.id}
@@ -2099,9 +2113,19 @@ export function ExplorerPage() {
                               if (target) handleSelectTreeNode(fStep.variationId, target, true);
                             }
                           }}
-                          className="rounded-md px-1.5 py-0.5 font-mono text-[12px] font-bold text-[#98a4b8] hover:bg-[#2a3140] hover:text-white"
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[12px] font-bold text-[#98a4b8] hover:bg-[#2a3140] hover:text-white"
                         >
-                          {fStep.san}
+                          <span
+                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
+                              isWhiteMove
+                                ? 'bg-[#eef2f7] text-[#181c24]'
+                                : 'bg-[#12161f] text-[#f1f5f9]'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <PieceGlyph piece={piece} size={11} />
+                          </span>
+                          <span>{moveBody}</span>
                         </button>
                       </div>
                     );
@@ -2109,16 +2133,9 @@ export function ExplorerPage() {
                 </>
               </div>
 
-            {/* Contextual Variation / Transposition Tags */}
-            {(activeVariationLabel || transposedFrom) && (
-              <div className="flex flex-wrap items-center gap-1.5 px-0.5">
-                {activeVariationLabel && (
-                  <span className="rounded-md bg-[#181c24] px-2 py-0.5 text-[11.5px] font-bold text-[#b8c4d8]">
-                    {activeVariationLabel}
-                  </span>
-                )}
-
-                {transposedFrom && (
+              {/* Transposition Return Shortcut (only when transposed from another opening) */}
+              {transposedFrom && (
+                <div className="flex flex-wrap items-center gap-1.5 px-0.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -2134,9 +2151,8 @@ export function ExplorerPage() {
                       {transposedFrom.name}
                     </span>
                   </button>
-                )}
-              </div>
-            )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2165,29 +2181,57 @@ export function ExplorerPage() {
                     </span>
                   </div>
                 ) : feedback ? (
-                  <>
-                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                      <MoveRatingBadge rating={feedback.rating} size="xs" />
-                      <span className="font-mono text-[13.5px] font-black text-[#151a22]">
-                        {lastStep ? formatPlySan(lastStep.ply, lastStep.san) : feedback.playedSan}
-                      </span>
-                      <span
-                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-black text-white"
-                        style={{ backgroundColor: RATING_META[feedback.rating].bg }}
-                      >
-                        {t.ratings[feedback.rating]}
-                      </span>
-                    </div>
-                    <p className="text-[13px] font-bold leading-snug text-[#2c3444]">
-                      <RichChessText
-                        text={feedback.message}
-                        theme="light"
-                        boardFen={currentFen}
-                        interactiveMoves={explorerInteractiveMoves}
-                        onHoverMove={setHoverMoveRef}
-                      />
-                    </p>
-                  </>
+                  (() => {
+                    const isWhiteLast = lastStep ? lastStep.ply % 2 === 1 : true;
+                    const lastNum = lastStep
+                      ? isWhiteLast
+                        ? `${Math.ceil(lastStep.ply / 2)}.`
+                        : `${Math.ceil(lastStep.ply / 2)}...`
+                      : '';
+                    const parsedPlayed = parseSingleMoveSan(
+                      lastStep ? lastStep.san : feedback.playedSan,
+                      isWhiteLast ? 'white' : 'black',
+                    );
+                    const playedPiece = parsedPlayed?.piece ?? 'p';
+                    const playedBody = parsedPlayed?.displayBody ?? (lastStep ? lastStep.san : feedback.playedSan);
+
+                    return (
+                      <>
+                        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                          <MoveRatingBadge rating={feedback.rating} size="xs" />
+                          <span className="inline-flex items-center gap-1 font-mono text-[13.5px] font-black text-[#151a22]">
+                            {lastNum && <span className="text-[12px] font-bold text-[#64748b]">{lastNum}</span>}
+                            <span
+                              className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${
+                                isWhiteLast
+                                  ? 'bg-[#e2e8f0] text-[#181c24]'
+                                  : 'bg-[#181c24] text-[#f8fafc]'
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <PieceGlyph piece={playedPiece} size={13} />
+                            </span>
+                            <span>{playedBody}</span>
+                          </span>
+                          <span
+                            className="rounded-md px-1.5 py-0.5 text-[10.5px] font-black text-white"
+                            style={{ backgroundColor: RATING_META[feedback.rating].bg }}
+                          >
+                            {t.ratings[feedback.rating]}
+                          </span>
+                        </div>
+                        <p className="text-[13px] font-bold leading-snug text-[#2c3444]">
+                          <RichChessText
+                            text={feedback.message}
+                            theme="light"
+                            boardFen={currentFen}
+                            interactiveMoves={explorerInteractiveMoves}
+                            onHoverMove={setHoverMoveRef}
+                          />
+                        </p>
+                      </>
+                    );
+                  })()
                 ) : (
                   <p className="text-[13px] font-bold text-[#2c3444]">
                     {lang === 'ru'
@@ -2214,30 +2258,44 @@ export function ExplorerPage() {
                     </span>
                   </button>
 
-                  {canShowBetterAlternative && feedback?.bestUci && feedback.bestSan && (
-                    <button
-                      type="button"
-                      onMouseEnter={() =>
-                        setHoverArrow({
-                          from: feedback.bestUci!.slice(0, 2),
-                          to: feedback.bestUci!.slice(2, 4),
-                          color: GREEN_BEST_ARROW,
-                        })
-                      }
-                      onMouseLeave={() => setHoverArrow(null)}
-                      onClick={handleShowBestOnBoard}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#81b64c] px-2.5 py-1 text-xs font-black text-white transition hover:bg-[#72a63f]"
-                    >
-                      <Play className="h-3 w-3 fill-current" />
-                      <span>
-                        {lang === 'ru'
-                          ? `Лучше: ${feedback.bestSan}`
-                          : lang === 'uk'
-                            ? `Краще: ${feedback.bestSan}`
-                            : `Best: ${feedback.bestSan}`}
-                      </span>
-                    </button>
-                  )}
+                  {canShowBetterAlternative &&
+                    feedback?.bestUci &&
+                    feedback.bestSan &&
+                    (() => {
+                      const isWhiteBest = lastStep ? lastStep.ply % 2 === 1 : true;
+                      const parsedBest = parseSingleMoveSan(feedback.bestSan, isWhiteBest ? 'white' : 'black');
+                      const bestPiece = parsedBest?.piece ?? 'p';
+                      const bestBody = parsedBest?.displayBody ?? feedback.bestSan;
+                      return (
+                        <button
+                          type="button"
+                          onMouseEnter={() =>
+                            setHoverArrow({
+                              from: feedback.bestUci!.slice(0, 2),
+                              to: feedback.bestUci!.slice(2, 4),
+                              color: GREEN_BEST_ARROW,
+                            })
+                          }
+                          onMouseLeave={() => setHoverArrow(null)}
+                          onClick={handleShowBestOnBoard}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#81b64c] px-2.5 py-1 text-xs font-black text-white transition hover:bg-[#72a63f]"
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>{lang === 'ru' ? 'Лучше:' : lang === 'uk' ? 'Краще:' : 'Best:'}</span>
+                          <span
+                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
+                              isWhiteBest
+                                ? 'bg-[#eef2f7] text-[#181c24]'
+                                : 'bg-[#181c24] text-[#f8fafc]'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <PieceGlyph piece={bestPiece} size={11} />
+                          </span>
+                          <span className="font-mono">{bestBody}</span>
+                        </button>
+                      );
+                    })()}
                 </div>
               </div>
             </div>
@@ -2308,8 +2366,8 @@ export function ExplorerPage() {
                 />
               </div>
 
-              <div className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border border-white/8 bg-[#1b1f27] p-6 text-center md:hidden">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#26c2a3]/15 text-[#5ce1c6]">
+              <div className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl bg-[#1b1f27] p-6 text-center md:hidden">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#223225] text-[#81b64c]">
                   <Network className="h-6 w-6" />
                 </span>
                 <div>
@@ -2331,7 +2389,7 @@ export function ExplorerPage() {
                 <button
                   type="button"
                   onClick={() => setGraphExpanded(true)}
-                  className="btn-tactile btn-teal inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black"
+                  className="btn-tactile btn-green inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-black"
                 >
                   <Maximize2 className="h-4 w-4" />
                   <span>

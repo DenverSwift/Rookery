@@ -1,101 +1,110 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
-  ArrowRight,
+  ArrowUpDown,
   ArrowUpRight,
+  Check,
+  Clock,
+  Copy,
   FileUp,
-  History,
+  Flame,
+  LayoutGrid,
+  Link2,
+  List as ListIcon,
   Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
   Search,
+  Star,
+  Timer,
   Trash2,
+  Unlink,
   X,
+  Zap,
 } from 'lucide-react';
-import { SAMPLE_REVIEW_GAMES, type SampleReviewGame } from '../../data/sampleGames';
-import { getCoachName } from '../../data/coaches';
-import { ChessBoard } from '../chess/ChessBoard';
-import { EvalBar } from '../chess/EvalBar';
-import { MoveRatingBadge } from '../chess/MoveRatingBadge';
-import { SideIcon } from '../chess/SideIcon';
-import { CoachAvatar } from '../coach/CoachAvatar';
-import { fetchChessComGames, fetchLichessGames, parsePgnGames, type ImportedGameRaw } from '../../engine/gameImporter';
+import { MiniBoard } from '../chess/MiniBoard';
+import {
+  fetchChessComGames,
+  fetchLichessGames,
+  parsePgnGames,
+  type GameTermination,
+  type ImportedGameRaw,
+} from '../../engine/gameImporter';
+import { classifyGameOpening } from '../../engine/gameOpeningAnalyzer';
 import { buildReviewInsights } from '../../engine/reviewInsights';
 import { localizeOpeningName } from '../../i18n/openingNames';
-import { useAppStore } from '../../store/useAppStore';
 import { INITIAL_FEN } from '../../utils/chessHelpers';
-import type { EngineEval, FullGameReviewRecord, Lang, MoveRating, Side } from '../../types/chess';
+import type { FullGameReviewRecord, Lang, OpeningFamilySummary, Side } from '../../types/chess';
 
-type ImportSourceTab = 'chesscom' | 'lichess' | 'pgn';
+type AccountProvider = 'chesscom' | 'lichess';
+type ScopeFilter = 'all' | 'favorites' | 'analyzed';
+type TimeFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical';
+type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
+type SortMode = 'newest' | 'oldest' | 'accuracy' | 'elo';
+type ViewMode = 'grid' | 'list';
 
-type SelectedItem =
-  | { kind: 'fetched'; game: ImportedGameRaw }
-  | { kind: 'saved'; review: FullGameReviewRecord }
-  | { kind: 'sample'; sample: SampleReviewGame };
+interface ConnectedAccount {
+  provider: AccountProvider;
+  username: string;
+  syncedAt: number;
+}
 
-interface BoardPreviewState {
-  fen: string;
-  orientation: Side;
-  lastMove: { from: string; to: string } | null;
-  badge: { square: string; rating: MoveRating } | null;
-  evalData: EngineEval | null;
+interface HistoryGameItem {
+  id: string;
+  source: 'chesscom' | 'lichess' | 'pgn';
   whiteName: string;
   blackName: string;
   whiteElo?: number;
   blackElo?: number;
+  playerSide: Side;
+  pgnResult: '1-0' | '0-1' | '1/2-1/2' | '*';
+  result: 'win' | 'draw' | 'loss';
+  timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'other';
+  timeControlLabel: string;
+  termination?: GameTermination;
+  playedAt: number;
+  totalMoves: number;
+  finalFen: string;
+  openingLabel: string;
+  eco?: string;
+  pgn: string;
+  savedReview?: FullGameReviewRecord;
+  rawGame?: ImportedGameRaw;
   whiteAccuracy?: number;
   blackAccuracy?: number;
+  playerAccuracy?: number;
+  opponentElo: number;
+  isFavorite: boolean;
 }
 
 interface ReviewImportHubProps {
   lang: Lang;
   depth: 12 | 16;
+  families: OpeningFamilySummary[];
   savedReviews: FullGameReviewRecord[];
   onChangeDepth: (depth: 12 | 16) => void;
-  onStartReview: (game: ImportedGameRaw, sourceOverride?: 'sample') => void;
+  onStartReview: (game: ImportedGameRaw) => void;
   onOpenSavedReview: (review: FullGameReviewRecord) => void;
   onDeleteSavedReview: (id: string) => void;
 }
 
-const STORAGE_CHESSCOM_USER = 'rookery.review.chesscomUser';
-const STORAGE_LICHESS_USER = 'rookery.review.lichessUser';
+const STORAGE_ACCOUNT = 'rookery.review.account.v1';
+const STORAGE_CACHED_GAMES = 'rookery.review.cachedGames.v1';
+const STORAGE_FAV_IDS = 'rookery.review.favoriteIds.v1';
+const STORAGE_VIEW_MODE = 'rookery.review.viewMode.v1';
+const LEGACY_CHESSCOM_USER = 'rookery.review.chesscomUser';
+const LEGACY_LICHESS_USER = 'rookery.review.lichessUser';
 
-function readStoredUser(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-}
+const finalFenCache = new Map<string, string>();
 
-function saveStoredUser(key: string, val: string) {
-  try {
-    localStorage.setItem(key, val);
-  } catch {
-    /* ignore */
-  }
-}
-
-function formatShortDate(ms: number, lang: Lang): string {
-  try {
-    return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : lang === 'uk' ? 'uk-UA' : 'en-US', {
-      day: '2-digit',
-      month: 'short',
-    }).format(new Date(ms));
-  } catch {
-    return '';
-  }
-}
-
-function replayToPly(
-  uciMoves: string[],
-  targetPly?: number,
-): { fen: string; lastMove: { from: string; to: string } | null } {
+function computeFinalFen(cacheKey: string, uciMoves: string[]): string {
+  const hit = finalFenCache.get(cacheKey);
+  if (hit) return hit;
   const chess = new Chess();
-  const limit = targetPly !== undefined ? Math.min(targetPly, uciMoves.length) : uciMoves.length;
-  let lastMove: { from: string; to: string } | null = null;
-  for (let i = 0; i < limit; i++) {
-    const u = uciMoves[i];
+  for (const u of uciMoves) {
     if (!u || u.length < 4) break;
     try {
       const mv = chess.move({
@@ -104,89 +113,141 @@ function replayToPly(
         promotion: u.length >= 5 ? u[4] : undefined,
       });
       if (!mv) break;
-      lastMove = { from: mv.from, to: mv.to };
     } catch {
       break;
     }
   }
-  return { fen: chess.fen(), lastMove };
+  const fen = chess.fen();
+  finalFenCache.set(cacheKey, fen);
+  return fen;
 }
 
-function buildSamplePreview(sample: SampleReviewGame): BoardPreviewState {
-  const parsed = parsePgnGames({ rawPgn: sample.pgn, source: 'pgn', maxGames: 1 })[0];
-  if (!parsed) {
-    return {
-      fen: INITIAL_FEN,
-      orientation: 'white',
-      lastMove: null,
-      badge: null,
-      evalData: null,
-      whiteName: 'White',
-      blackName: 'Black',
-    };
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
   }
-  const snap = replayToPly(parsed.uciMoves, sample.previewPly);
-  return {
-    fen: snap.fen,
-    orientation: 'white',
-    lastMove: snap.lastMove,
-    badge: snap.lastMove ? { square: snap.lastMove.to, rating: sample.previewRating } : null,
-    evalData: {
-      fen: snap.fen,
-      depth: 16,
-      cp: sample.previewCp,
-      mate: sample.previewMate,
-      bestMoveUci: '',
-      pvUci: [],
-    },
-    whiteName: parsed.whiteName,
-    blackName: parsed.blackName,
-    whiteElo: parsed.whiteElo,
-    blackElo: parsed.blackElo,
-  };
 }
 
-function buildSavedPreview(rev: FullGameReviewRecord): BoardPreviewState {
-  const keyMove =
-    rev.moves.find((m) => m.rating === 'brilliant') ??
-    rev.moves.find((m) => m.rating === 'blunder') ??
-    rev.moves.find((m) => m.rating === 'miss') ??
-    rev.moves[rev.moves.length - 1] ??
-    null;
-
-  return {
-    fen: keyMove ? keyMove.fenAfter : INITIAL_FEN,
-    orientation: rev.playerSide,
-    lastMove: keyMove ? { from: keyMove.from, to: keyMove.to } : null,
-    badge: keyMove && keyMove.rating ? { square: keyMove.to, rating: keyMove.rating } : null,
-    evalData: keyMove?.evalAfter ?? null,
-    whiteName: rev.whiteName,
-    blackName: rev.blackName,
-    whiteElo: rev.whiteElo,
-    blackElo: rev.blackElo,
-    whiteAccuracy: rev.completedPlies > 0 ? rev.whiteSummary.accuracy : undefined,
-    blackAccuracy: rev.completedPlies > 0 ? rev.blackSummary.accuracy : undefined,
-  };
+function writeJson(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore storage quota errors */
+  }
 }
 
-function buildFetchedPreview(game: ImportedGameRaw): BoardPreviewState {
-  const snap = replayToPly(game.uciMoves);
-  return {
-    fen: snap.fen,
-    orientation: game.playerSide,
-    lastMove: snap.lastMove,
-    badge: null,
-    evalData: null,
-    whiteName: game.whiteName,
-    blackName: game.blackName,
-    whiteElo: game.whiteElo,
-    blackElo: game.blackElo,
-  };
+function normalizeTimeClass(raw?: string): HistoryGameItem['timeClass'] {
+  const v = (raw ?? '').toLowerCase();
+  if (v === 'bullet' || v === 'ultrabullet') return 'bullet';
+  if (v === 'blitz') return 'blitz';
+  if (v === 'rapid') return 'rapid';
+  if (v === 'classical' || v === 'standard') return 'classical';
+  if (v === 'daily' || v === 'correspondence') return 'daily';
+  if (v.includes('/')) return 'daily';
+  const m = v.match(/^(\d+)(?:\+(\d+))?$/);
+  if (m) {
+    const base = Number.parseInt(m[1], 10);
+    const inc = m[2] ? Number.parseInt(m[2], 10) : 0;
+    const est = base + inc * 40;
+    if (est < 180) return 'bullet';
+    if (est < 600) return 'blitz';
+    if (est < 1800) return 'rapid';
+    return 'classical';
+  }
+  return 'other';
+}
+
+function formatTimeControl(tc: string | undefined, timeClass: HistoryGameItem['timeClass'], lang: Lang): string {
+  const minUnit = lang === 'ru' ? 'мин' : lang === 'uk' ? 'хв' : 'min';
+  const dayUnit = lang === 'ru' ? 'д' : lang === 'uk' ? 'д' : 'd';
+  if (tc) {
+    if (tc.includes('/')) {
+      const parts = tc.split('/');
+      const sec = Number.parseInt(parts[1] ?? '', 10);
+      if (Number.isFinite(sec) && sec >= 86400) {
+        return `${Math.round(sec / 86400)} ${dayUnit}`;
+      }
+      return lang === 'ru' ? 'Заочно' : lang === 'uk' ? 'Заочно' : 'Daily';
+    }
+    const m = tc.match(/^(\d+)(?:\+(\d+))?$/);
+    if (m) {
+      const baseSec = Number.parseInt(m[1], 10);
+      const inc = m[2] ? Number.parseInt(m[2], 10) : 0;
+      const mins = Math.floor(baseSec / 60);
+      const remSec = baseSec % 60;
+      if (inc > 0) {
+        return mins > 0 ? `${mins}+${inc}` : `${baseSec}s+${inc}`;
+      }
+      if (mins > 0 && remSec === 0) return `${mins} ${minUnit}`;
+      if (mins > 0) return `${mins}:${String(remSec).padStart(2, '0')}`;
+      return `${baseSec}s`;
+    }
+  }
+  if (timeClass === 'bullet') return lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet';
+  if (timeClass === 'blitz') return lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz';
+  if (timeClass === 'rapid') return lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid';
+  if (timeClass === 'classical') return lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical';
+  if (timeClass === 'daily') return lang === 'ru' ? 'Заочно' : lang === 'uk' ? 'Заочно' : 'Daily';
+  return 'PGN';
+}
+
+function formatTermination(term: GameTermination | undefined, lang: Lang): string {
+  if (!term) return '';
+  if (term === 'checkmate') return lang === 'ru' ? 'Мат' : lang === 'uk' ? 'Мат' : 'Checkmate';
+  if (term === 'resignation') return lang === 'ru' ? 'Сдача' : lang === 'uk' ? 'Здача' : 'Resigned';
+  if (term === 'timeout') return lang === 'ru' ? 'Время' : lang === 'uk' ? 'Час' : 'Time';
+  if (term === 'abandoned') return lang === 'ru' ? 'Выход' : lang === 'uk' ? 'Покинув гру' : 'Abandoned';
+  return lang === 'ru' ? 'Ничья' : lang === 'uk' ? 'Нічия' : 'Draw';
+}
+
+function formatShortDate(ms: number, lang: Lang): string {
+  try {
+    return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : lang === 'uk' ? 'uk-UA' : 'en-US', {
+      day: 'numeric',
+      month: 'short',
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
+
+function formatMovesWord(count: number, lang: Lang): string {
+  if (lang === 'en') return `${count} ${count === 1 ? 'move' : 'moves'}`;
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const form =
+    mod10 === 1 && mod100 !== 11
+      ? 'one'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'few'
+        : 'many';
+  if (lang === 'uk') {
+    return `${count} ${form === 'one' ? 'хід' : form === 'few' ? 'ходи' : 'ходів'}`;
+  }
+  return `${count} ${form === 'one' ? 'ход' : form === 'few' ? 'хода' : 'ходов'}`;
+}
+
+function resolveResultFromPgn(pgnResult: '1-0' | '0-1' | '1/2-1/2' | '*', side: Side): 'win' | 'draw' | 'loss' {
+  if (pgnResult === '1-0') return side === 'white' ? 'win' : 'loss';
+  if (pgnResult === '0-1') return side === 'black' ? 'win' : 'loss';
+  return 'draw';
+}
+
+function TimeClassIcon({ timeClass, className = 'h-4 w-4' }: { timeClass: HistoryGameItem['timeClass']; className?: string }) {
+  if (timeClass === 'bullet') return <Flame className={`${className} text-[#ffa459]`} />;
+  if (timeClass === 'blitz') return <Zap className={`${className} fill-[#f7c631] text-[#f7c631]`} />;
+  if (timeClass === 'rapid') return <Timer className={`${className} text-[#81b64c]`} />;
+  return <Clock className={`${className} text-[#98a4b8]`} />;
 }
 
 export function ReviewImportHub({
   lang,
   depth,
+  families,
   savedReviews,
   onChangeDepth,
   onStartReview,
@@ -194,284 +255,719 @@ export function ReviewImportHub({
   onDeleteSavedReview,
 }: ReviewImportHubProps) {
   const navigate = useNavigate();
-  const { coachId } = useAppStore();
-  const coachName = getCoachName(coachId, lang);
 
-  const [sourceTab, setSourceTab] = useState<ImportSourceTab>('chesscom');
-  const [chessComUser, setChessComUser] = useState(() => readStoredUser(STORAGE_CHESSCOM_USER));
-  const [lichessUser, setLichessUser] = useState(() => readStoredUser(STORAGE_LICHESS_USER));
+  // Persistent account, cached fetched games, favorites, view mode
+  const [account, setAccount] = useState<ConnectedAccount | null>(() => readJson<ConnectedAccount | null>(STORAGE_ACCOUNT, null));
+  const [fetchedGames, setFetchedGames] = useState<ImportedGameRaw[]>(() => readJson<ImportedGameRaw[]>(STORAGE_CACHED_GAMES, []));
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set(readJson<string[]>(STORAGE_FAV_IDS, [])));
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_VIEW_MODE);
+      return saved === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+
+  // Sync / load state
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [fetchLimit, setFetchLimit] = useState(25);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Filters & search
+  const [search, setSearch] = useState('');
+  const [scope, setScope] = useState<ScopeFilter>('all');
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
+  const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
+  const [sideFilter, setSideFilter] = useState<Side | 'all'>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('newest');
+
+  // Modals (Connect Account + Import PGN)
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [modalProvider, setModalProvider] = useState<AccountProvider>(() => account?.provider ?? 'chesscom');
+  const [modalUsername, setModalUsername] = useState(() => {
+    if (account?.username) return account.username;
+    try {
+      return localStorage.getItem(LEGACY_CHESSCOM_USER) || localStorage.getItem(LEGACY_LICHESS_USER) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const [pgnModalOpen, setPgnModalOpen] = useState(false);
   const [pgnInput, setPgnInput] = useState('');
-  const [fetchedGames, setFetchedGames] = useState<ImportedGameRaw[]>([]);
-  const [fetchedOwner, setFetchedOwner] = useState('');
-  const [fetching, setFetching] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [selected, setSelected] = useState<SelectedItem>(() => ({
-    kind: 'sample',
-    sample: SAMPLE_REVIEW_GAMES[0],
-  }));
+  const [pgnError, setPgnError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const insights = useMemo(() => buildReviewInsights(savedReviews), [savedReviews]);
-
-  const parsedPgnGame = useMemo(() => {
-    if (!pgnInput.trim()) return null;
-    const list = parsePgnGames({ rawPgn: pgnInput, source: 'pgn', maxGames: 1 });
-    return list[0] ?? null;
-  }, [pgnInput]);
-
-  // Keep selected item valid if a saved review is deleted
-  const effectiveSelected: SelectedItem = useMemo(() => {
-    if (selected.kind === 'saved') {
-      const stillExists = savedReviews.find((r) => r.id === selected.review.id);
-      if (stillExists) return { kind: 'saved', review: stillExists };
-      return savedReviews[0]
-        ? { kind: 'saved', review: savedReviews[0] }
-        : { kind: 'sample', sample: SAMPLE_REVIEW_GAMES[0] };
-    }
-    return selected;
-  }, [savedReviews, selected]);
-
-  // Live full-scale board preview updates instantaneously when selecting games or pasting PGN
-  const preview: BoardPreviewState = useMemo(() => {
-    if (sourceTab === 'pgn' && parsedPgnGame) {
-      return buildFetchedPreview(parsedPgnGame);
-    }
-    if (effectiveSelected.kind === 'fetched') {
-      return buildFetchedPreview(effectiveSelected.game);
-    }
-    if (effectiveSelected.kind === 'saved') {
-      return buildSavedPreview(effectiveSelected.review);
-    }
-    return buildSamplePreview(effectiveSelected.sample);
-  }, [effectiveSelected, parsedPgnGame, sourceTab]);
-
-  const topPlayer =
-    preview.orientation === 'white'
-      ? { side: 'black' as const, name: preview.blackName, elo: preview.blackElo, acc: preview.blackAccuracy }
-      : { side: 'white' as const, name: preview.whiteName, elo: preview.whiteElo, acc: preview.whiteAccuracy };
-  const bottomPlayer =
-    preview.orientation === 'white'
-      ? { side: 'white' as const, name: preview.whiteName, elo: preview.whiteElo, acc: preview.whiteAccuracy }
-      : { side: 'black' as const, name: preview.blackName, elo: preview.blackElo, acc: preview.blackAccuracy };
-
-  const handleFetchGames = async () => {
-    setErrorMsg(null);
-    const username = sourceTab === 'chesscom' ? chessComUser.trim() : lichessUser.trim();
-    if (!username) {
-      setErrorMsg(
-        lang === 'ru'
-          ? 'Введи никнейм игрока'
-          : lang === 'uk'
-            ? 'Введи нікнейм гравця'
-            : 'Enter a username first',
-      );
-      return;
-    }
-
-    if (sourceTab === 'chesscom') saveStoredUser(STORAGE_CHESSCOM_USER, username);
-    else saveStoredUser(STORAGE_LICHESS_USER, username);
-
-    setFetching(true);
+  // Persist view mode
+  const handleSetViewMode = (mode: ViewMode) => {
+    setViewMode(mode);
     try {
-      const games =
-        sourceTab === 'chesscom'
-          ? await fetchChessComGames(username, 20)
-          : await fetchLichessGames(username, 20);
-      setFetchedGames(games);
-      setFetchedOwner(username);
-      if (games.length > 0) {
-        setSelected({ kind: 'fetched', game: games[0] });
-      } else {
-        setErrorMsg(
-          lang === 'ru'
-            ? 'Не найдено недавних партий у этого игрока'
-            : lang === 'uk'
-              ? 'Не знайдено нещодавніх партій у цього гравця'
-              : 'No recent standard games found for this player',
-        );
-      }
-    } catch (err) {
-      const code = err instanceof Error ? err.message : '';
-      if (code === 'USER_NOT_FOUND') {
-        setErrorMsg(
-          lang === 'ru'
-            ? `Игрок «${username}» не найден`
-            : lang === 'uk'
-              ? `Гравця «${username}» не знайдено`
-              : `Player "${username}" was not found`,
-        );
-      } else {
-        setErrorMsg(
-          lang === 'ru'
-            ? 'Не удалось загрузить партии — проверь ник или интернет'
-            : lang === 'uk'
-              ? 'Не вдалося завантажити партії — перевір нік або інтернет'
-              : 'Could not load games — check username or connection',
-        );
-      }
-      setFetchedGames([]);
-    } finally {
-      setFetching(false);
+      localStorage.setItem(STORAGE_VIEW_MODE, mode);
+    } catch {
+      /* ignore */
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Toggle favorite star
+  const toggleFavorite = (id: string) => {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeJson(STORAGE_FAV_IDS, Array.from(next));
+      return next;
+    });
+  };
+
+  // Copy PGN
+  const handleCopyPgn = async (id: string, pgn: string) => {
+    try {
+      await navigator.clipboard.writeText(pgn);
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((cur) => (cur === id ? null : cur));
+      }, 1600);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Sync account games
+  const syncAccountGames = useCallback(
+    async (provider: AccountProvider, username: string, limit: number, closeModalOnSuccess = false) => {
+      const clean = username.trim();
+      if (!clean) {
+        setModalError(
+          lang === 'ru'
+            ? 'Введи никнейм игрока'
+            : lang === 'uk'
+              ? 'Введи нікнейм гравця'
+              : 'Enter a username first',
+        );
+        return;
+      }
+
+      setSyncing(true);
+      setSyncError(null);
+      setModalError(null);
+
+      try {
+        const games =
+          provider === 'chesscom'
+            ? await fetchChessComGames(clean, limit)
+            : await fetchLichessGames(clean, limit);
+
+        const nextAccount: ConnectedAccount = {
+          provider,
+          username: clean,
+          syncedAt: Date.now(),
+        };
+        setAccount(nextAccount);
+        setFetchedGames(games);
+        setFetchLimit(limit);
+        writeJson(STORAGE_ACCOUNT, nextAccount);
+        writeJson(STORAGE_CACHED_GAMES, games.slice(0, 60));
+
+        if (games.length === 0) {
+          const msg =
+            lang === 'ru'
+              ? 'У этого игрока пока нет недавних стандартных партий'
+              : lang === 'uk'
+                ? 'У цього гравця поки немає нещодавніх стандартних партій'
+                : 'No recent standard games found for this player';
+          if (closeModalOnSuccess) setModalError(msg);
+          else setSyncError(msg);
+        } else if (closeModalOnSuccess) {
+          setAccountModalOpen(false);
+        }
+      } catch (err) {
+        const code = err instanceof Error ? err.message : '';
+        const msg =
+          code === 'USER_NOT_FOUND'
+            ? lang === 'ru'
+              ? `Игрок «${clean}» не найден`
+              : lang === 'uk'
+                ? `Гравця «${clean}» не знайдено`
+                : `Player "${clean}" was not found`
+            : lang === 'ru'
+              ? 'Не удалось загрузить партии — проверь ник или подключение'
+              : lang === 'uk'
+                ? 'Не вдалося завантажити партії — перевір нік або інтернет'
+                : 'Could not load games — check username or connection';
+        if (closeModalOnSuccess) setModalError(msg);
+        else setSyncError(msg);
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [lang],
+  );
+
+  // Disconnect account
+  const handleDisconnectAccount = () => {
+    setAccount(null);
+    setFetchedGames([]);
+    setSyncError(null);
+    setModalError(null);
+    setAccountModalOpen(false);
+    try {
+      localStorage.removeItem(STORAGE_ACCOUNT);
+      localStorage.removeItem(STORAGE_CACHED_GAMES);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Close modals on Escape
+  useEffect(() => {
+    if (!accountModalOpen && !pgnModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAccountModalOpen(false);
+        setPgnModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [accountModalOpen, pgnModalOpen]);
+
+  // Parsed PGN preview inside modal
+  const parsedModalPgns = useMemo(() => {
+    if (!pgnInput.trim()) return [];
+    return parsePgnGames({ rawPgn: pgnInput, source: 'pgn', maxGames: 20 });
+  }, [pgnInput]);
+
+  const handlePgnFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       setPgnInput(text);
-      setSourceTab('pgn');
-      setErrorMsg(null);
+      setPgnError(null);
+      setPgnModalOpen(true);
     };
     reader.readAsText(file);
     e.target.value = '';
   };
 
-  const launchSample = (sample: SampleReviewGame) => {
-    const parsed = parsePgnGames({ rawPgn: sample.pgn, source: 'pgn', maxGames: 1 });
-    if (parsed.length > 0) {
-      onStartReview(parsed[0], 'sample');
-    }
+  const handleAddPgnsToHistory = () => {
+    if (parsedModalPgns.length === 0) return;
+    setFetchedGames((prev) => {
+      const existingIds = new Set(prev.map((g) => g.externalId));
+      const fresh = parsedModalPgns.filter((g) => !existingIds.has(g.externalId));
+      const merged = [...fresh, ...prev].slice(0, 60);
+      writeJson(STORAGE_CACHED_GAMES, merged);
+      return merged;
+    });
+    setPgnInput('');
+    setPgnError(null);
+    setPgnModalOpen(false);
   };
 
-  const handlePrimaryLaunch = () => {
-    if (sourceTab === 'pgn') {
-      if (!parsedPgnGame) {
-        setErrorMsg(
-          lang === 'ru'
-            ? 'Вставь корректный PGN (например, 1. e4 e5 2. Nf3...)'
-            : lang === 'uk'
-              ? 'Встав коректний PGN (наприклад, 1. e4 e5 2. Nf3...)'
-              : 'Paste valid PGN moves (e.g. 1. e4 e5 2. Nf3...)',
-        );
-        return;
+  const handleLaunchPgn = () => {
+    if (parsedModalPgns.length === 0) {
+      setPgnError(
+        lang === 'ru'
+          ? 'Вставь корректный PGN (например, 1. e4 e5 2. Nf3 Nc6...)'
+          : lang === 'uk'
+            ? 'Встав коректний PGN (наприклад, 1. e4 e5 2. Nf3 Nc6...)'
+            : 'Paste valid PGN moves (e.g. 1. e4 e5 2. Nf3 Nc6...)',
+      );
+      return;
+    }
+    setPgnModalOpen(false);
+    setPgnError(null);
+    onStartReview(parsedModalPgns[0]);
+  };
+
+  // Merge saved reviews + fetched account games into a single deduplicated history feed
+  const allItems: HistoryGameItem[] = useMemo(() => {
+    const reviewByExternal = new Map<string, FullGameReviewRecord>();
+    const realSavedReviews = savedReviews.filter((r) => r.source !== 'sample');
+    for (const r of realSavedReviews) {
+      if (r.externalId) reviewByExternal.set(r.externalId, r);
+    }
+
+    const usedReviewIds = new Set<string>();
+    const items: HistoryGameItem[] = [];
+
+    // 1. Fetched account games (enriched with saved review accuracy if already analyzed!)
+    for (const g of fetchedGames) {
+      const matchedRev = reviewByExternal.get(g.externalId);
+      if (matchedRev) usedReviewIds.add(matchedRev.id);
+
+      const id = g.externalId;
+      const timeClass = normalizeTimeClass(g.timeClass ?? g.timeControl);
+      const timeControlLabel = formatTimeControl(g.timeControl ?? g.timeClass, timeClass, lang);
+      const finalFen = matchedRev?.moves.length
+        ? matchedRev.moves[matchedRev.moves.length - 1].fenAfter
+        : computeFinalFen(id, g.uciMoves);
+
+      let openingLabel = '';
+      const eco = g.eco ?? matchedRev?.eco;
+      if (matchedRev?.familyId) {
+        openingLabel = localizeOpeningName(matchedRev.familyId, matchedRev.familyName, lang);
+      } else if (families.length > 0) {
+        const cls = classifyGameOpening(g.uciMoves, families);
+        if (cls.familyId) {
+          openingLabel = localizeOpeningName(cls.familyId, cls.familyName, lang);
+        }
       }
-      onStartReview(parsedPgnGame);
-      return;
+      if (!openingLabel) {
+        openingLabel =
+          matchedRev?.familyName ||
+          g.openingHeader ||
+          (lang === 'ru' ? 'Партия' : lang === 'uk' ? 'Партія' : 'Standard Game');
+      }
+
+      const whiteAccuracy = matchedRev && matchedRev.completedPlies > 0 ? matchedRev.whiteSummary.accuracy : undefined;
+      const blackAccuracy = matchedRev && matchedRev.completedPlies > 0 ? matchedRev.blackSummary.accuracy : undefined;
+      const playerAccuracy = g.playerSide === 'white' ? whiteAccuracy : blackAccuracy;
+
+      items.push({
+        id,
+        source: g.source,
+        whiteName: g.whiteName,
+        blackName: g.blackName,
+        whiteElo: g.whiteElo,
+        blackElo: g.blackElo,
+        playerSide: g.playerSide,
+        pgnResult: g.pgnResult,
+        result: g.result,
+        timeClass,
+        timeControlLabel,
+        termination: g.termination,
+        playedAt: g.playedAt,
+        totalMoves: Math.max(1, Math.ceil(g.uciMoves.length / 2)),
+        finalFen,
+        openingLabel,
+        eco,
+        pgn: g.pgn,
+        savedReview: matchedRev,
+        rawGame: g,
+        whiteAccuracy,
+        blackAccuracy,
+        playerAccuracy,
+        opponentElo: (g.playerSide === 'white' ? g.blackElo : g.whiteElo) ?? 0,
+        isFavorite: favoriteIds.has(id),
+      });
     }
 
-    if (effectiveSelected.kind === 'saved') {
-      onOpenSavedReview(effectiveSelected.review);
-      return;
-    }
-    if (effectiveSelected.kind === 'fetched') {
-      onStartReview(effectiveSelected.game);
-      return;
-    }
-    launchSample(effectiveSelected.sample);
-  };
+    // 2. Saved reviews not present in current fetched batch (e.g. PGN imports or older synced games)
+    for (const rev of realSavedReviews) {
+      if (usedReviewIds.has(rev.id)) continue;
+      const id = rev.externalId || rev.id;
+      const timeClass = normalizeTimeClass(rev.timeClass);
+      const timeControlLabel = formatTimeControl(rev.timeClass, timeClass, lang);
+      const finalFen = rev.moves.length ? rev.moves[rev.moves.length - 1].fenAfter : INITIAL_FEN;
+      const openingLabel = rev.familyId
+        ? localizeOpeningName(rev.familyId, rev.familyName, lang)
+        : rev.familyName;
+      const whiteAccuracy = rev.completedPlies > 0 ? rev.whiteSummary.accuracy : undefined;
+      const blackAccuracy = rev.completedPlies > 0 ? rev.blackSummary.accuracy : undefined;
+      const playerAccuracy = rev.playerSide === 'white' ? whiteAccuracy : blackAccuracy;
+      const lastSan = rev.moves[rev.moves.length - 1]?.san;
 
-  const primaryCtaLabel = (() => {
-    if (sourceTab === 'pgn') {
-      return lang === 'ru' ? 'Разобрать PGN' : lang === 'uk' ? 'Розібрати PGN' : 'Analyze PGN';
+      items.push({
+        id,
+        source: rev.source === 'chesscom' || rev.source === 'lichess' ? rev.source : 'pgn',
+        whiteName: rev.whiteName,
+        blackName: rev.blackName,
+        whiteElo: rev.whiteElo,
+        blackElo: rev.blackElo,
+        playerSide: rev.playerSide,
+        pgnResult: rev.resultText,
+        result: resolveResultFromPgn(rev.resultText, rev.playerSide),
+        timeClass,
+        timeControlLabel,
+        termination: lastSan?.endsWith('#') ? 'checkmate' : rev.resultText === '1/2-1/2' ? 'draw' : undefined,
+        playedAt: rev.playedAt || rev.analyzedAt,
+        totalMoves: Math.max(1, Math.ceil((rev.totalPlies || rev.moves.length) / 2)),
+        finalFen,
+        openingLabel,
+        eco: rev.eco,
+        pgn: rev.pgn,
+        savedReview: rev,
+        whiteAccuracy,
+        blackAccuracy,
+        playerAccuracy,
+        opponentElo: (rev.playerSide === 'white' ? rev.blackElo : rev.whiteElo) ?? 0,
+        isFavorite: favoriteIds.has(id),
+      });
     }
-    if (effectiveSelected.kind === 'saved') {
-      return lang === 'ru' ? 'Открыть разбор' : lang === 'uk' ? 'Відкрити розбір' : 'Open Review';
-    }
-    return lang === 'ru' ? 'Разобрать партию' : lang === 'uk' ? 'Розібрати партію' : 'Start Review';
-  })();
 
-  const primaryCtaDisabled = sourceTab === 'pgn' && !parsedPgnGame;
+    return items;
+  }, [families, favoriteIds, fetchedGames, lang, savedReviews]);
 
-  // Dynamic, concise 1-sentence Coach greeting (zero SaaS marketing fluff!)
-  const coachText = (() => {
-    if (sourceTab === 'pgn' && parsedPgnGame) {
-      const mvCount = Math.ceil(parsedPgnGame.uciMoves.length / 2);
-      return lang === 'ru'
-        ? `Вижу партию ${parsedPgnGame.whiteName} — ${parsedPgnGame.blackName} (${mvCount} х.). Жми «Разобрать PGN» — проверю каждый ход.`
-        : lang === 'uk'
-          ? `Бачу партію ${parsedPgnGame.whiteName} — ${parsedPgnGame.blackName} (${mvCount} х.). Тисни «Розібрати PGN» — перевірю кожен хід.`
-          : `Loaded ${parsedPgnGame.whiteName} vs ${parsedPgnGame.blackName} (${mvCount} moves). Hit Analyze PGN to inspect every move.`;
-    }
-    if (insights && insights.topLeaks.length > 0) {
-      const leak = insights.topLeaks[0];
-      const leakName = localizeOpeningName(leak.familyId, leak.familyName, lang);
-      return lang === 'ru'
-        ? `Средняя точность ${insights.avgAccuracy.toFixed(1)}%. Чаще всего проседает «${leakName}» — разберём свежую партию или закрепим в курсе.`
-        : lang === 'uk'
-          ? `Середня точність ${insights.avgAccuracy.toFixed(1)}%. Найчастіше просідає «${leakName}» — розберемо свіжу партію чи закріпимо в курсі.`
-          : `Average accuracy ${insights.avgAccuracy.toFixed(1)}%. Biggest leak so far is ${leakName} — pick a game to review or drill the course.`;
-    }
-    return lang === 'ru'
-      ? 'Выбери партию с Chess.com, Lichess или вставь PGN — покажу точность, зевки и сильнейшие продолжения.'
-      : lang === 'uk'
-        ? 'Вибери партію з Chess.com, Lichess або встав PGN — покажу точність, зівки й найсильніші продовження.'
-        : 'Load a game from Chess.com, Lichess, or paste PGN — I will break down every blunder, miss, and best line.';
-  })();
-
+  const insights = useMemo(
+    () => buildReviewInsights(savedReviews.filter((r) => r.source !== 'sample')),
+    [savedReviews],
+  );
   const topLeak = insights?.topLeaks[0] ?? null;
 
+  const favoritesCount = useMemo(() => allItems.filter((i) => i.isFavorite).length, [allItems]);
+  const analyzedCount = useMemo(() => allItems.filter((i) => Boolean(i.savedReview)).length, [allItems]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = allItems.filter((item) => {
+      if (scope === 'favorites' && !item.isFavorite) return false;
+      if (scope === 'analyzed' && !item.savedReview) return false;
+      if (timeFilter !== 'all' && item.timeClass !== timeFilter) return false;
+      if (resultFilter !== 'all' && item.result !== resultFilter) return false;
+      if (sideFilter !== 'all' && item.playerSide !== sideFilter) return false;
+      if (q) {
+        const hay = `${item.whiteName} ${item.blackName} ${item.openingLabel} ${item.eco ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortMode === 'oldest') return a.playedAt - b.playedAt;
+      if (sortMode === 'accuracy') {
+        const aa = a.playerAccuracy ?? -1;
+        const ba = b.playerAccuracy ?? -1;
+        if (ba !== aa) return ba - aa;
+        return b.playedAt - a.playedAt;
+      }
+      if (sortMode === 'elo') {
+        if (b.opponentElo !== a.opponentElo) return b.opponentElo - a.opponentElo;
+        return b.playedAt - a.playedAt;
+      }
+      return b.playedAt - a.playedAt;
+    });
+  }, [allItems, resultFilter, scope, search, sideFilter, sortMode, timeFilter]);
+
+  const hasActiveFilters =
+    scope !== 'all' || timeFilter !== 'all' || resultFilter !== 'all' || sideFilter !== 'all' || search.trim() !== '';
+
+  const clearFilters = () => {
+    setScope('all');
+    setTimeFilter('all');
+    setResultFilter('all');
+    setSideFilter('all');
+    setSearch('');
+  };
+
+  const cycleSort = () => {
+    setSortMode((prev) =>
+      prev === 'newest' ? 'oldest' : prev === 'oldest' ? 'accuracy' : prev === 'accuracy' ? 'elo' : 'newest',
+    );
+  };
+
+  const sortLabel =
+    sortMode === 'newest'
+      ? lang === 'ru'
+        ? 'Сначала новые ↓'
+        : lang === 'uk'
+          ? 'Спочатку нові ↓'
+          : 'Newest first ↓'
+      : sortMode === 'oldest'
+        ? lang === 'ru'
+          ? 'Сначала старые ↑'
+          : lang === 'uk'
+            ? 'Спочатку давні ↑'
+            : 'Oldest first ↑'
+        : sortMode === 'accuracy'
+          ? lang === 'ru'
+            ? 'По точности ↓'
+            : lang === 'uk'
+              ? 'За точністю ↓'
+              : 'By accuracy ↓'
+          : lang === 'ru'
+            ? 'По рейтингу ↓'
+            : lang === 'uk'
+              ? 'За рейтингом ↓'
+              : 'By rating ↓';
+
+  const handleAnalyzeItem = (item: HistoryGameItem, forceReanalyze = false) => {
+    if (item.savedReview && !forceReanalyze) {
+      onOpenSavedReview(item.savedReview);
+      return;
+    }
+    if (item.rawGame) {
+      onStartReview(item.rawGame);
+      return;
+    }
+    if (item.savedReview) {
+      const parsed = parsePgnGames({
+        rawPgn: item.savedReview.pgn,
+        source: item.source,
+        defaultSide: item.playerSide,
+        maxGames: 1,
+      });
+      if (parsed.length > 0) {
+        onStartReview(parsed[0]);
+      }
+    }
+  };
+
+  const openAccountModal = () => {
+    setModalProvider(account?.provider ?? 'chesscom');
+    setModalUsername(account?.username ?? modalUsername);
+    setModalError(null);
+    setAccountModalOpen(true);
+  };
+
+  const analyzeBtnLabel = lang === 'ru' ? 'Анализировать' : lang === 'uk' ? 'Аналізувати' : 'Analyze';
+  const openBtnLabel = lang === 'ru' ? 'Открыть' : lang === 'uk' ? 'Відкрити' : 'Open';
+  const pageTitle = lang === 'ru' ? 'Анализ' : lang === 'uk' ? 'Аналіз' : 'Analysis';
+
+  const scoreTexts = (pgnResult: HistoryGameItem['pgnResult']) => {
+    if (pgnResult === '1-0') return { w: '1', b: '0' };
+    if (pgnResult === '0-1') return { w: '0', b: '1' };
+    if (pgnResult === '1/2-1/2') return { w: '½', b: '½' };
+    return { w: '·', b: '·' };
+  };
+
+  const resultBadge = (res: HistoryGameItem['result']) => {
+    if (res === 'win') {
+      return { bg: 'bg-[#223225] text-[#b0ec74]', sym: '+' };
+    }
+    if (res === 'loss') {
+      return { bg: 'bg-[#362226] text-[#ffb3aa]', sym: '−' };
+    }
+    return { bg: 'bg-[#2e3442] text-[#cbd5e1]', sym: '=' };
+  };
+
   return (
-    <div className="mx-auto flex w-full max-w-[1540px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-5 lg:overflow-hidden">
-      {/* LEFT: Full-Scale Live Board Preview + Flush EvalBar (matches active ReviewPage 1:1) */}
-      <div className="flex w-full shrink-0 items-stretch justify-center gap-2.5 lg:w-auto">
-        <EvalBar
-          evaluation={preview.evalData}
-          orientation={preview.orientation}
-          className="my-[34px]"
-        />
+    <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-7">
+      {/* Hidden .pgn file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pgn,.txt"
+        className="hidden"
+        onChange={handlePgnFilePick}
+      />
 
-        <div className="flex w-full max-w-[600px] flex-col gap-1.5 lg:w-[min(calc(100vh-118px),calc(100vw-650px),720px)] lg:max-w-none">
-          {/* Top Player Bar */}
-          <div className="flex h-[28px] items-center justify-between gap-2 px-0.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <SideIcon side={topPlayer.side} size="sm" />
-              <span className="truncate text-sm font-black text-white">{topPlayer.name}</span>
-              {topPlayer.elo && (
-                <span className="font-mono text-xs font-bold text-[#8d99ae]">({topPlayer.elo})</span>
-              )}
-            </div>
-            {topPlayer.acc !== undefined && (
-              <span className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-black text-[#dce4f0]">
-                {topPlayer.acc.toFixed(1)}%
-              </span>
-            )}
+      {/* === 1. CLEAN PAGE HEADER (1:1 LibraryPage Rhythm, Directly on #1b1f27 Canvas) === */}
+      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-baseline gap-2.5">
+            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{pageTitle}</h1>
+            <span className="font-mono text-xs font-extrabold text-[#7c879b]">
+              {hasActiveFilters ? `${filteredItems.length} / ${allItems.length}` : allItems.length}
+            </span>
           </div>
 
-          <ChessBoard
-            fen={preview.fen}
-            orientation={preview.orientation}
-            interactive={false}
-            showMaterial={false}
-            lastMove={preview.lastMove}
-            moveRating={preview.badge}
-          />
-
-          {/* Bottom Player Bar */}
-          <div className="flex h-[28px] items-center justify-between gap-2 px-0.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <SideIcon side={bottomPlayer.side} size="sm" />
-              <span className="truncate text-sm font-black text-white">{bottomPlayer.name}</span>
-              {bottomPlayer.elo && (
-                <span className="font-mono text-xs font-bold text-[#8d99ae]">({bottomPlayer.elo})</span>
-              )}
+          {account && (
+            <div className="inline-flex items-center gap-1 rounded-xl bg-[#242934] p-1 pl-2.5">
+              <button
+                type="button"
+                onClick={openAccountModal}
+                className="inline-flex items-center gap-2 pr-1 text-xs font-extrabold text-[#dce4f0] transition hover:text-white"
+                title={
+                  lang === 'ru'
+                    ? 'Сменить или отключить аккаунт'
+                    : lang === 'uk'
+                      ? 'Змінити або відключити акаунт'
+                      : 'Switch or disconnect account'
+                }
+              >
+                <span className="h-2 w-2 rounded-full bg-[#81b64c]" />
+                <span className="text-[#8d99ae]">
+                  {account.provider === 'chesscom' ? 'Chess.com' : 'Lichess'}
+                </span>
+                <span className="text-white">{account.username}</span>
+              </button>
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => void syncAccountGames(account.provider, account.username, fetchLimit)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2e3442] text-[#cbd5e1] transition hover:bg-[#384052] hover:text-white disabled:opacity-50"
+                title={lang === 'ru' ? 'Обновить партии' : lang === 'uk' ? 'Оновити партії' : 'Sync games'}
+                aria-label="Sync games"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              </button>
             </div>
-            {bottomPlayer.acc !== undefined && (
-              <span className="rounded-md bg-[#242934] px-2 py-0.5 font-mono text-xs font-black text-[#b0ec74]">
-                {bottomPlayer.acc.toFixed(1)}%
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {allItems.length > 0 ? (
+            <>
+              <div className="relative min-w-[210px] flex-1 sm:w-[270px] sm:flex-none">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#98a4b8]" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={
+                    lang === 'ru'
+                      ? 'Соперник или дебют...'
+                      : lang === 'uk'
+                        ? 'Суперник або дебют...'
+                        : 'Opponent or opening...'
+                  }
+                  className="w-full rounded-xl border-2 border-transparent bg-[#242934] py-2.5 pr-9 pl-10 text-sm font-bold text-white placeholder:text-[#7c879b] focus:border-[#81b64c] focus:outline-none"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-[#98a4b8] hover:text-white"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPgnError(null);
+                  setPgnModalOpen(true);
+                }}
+                className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.8} />
+                <span>PGN</span>
+              </button>
+
+              {!account && (
+                <button
+                  type="button"
+                  onClick={openAccountModal}
+                  className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-black"
+                >
+                  <Link2 className="h-4 w-4" strokeWidth={2.6} />
+                  <span>
+                    {lang === 'ru' ? 'Подключить аккаунт' : lang === 'uk' ? 'Підключити акаунт' : 'Connect account'}
+                  </span>
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3.5 py-2.5 text-xs font-extrabold text-[#b7c2d6] transition hover:bg-[#2e3442] hover:text-white"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              <span>
+                {lang === 'ru' ? 'Загрузить .pgn' : lang === 'uk' ? 'Завантажити .pgn' : 'Upload .pgn'}
               </span>
-            )}
-          </div>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* RIGHT: Single-Viewport Rookery Workbench Panel (Zero AI-Slop Filler!) */}
-      <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[410px] lg:max-w-[540px]">
-        {/* === 1. COMPACT PANEL HEADER === */}
-        <div className="flex shrink-0 items-center justify-between gap-2 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#c9965b] text-white shadow-[0_3px_0_#946b3b]">
-              <History className="h-4.5 w-4.5" strokeWidth={2.5} />
-            </span>
-            <h1 className="truncate text-lg font-black tracking-tight text-white">
-              {lang === 'ru' ? 'Разбор партий' : lang === 'uk' ? 'Розбір партій' : 'Game Review'}
-            </h1>
+      {/* Sync error banner (borderless opaque danger tint) */}
+      {syncError && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#362226] px-4 py-2.5 text-xs font-extrabold text-[#ffb3aa]">
+          <span>{syncError}</span>
+          <button
+            type="button"
+            onClick={() => setSyncError(null)}
+            className="rounded-lg p-1 hover:bg-black/20"
+            aria-label="Dismiss"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* === 2. CHESS.COM-INSPIRED CONTROL BAR (2 Clean Balanced Rows, Zero Orphan Wrap) === */}
+      <div
+        className={`mb-5 flex flex-col gap-2 transition ${
+          allItems.length === 0 ? 'pointer-events-none opacity-45' : ''
+        }`}
+      >
+        {/* Row 1: Primary Scope + Time Control (Left) | Sort + Depth + Grid/List View (Right) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Scope Tabs: Все | Избранные | Разобранные */}
+            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+              {(
+                [
+                  {
+                    id: 'all' as const,
+                    label: lang === 'ru' ? 'Все' : lang === 'uk' ? 'Усі' : 'All',
+                  },
+                  {
+                    id: 'favorites' as const,
+                    label:
+                      (lang === 'ru' ? 'Избранные' : lang === 'uk' ? 'Улюблені' : 'Favorites') +
+                      (favoritesCount > 0 ? ` (${favoritesCount})` : ''),
+                    star: true,
+                  },
+                  {
+                    id: 'analyzed' as const,
+                    label:
+                      (lang === 'ru' ? 'Разобранные' : lang === 'uk' ? 'Розібрані' : 'Reviewed') +
+                      (analyzedCount > 0 ? ` (${analyzedCount})` : ''),
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setScope(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
+                    scope === tab.id ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {'star' in tab && tab.star && <Star className="h-3.5 w-3.5 fill-current" />}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Time Control Pills */}
+            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+              {(
+                [
+                  { id: 'all' as const, label: lang === 'ru' ? 'Контроль' : lang === 'uk' ? 'Контроль' : 'Any speed' },
+                  { id: 'bullet' as const, label: lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet' },
+                  { id: 'blitz' as const, label: lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz' },
+                  { id: 'rapid' as const, label: lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid' },
+                  { id: 'classical' as const, label: lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical' },
+                ] as const
+              ).map((tc) => (
+                <button
+                  key={tc.id}
+                  type="button"
+                  onClick={() => setTimeFilter(tc.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                    timeFilter === tc.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {tc.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <div className="inline-flex rounded-xl bg-[#181c24] p-0.5">
+          {/* Right-aligned View + Sort + Depth Controls */}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={cycleSort}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3 py-2 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#81b64c]" />
+              <span>{sortLabel}</span>
+            </button>
+
+            {/* Engine Analysis Depth Toggle */}
+            <div
+              className="inline-flex rounded-xl bg-[#242934] p-1"
+              title={
+                lang === 'ru'
+                  ? 'Глубина движка Stockfish'
+                  : lang === 'uk'
+                    ? 'Глибина рушія Stockfish'
+                    : 'Stockfish analysis depth'
+              }
+            >
               {([12, 16] as const).map((d) => (
                 <button
                   key={d}
@@ -486,390 +982,811 @@ export function ReviewImportHub({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title={lang === 'ru' ? 'Загрузить .pgn' : lang === 'uk' ? 'Завантажити .pgn' : 'Upload .pgn'}
-              aria-label="Upload PGN file"
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#181c24] text-[#98a4b8] transition hover:bg-[#2e3442] hover:text-white"
-            >
-              <FileUp className="h-4 w-4" />
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pgn,.txt"
-              className="hidden"
-              onChange={handleFileUpload}
-            />
+            {/* Grid (Variant 3 Cards) / List (Chess.com Rows) View Switcher */}
+            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('grid')}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                  viewMode === 'grid' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                }`}
+                title={lang === 'ru' ? 'Карточки' : lang === 'uk' ? 'Картки' : 'Grid'}
+                aria-label="Grid view"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('list')}
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                  viewMode === 'list' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                }`}
+                title={lang === 'ru' ? 'Список' : lang === 'uk' ? 'Список' : 'List'}
+                aria-label="List view"
+              >
+                <ListIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* === 2. MAIN BODY === */}
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3.5">
-          {/* Signature Rookery Coach Speech Bubble */}
-          <div className="flex shrink-0 items-start gap-3">
-            <CoachAvatar mood="neutral" size="md" alt={coachName} interactive />
-            <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
-              <span
-                className="pointer-events-none absolute top-5 -left-1.5 h-3 w-3 rotate-45 rounded-[2px] bg-white"
-                aria-hidden="true"
-              />
-              <p className="text-[13.5px] font-bold leading-snug text-[#2c3444]">{coachText}</p>
+        {/* Row 2: Secondary Filters (Result + Side + Reset — shown cleanly once games are present) */}
+        {allItems.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Result Filter Pills */}
+            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+              {(
+                [
+                  { id: 'all' as const, label: lang === 'ru' ? 'Итог' : lang === 'uk' ? 'Підсумок' : 'Result' },
+                  { id: 'win' as const, label: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins' },
+                  { id: 'loss' as const, label: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses' },
+                  { id: 'draw' as const, label: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws' },
+                ] as const
+              ).map((rf) => (
+                <button
+                  key={rf.id}
+                  type="button"
+                  onClick={() => setResultFilter(rf.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                    resultFilter === rf.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {rf.label}
+                </button>
+              ))}
             </div>
-          </div>
 
-          {/* Neutral Source Switcher (Green strictly reserved for bottom Primary CTA!) */}
-          <div className="grid shrink-0 grid-cols-3 gap-1 rounded-xl bg-[#181c24] p-1">
-            {(
-              [
-                { id: 'chesscom' as const, label: 'Chess.com' },
-                { id: 'lichess' as const, label: 'Lichess' },
-                { id: 'pgn' as const, label: 'PGN' },
-              ]
-            ).map((tab) => (
+            {/* Color Filter Pills */}
+            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+              {(
+                [
+                  { id: 'all' as const, label: lang === 'ru' ? 'Цвет' : lang === 'uk' ? 'Колір' : 'Side' },
+                  { id: 'white' as const, label: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White' },
+                  { id: 'black' as const, label: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black' },
+                ] as const
+              ).map((sf) => (
+                <button
+                  key={sf.id}
+                  type="button"
+                  onClick={() => setSideFilter(sf.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
+                    sideFilter === sf.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  }`}
+                >
+                  {sf.label}
+                </button>
+              ))}
+            </div>
+
+            {hasActiveFilters && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => {
-                  setSourceTab(tab.id);
-                  setErrorMsg(null);
-                }}
-                className={`rounded-lg py-1.5 text-xs font-black transition sm:text-[13px] ${
-                  sourceTab === tab.id ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
-                }`}
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-[#98a4b8] transition hover:bg-[#242934] hover:text-white"
               >
-                {tab.label}
+                <X className="h-3.5 w-3.5" />
+                <span>{lang === 'ru' ? 'Сбросить' : lang === 'uk' ? 'Скинути' : 'Reset'}</span>
               </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Subtle 1-Line Opening Leak Shortcut (shown ONLY when user has real reviewed games with a leak) */}
+      {topLeak && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#242934] px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs font-extrabold">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#f08030]" />
+            <span className="text-[#98a4b8]">
+              {lang === 'ru'
+                ? 'Чаще всего проседает дебют:'
+                : lang === 'uk'
+                  ? 'Найчастіше просідає дебют:'
+                  : 'Top opening leak:'}
+            </span>
+            <span className="truncate text-white">
+              {localizeOpeningName(topLeak.familyId, topLeak.familyName, lang)}
+            </span>
+            <span className="rounded-md bg-[#332d1e] px-1.5 py-0.5 font-mono text-[11px] font-black text-[#f7d875]">
+              {topLeak.avgAccuracy.toFixed(0)}%
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate(`/opening/${topLeak.familyId}?side=${topLeak.side}`)}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#2e3442] px-2.5 py-1 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#384052] hover:text-white"
+          >
+            <span>{lang === 'ru' ? 'Открыть курс' : lang === 'uk' ? 'Відкрити курс' : 'Open course'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* === 3. MAIN CONTENT: Honest Variant 3 Empty State | Mini-Board Cards Grid | Chess.com Clean Rows === */}
+      {allItems.length === 0 ? (
+        <div className="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl bg-[#1f242e] p-6">
+          {/* Calm ghost silhouettes of Variant 3 Mini-Board cards (zero fake games!) */}
+          <div
+            className="pointer-events-none grid w-full max-w-[960px] grid-cols-1 gap-3.5 opacity-40 md:grid-cols-2"
+            aria-hidden="true"
+          >
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex items-center gap-3.5 rounded-2xl bg-[#282e3b] p-3.5">
+                <div className="h-[82px] w-[82px] shrink-0 rounded-xl bg-[#343c4e]" />
+                <div className="flex flex-1 flex-col gap-2.5">
+                  <div className="h-3 w-3/4 rounded-md bg-[#3c4559]" />
+                  <div className="h-3 w-1/2 rounded-md bg-[#343c4e]" />
+                  <div className="mt-1 flex items-center justify-between">
+                    <div className="h-2.5 w-1/3 rounded-md bg-[#343c4e]" />
+                    <div className="h-6 w-24 rounded-lg bg-[#3c4559]" />
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
 
-          {sourceTab === 'pgn' ? (
-            /* === PGN PASTE MODE === */
-            <div className="flex min-h-0 flex-1 flex-col gap-2">
-              <textarea
-                value={pgnInput}
-                onChange={(e) => {
-                  setPgnInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                placeholder={
-                  lang === 'ru'
-                    ? 'Вставь PGN партии (1. e4 e5 2. Nf3 Nc6...) или нажми иконку файла сверху'
-                    : lang === 'uk'
-                      ? 'Встав PGN партії (1. e4 e5 2. Nf3 Nc6...) або натисни іконку файлу зверху'
-                      : 'Paste a PGN (1. e4 e5 2. Nf3 Nc6...) or click the file icon above'
-                }
-                className="min-h-[180px] w-full flex-1 resize-none rounded-xl border-2 border-transparent bg-[#1b1f27] p-3.5 font-mono text-xs font-semibold text-[#e2e8f0] placeholder:text-[#667289] focus:border-[#81b64c] focus:outline-none"
-              />
-              {errorMsg && (
-                <div className="rounded-xl bg-[#362226] px-3.5 py-2 text-xs font-extrabold text-[#ffb3aa]">
-                  {errorMsg}
-                </div>
-              )}
-            </div>
-          ) : (
-            /* === CHESS.COM / LICHESS IMPORT + SELECTABLE GAME LIST === */
-            <>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleFetchGames();
-                }}
-                className="flex shrink-0 gap-2"
+          {/* Centered Empty State Callout (soft radial backing keeps silhouettes crisp around edges) */}
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+            style={{
+              background:
+                'radial-gradient(ellipse 68% 72% at 50% 50%, rgba(27,31,39,0.92) 0%, rgba(27,31,39,0.58) 62%, rgba(27,31,39,0.28) 100%)',
+            }}
+          >
+            <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+              {lang === 'ru'
+                ? 'Подключи Chess.com или Lichess'
+                : lang === 'uk'
+                  ? 'Підключи Chess.com або Lichess'
+                  : 'Connect Chess.com or Lichess'}
+            </h2>
+            <p className="mt-2 max-w-md text-sm font-semibold text-[#98a4b8]">
+              {lang === 'ru'
+                ? 'Твои последние партии появятся здесь с мини-досками, точностью и фильтрами — или загрузи PGN вручную.'
+                : lang === 'uk'
+                  ? 'Твої останні партії зʼявляться тут із міні-дошками, точністю та фільтрами — або завантаж PGN вручну.'
+                  : 'Your recent games will appear here with mini-boards, accuracy, and filters — or import a PGN manually.'}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={openAccountModal}
+                className="btn-tactile btn-green inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-black"
               >
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#7c879b]" />
-                  <input
-                    type="text"
-                    value={sourceTab === 'chesscom' ? chessComUser : lichessUser}
-                    onChange={(e) =>
-                      sourceTab === 'chesscom'
-                        ? setChessComUser(e.target.value)
-                        : setLichessUser(e.target.value)
-                    }
-                    placeholder={
-                      sourceTab === 'chesscom'
-                        ? lang === 'ru'
-                          ? 'Никнейм на Chess.com...'
-                          : lang === 'uk'
-                            ? 'Нікнейм на Chess.com...'
-                            : 'Chess.com username...'
-                        : lang === 'ru'
-                          ? 'Никнейм на Lichess...'
-                          : lang === 'uk'
-                            ? 'Нікнейм на Lichess...'
-                            : 'Lichess username...'
-                    }
-                    className="w-full rounded-xl border-2 border-transparent bg-[#1b1f27] py-2.5 pr-3 pl-9 text-sm font-bold text-white placeholder:text-[#667289] focus:border-[#81b64c] focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={fetching}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2e3442] px-4 py-2.5 text-xs font-black text-white transition hover:bg-[#384052] disabled:opacity-50"
-                >
-                  {fetching ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <span>{lang === 'ru' ? 'Найти' : lang === 'uk' ? 'Знайти' : 'Load'}</span>
-                  )}
-                </button>
-              </form>
+                <Link2 className="h-4 w-4" strokeWidth={2.6} />
+                <span>
+                  {lang === 'ru' ? 'Подключить аккаунт' : lang === 'uk' ? 'Підключити акаунт' : 'Connect account'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPgnError(null);
+                  setPgnModalOpen(true);
+                }}
+                className="btn-tactile btn-slate inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-black"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.8} />
+                <span>{lang === 'ru' ? 'Вставить PGN' : lang === 'uk' ? 'Вставити PGN' : 'Paste PGN'}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold text-[#98a4b8] transition hover:bg-[#242934] hover:text-white"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              <span>
+                {lang === 'ru' ? 'Загрузить файл .pgn' : lang === 'uk' ? 'Завантажити файл .pgn' : 'Upload .pgn file'}
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#242934] px-6 py-14 text-center">
+          <p className="text-base font-black text-white">
+            {lang === 'ru'
+              ? 'По выбранным фильтрам партий не найдено'
+              : lang === 'uk'
+                ? 'За вибраними фільтрами партій не знайдено'
+                : 'No games match these filters'}
+          </p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="btn-tactile btn-slate rounded-xl px-4 py-2 text-xs font-black"
+          >
+            {lang === 'ru' ? 'Сбросить фильтры' : lang === 'uk' ? 'Скинути фільтри' : 'Reset filters'}
+          </button>
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* === VARIANT 3: 2-COLUMN MINI-BOARD CARDS GRID === */
+        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+          {filteredItems.map((item) => {
+            const scores = scoreTexts(item.pgnResult);
+            const badge = resultBadge(item.result);
+            const termLabel = formatTermination(item.termination, lang);
+            const isAnalyzed = Boolean(item.savedReview);
 
-              {errorMsg && (
-                <div className="shrink-0 rounded-xl bg-[#362226] px-3.5 py-2 text-xs font-extrabold text-[#ffb3aa]">
-                  {errorMsg}
-                </div>
-              )}
+            return (
+              <div
+                key={item.id}
+                onClick={() => handleAnalyzeItem(item)}
+                className="group flex cursor-pointer items-center gap-3.5 rounded-2xl bg-[#242934] p-3.5 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303d]"
+              >
+                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={86} />
 
-              {/* Scrollable Clean Selectable Rows (Zero Card Soup!) */}
-              <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                {fetchedGames.length > 0 ? (
-                  <>
-                    <div className="flex items-center justify-between px-1 pt-0.5">
-                      <span className="text-[11px] font-extrabold tracking-wide text-[#8d99ae] uppercase">
-                        {fetchedOwner} · {fetchedGames.length}
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  {/* Stacked Players + Score + Result Badge (Chess.com clarity, Rookery cleanliness) */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 text-[13px]">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
+                        <span
+                          className={`truncate ${
+                            item.playerSide === 'white' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
+                          }`}
+                        >
+                          {item.whiteName}
+                        </span>
+                        {item.whiteElo && (
+                          <span className="shrink-0 font-mono text-[11px] font-bold text-[#7c879b]">
+                            ({item.whiteElo})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 text-[13px]">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#455066]" aria-hidden="true" />
+                        <span
+                          className={`truncate ${
+                            item.playerSide === 'black' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
+                          }`}
+                        >
+                          {item.blackName}
+                        </span>
+                        {item.blackElo && (
+                          <span className="shrink-0 font-mono text-[11px] font-bold text-[#7c879b]">
+                            ({item.blackElo})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Score + W/L/D Square */}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex flex-col items-end font-mono text-xs leading-tight font-black text-[#dce4f0]">
+                        <span>{scores.w}</span>
+                        <span>{scores.b}</span>
+                      </div>
+                      <span
+                        className={`flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-black ${badge.bg}`}
+                      >
+                        {badge.sym}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Opening + Time Control + Moves + Termination */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-bold text-[#8d99ae]">
+                    <span className="inline-flex items-center gap-1 text-[#cbd5e1]">
+                      <TimeClassIcon timeClass={item.timeClass} className="h-3.5 w-3.5" />
+                      <span>{item.timeControlLabel}</span>
+                    </span>
+                    <span>·</span>
+                    <span className="truncate text-[#b8c4d8]">{item.openingLabel}</span>
+                    <span>·</span>
+                    <span>{formatMovesWord(item.totalMoves, lang)}</span>
+                    {termLabel && (
+                      <>
+                        <span>·</span>
+                        <span>{termLabel}</span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Footer: Date + Quick Controls | Accuracy & Анализировать CTA */}
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div
+                      className="flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="mr-1 text-[11px] font-bold text-[#7c879b]">
+                        {formatShortDate(item.playedAt, lang)}
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setFetchedGames([]);
-                          setFetchedOwner('');
-                          setSelected(
-                            savedReviews[0]
-                              ? { kind: 'saved', review: savedReviews[0] }
-                              : { kind: 'sample', sample: SAMPLE_REVIEW_GAMES[0] },
-                          );
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold text-[#8d99ae] hover:bg-[#2e3442] hover:text-white"
+                        onClick={() => toggleFavorite(item.id)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                          item.isFavorite
+                            ? 'bg-[#332d1e] text-[#f7c631]'
+                            : 'text-[#7c879b] hover:bg-[#323949] hover:text-white'
+                        }`}
+                        title={lang === 'ru' ? 'В избранное' : lang === 'uk' ? 'В улюблені' : 'Favorite'}
+                        aria-label="Toggle favorite"
                       >
-                        <X className="h-3 w-3" />
-                        <span>{lang === 'ru' ? 'Скрыть' : lang === 'uk' ? 'Сховати' : 'Clear'}</span>
+                        <Star className={`h-3.5 w-3.5 ${item.isFavorite ? 'fill-current' : ''}`} />
                       </button>
-                    </div>
-
-                    {fetchedGames.map((g) => {
-                      const isActive =
-                        effectiveSelected.kind === 'fetched' &&
-                        effectiveSelected.game.externalId === g.externalId;
-                      const resBg =
-                        g.result === 'win'
-                          ? 'bg-[#223225] text-[#b0ec74]'
-                          : g.result === 'loss'
-                            ? 'bg-[#362226] text-[#ffb3aa]'
-                            : 'bg-[#2a303d] text-[#cbd5e1]';
-                      const resChar =
-                        g.result === 'win'
-                          ? lang === 'en'
-                            ? 'W'
-                            : 'В'
-                          : g.result === 'loss'
-                            ? lang === 'en'
-                              ? 'L'
-                              : 'П'
-                            : '½';
-                      const opponent = g.playerSide === 'white' ? g.blackName : g.whiteName;
-                      const opponentElo = g.playerSide === 'white' ? g.blackElo : g.whiteElo;
-                      const totalMoves = Math.ceil(g.uciMoves.length / 2);
-
-                      return (
-                        <button
-                          key={g.externalId}
-                          type="button"
-                          onClick={() => setSelected({ kind: 'fetched', game: g })}
-                          onDoubleClick={() => onStartReview(g)}
-                          style={
-                            isActive
-                              ? { backgroundColor: '#222c26', boxShadow: 'inset 0 0 0 2px #81b64c' }
-                              : undefined
-                          }
-                          className={`flex w-full shrink-0 items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
-                            isActive ? '' : 'bg-[#191d26] hover:bg-[#232937]'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-black ${resBg}`}
-                            >
-                              {resChar}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 text-[13px] font-black text-white">
-                                <span className="truncate">{opponent}</span>
-                                {opponentElo && (
-                                  <span className="font-mono text-[11px] font-bold text-[#8d99ae]">
-                                    ({opponentElo})
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#8d99ae]">
-                                <span>
-                                  {totalMoves} {lang === 'en' ? 'mv' : 'х.'}
-                                </span>
-                                {g.timeClass && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="capitalize">{g.timeClass}</span>
-                                  </>
-                                )}
-                                <span>·</span>
-                                <span>{formatShortDate(g.playedAt, lang)}</span>
-                              </div>
-                            </div>
-                          </div>
-                          <SideIcon side={g.playerSide} size="sm" />
-                        </button>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <>
-                    {/* Compact 1-line Leak Shortcut (only when user has reviewed games with a leak) */}
-                    {topLeak && (
                       <button
                         type="button"
-                        onClick={() => navigate(`/opening/${topLeak.familyId}?side=${topLeak.side}`)}
-                        className="mb-1 flex shrink-0 items-center justify-between gap-2 rounded-xl bg-[#2a2320] px-3 py-2 text-left transition hover:bg-[#352a25]"
+                        onClick={() => void handleCopyPgn(item.id, item.pgn)}
+                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#323949] hover:text-white"
+                        title={lang === 'ru' ? 'Копировать PGN' : lang === 'uk' ? 'Копіювати PGN' : 'Copy PGN'}
+                        aria-label="Copy PGN"
                       >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <AlertTriangle className="h-4 w-4 shrink-0 text-[#f08030]" />
-                          <span className="truncate text-xs font-extrabold text-[#ffd4b0]">
-                            {localizeOpeningName(topLeak.familyId, topLeak.familyName, lang)} ·{' '}
-                            <span className="font-mono">{topLeak.avgAccuracy.toFixed(0)}%</span>
-                          </span>
-                        </div>
-                        <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-black text-[#ffb67d]">
-                          <span>{lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Drill'}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </span>
+                        {copiedId === item.id ? (
+                          <Check className="h-3.5 w-3.5 text-[#81b64c]" strokeWidth={3} />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
                       </button>
-                    )}
+                      {item.savedReview && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSavedReview(item.savedReview!.id)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
+                          title={lang === 'ru' ? 'Удалить разбор' : lang === 'uk' ? 'Видалити розбір' : 'Delete review'}
+                          aria-label="Delete review"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
 
-                    {/* Saved Recent Reviews (compact selectable rows) */}
-                    {savedReviews.length > 0 && (
+                    <div
+                      className="flex items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
+                        <>
+                          <span className="rounded-lg bg-[#1b1f27] px-2 py-1 font-mono text-[11px] font-black text-[#b0ec74]">
+                            {item.whiteAccuracy.toFixed(1)}% / {item.blackAccuracy.toFixed(1)}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAnalyzeItem(item, true)}
+                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2e3442] text-[#aeb9cc] transition hover:bg-[#384052] hover:text-white"
+                            title={
+                              lang === 'ru'
+                                ? 'Анализировать заново'
+                                : lang === 'uk'
+                                  ? 'Аналізувати заново'
+                                  : 'Re-analyze'
+                            }
+                            aria-label="Re-analyze"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAnalyzeItem(item)}
+                            className="btn-tactile btn-slate rounded-lg px-3 py-1.5 text-xs font-black"
+                          >
+                            {openBtnLabel}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleAnalyzeItem(item)}
+                          className="btn-tactile btn-green rounded-lg px-3.5 py-1.5 text-xs font-black"
+                        >
+                          {analyzeBtnLabel}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* === CHESS.COM-INSPIRED CLEAN MINI-BOARD LIST ROWS === */
+        <div className="overflow-hidden rounded-2xl bg-[#242934] shadow-[0_6px_18px_rgba(0,0,0,0.26)] divide-y divide-white/6">
+          {filteredItems.map((item) => {
+            const scores = scoreTexts(item.pgnResult);
+            const badge = resultBadge(item.result);
+            const termLabel = formatTermination(item.termination, lang);
+            const isAnalyzed = Boolean(item.savedReview);
+
+            return (
+              <div
+                key={item.id}
+                onClick={() => handleAnalyzeItem(item)}
+                className="flex cursor-pointer items-center gap-3.5 px-4 py-3 transition hover:bg-[#2a303e]"
+              >
+                {/* 1. Mini-board */}
+                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={68} />
+
+                {/* 2. Time Control Column */}
+                <div className="hidden w-14 shrink-0 flex-col items-center justify-center gap-1 text-center sm:flex">
+                  <TimeClassIcon timeClass={item.timeClass} className="h-4.5 w-4.5" />
+                  <span className="text-[11px] font-extrabold text-[#aeb9cc]">{item.timeControlLabel}</span>
+                </div>
+
+                {/* 3. Stacked Players + Opening / Moves / Termination */}
+                <div className="min-w-0 flex-1">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2 text-[13.5px]">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
+                      <span
+                        className={`truncate ${
+                          item.playerSide === 'white' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
+                        }`}
+                      >
+                        {item.whiteName}
+                      </span>
+                      {item.whiteElo && (
+                        <span className="shrink-0 font-mono text-xs font-bold text-[#7c879b]">({item.whiteElo})</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 text-[13.5px]">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#455066]" aria-hidden="true" />
+                      <span
+                        className={`truncate ${
+                          item.playerSide === 'black' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
+                        }`}
+                      >
+                        {item.blackName}
+                      </span>
+                      {item.blackElo && (
+                        <span className="shrink-0 font-mono text-xs font-bold text-[#7c879b]">({item.blackElo})</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-bold text-[#8d99ae]">
+                    <span className="truncate text-[#b8c4d8]">{item.openingLabel}</span>
+                    <span>·</span>
+                    <span>{formatMovesWord(item.totalMoves, lang)}</span>
+                    {termLabel && (
                       <>
-                        <div className="px-1 pt-0.5 text-[11px] font-extrabold tracking-wide text-[#8d99ae] uppercase">
-                          {lang === 'ru'
-                            ? 'Недавние разборы'
-                            : lang === 'uk'
-                              ? 'Нещодавні розбори'
-                              : 'Recent reviews'}
-                        </div>
-                        {savedReviews.slice(0, 8).map((rev) => {
-                          const isActive =
-                            effectiveSelected.kind === 'saved' && effectiveSelected.review.id === rev.id;
-                          const famTitle = rev.familyId
-                            ? localizeOpeningName(rev.familyId, rev.familyName, lang)
-                            : rev.familyName;
-                          return (
-                            <div
-                              key={rev.id}
-                              style={
-                                isActive
-                                  ? { backgroundColor: '#222c26', boxShadow: 'inset 0 0 0 2px #81b64c' }
-                                  : undefined
-                              }
-                              className={`group flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 transition ${
-                                isActive ? '' : 'bg-[#191d26] hover:bg-[#232937]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setSelected({ kind: 'saved', review: rev })}
-                                onDoubleClick={() => onOpenSavedReview(rev)}
-                                className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
-                              >
-                                <div className="min-w-0">
-                                  <div className="truncate text-[13px] font-black text-white">
-                                    {rev.whiteName} vs {rev.blackName}
-                                  </div>
-                                  <div className="truncate text-[11px] font-bold text-[#8d99ae]">
-                                    {famTitle} · {rev.resultText}
-                                  </div>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1 font-mono text-[11px] font-black">
-                                  <span className="rounded bg-[#2b3240] px-1.5 py-0.5 text-white">
-                                    {rev.whiteSummary.accuracy.toFixed(0)}%
-                                  </span>
-                                  <span className="rounded bg-[#14171f] px-1.5 py-0.5 text-[#aeb9cc]">
-                                    {rev.blackSummary.accuracy.toFixed(0)}%
-                                  </span>
-                                </div>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => onDeleteSavedReview(rev.id)}
-                                className="shrink-0 rounded-lg p-1 text-[#636f85] opacity-0 transition group-hover:opacity-100 hover:bg-[#362226] hover:text-[#ffb3aa]"
-                                aria-label="Delete"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
+                        <span>·</span>
+                        <span>{termLabel}</span>
                       </>
                     )}
+                  </div>
+                </div>
 
-                    {/* Compact Selectable Showcase Examples (hover/click previews right on the huge board!) */}
-                    <div className="px-1 pt-1 text-[11px] font-extrabold tracking-wide text-[#8d99ae] uppercase">
-                      {lang === 'ru'
-                        ? 'Примеры партий'
-                        : lang === 'uk'
-                          ? 'Приклади партій'
-                          : 'Sample games'}
-                    </div>
-                    {SAMPLE_REVIEW_GAMES.map((sample) => {
-                      const isActive =
-                        effectiveSelected.kind === 'sample' && effectiveSelected.sample.id === sample.id;
-                      return (
-                        <button
-                          key={sample.id}
-                          type="button"
-                          onClick={() => setSelected({ kind: 'sample', sample })}
-                          onDoubleClick={() => launchSample(sample)}
-                          style={
-                            isActive
-                              ? { backgroundColor: '#222c26', boxShadow: 'inset 0 0 0 2px #81b64c' }
-                              : undefined
-                          }
-                          className={`flex w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                            isActive ? '' : 'bg-[#191d26] hover:bg-[#232937]'
-                          }`}
-                        >
-                          <MoveRatingBadge rating={sample.previewRating} size="sm" />
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13.5px] font-black text-white">
-                              {sample.title[lang]}
-                            </div>
-                            <div className="truncate text-[11.5px] font-bold text-[#8d99ae]">
-                              {sample.subtitle[lang]}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </>
-                )}
+                {/* 4. Score + W/L/D Result Square */}
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex flex-col items-end font-mono text-xs leading-snug font-black text-[#dce4f0]">
+                    <span>{scores.w}</span>
+                    <span>{scores.b}</span>
+                  </div>
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-black ${badge.bg}`}
+                  >
+                    {badge.sym}
+                  </span>
+                </div>
+
+                {/* 5. Accuracy OR Анализировать Button */}
+                <div
+                  className="flex w-[142px] shrink-0 items-center justify-end gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
+                    <>
+                      <div className="flex flex-col items-end font-mono text-xs leading-snug font-black">
+                        <span className="text-white">{item.whiteAccuracy.toFixed(1)}%</span>
+                        <span className="text-[#98a4b8]">{item.blackAccuracy.toFixed(1)}%</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAnalyzeItem(item)}
+                        className="btn-tactile btn-slate rounded-lg px-3 py-1.5 text-xs font-black"
+                      >
+                        {openBtnLabel}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleAnalyzeItem(item)}
+                      className="btn-tactile btn-green rounded-lg px-3.5 py-2 text-xs font-black"
+                    >
+                      {analyzeBtnLabel}
+                    </button>
+                  )}
+                </div>
+
+                {/* 6. Date + Quick Actions (Favorite, Copy PGN, Delete) */}
+                <div
+                  className="hidden w-[142px] shrink-0 items-center justify-end gap-1 lg:flex"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="mr-1.5 text-xs font-bold text-[#7c879b]">
+                    {formatShortDate(item.playedAt, lang)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(item.id)}
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                      item.isFavorite
+                        ? 'bg-[#332d1e] text-[#f7c631]'
+                        : 'text-[#7c879b] hover:bg-[#323949] hover:text-white'
+                    }`}
+                    title={lang === 'ru' ? 'В избранное' : lang === 'uk' ? 'В улюблені' : 'Favorite'}
+                    aria-label="Toggle favorite"
+                  >
+                    <Star className={`h-3.5 w-3.5 ${item.isFavorite ? 'fill-current' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPgn(item.id, item.pgn)}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#323949] hover:text-white"
+                    title={lang === 'ru' ? 'Копировать PGN' : lang === 'uk' ? 'Копіювати PGN' : 'Copy PGN'}
+                    aria-label="Copy PGN"
+                  >
+                    {copiedId === item.id ? (
+                      <Check className="h-3.5 w-3.5 text-[#81b64c]" strokeWidth={3} />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  {item.savedReview && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSavedReview(item.savedReview!.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
+                      title={lang === 'ru' ? 'Удалить разбор' : lang === 'uk' ? 'Видалити розбір' : 'Delete review'}
+                      aria-label="Delete review"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
-            </>
-          )}
+            );
+          })}
         </div>
+      )}
 
-        {/* === 3. SINGLE DOMINANT BOTTOM PRIMARY CTA (60/30/10 RULE) === */}
-        <div className="shrink-0 rounded-b-2xl border-t border-white/8 bg-[#20252f] px-4 py-3">
+      {/* Load More Games Button (when account connected and under max limit) */}
+      {account && fetchedGames.length >= fetchLimit && fetchLimit < 100 && (
+        <div className="mt-5 flex justify-center">
           <button
             type="button"
-            disabled={primaryCtaDisabled}
-            onClick={handlePrimaryLaunch}
-            className="btn-tactile btn-green flex w-full items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-black disabled:opacity-45"
+            disabled={syncing}
+            onClick={() => void syncAccountGames(account.provider, account.username, Math.min(100, fetchLimit + 25))}
+            className="btn-tactile btn-slate inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-50"
           >
-            <span>{primaryCtaLabel}</span>
-            <ArrowRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+            {syncing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>
+              {lang === 'ru'
+                ? 'Загрузить ещё партии'
+                : lang === 'uk'
+                  ? 'Завантажити ще партії'
+                  : 'Load more games'}
+            </span>
           </button>
         </div>
-      </section>
+      )}
+
+      {/* === MODAL 1: CONNECT CHESS.COM / LICHESS ACCOUNT (Zero 1px Borders!) === */}
+      {accountModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setAccountModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#242934] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-lg font-black text-white">
+                {account
+                  ? lang === 'ru'
+                    ? 'Подключённый аккаунт'
+                    : lang === 'uk'
+                      ? 'Підключений акаунт'
+                      : 'Connected account'
+                  : lang === 'ru'
+                    ? 'Подключить аккаунт'
+                    : lang === 'uk'
+                      ? 'Підключити акаунт'
+                      : 'Connect account'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1b1f27] text-[#98a4b8] hover:text-white"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mb-3.5 grid grid-cols-2 gap-1 rounded-xl bg-[#181c24] p-1">
+              {(['chesscom', 'lichess'] as const).map((prov) => (
+                <button
+                  key={prov}
+                  type="button"
+                  onClick={() => {
+                    setModalProvider(prov);
+                    setModalError(null);
+                  }}
+                  className={`rounded-lg py-2 text-xs font-black transition ${
+                    modalProvider === prov ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                  }`}
+                >
+                  {prov === 'chesscom' ? 'Chess.com' : 'Lichess'}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void syncAccountGames(modalProvider, modalUsername, 25, true);
+              }}
+              className="flex flex-col gap-3"
+            >
+              <input
+                type="text"
+                autoFocus
+                value={modalUsername}
+                onChange={(e) => {
+                  setModalUsername(e.target.value);
+                  setModalError(null);
+                }}
+                placeholder={
+                  modalProvider === 'chesscom'
+                    ? lang === 'ru'
+                      ? 'Никнейм на Chess.com...'
+                      : lang === 'uk'
+                        ? 'Нікнейм на Chess.com...'
+                        : 'Chess.com username...'
+                    : lang === 'ru'
+                      ? 'Никнейм на Lichess...'
+                      : lang === 'uk'
+                        ? 'Нікнейм на Lichess...'
+                        : 'Lichess username...'
+                }
+                className="w-full rounded-xl border-2 border-transparent bg-[#1b1f27] px-3.5 py-3 text-sm font-bold text-white placeholder:text-[#667289] focus:border-[#81b64c] focus:outline-none"
+              />
+
+              {modalError && (
+                <div className="rounded-xl bg-[#362226] px-3.5 py-2 text-xs font-extrabold text-[#ffb3aa]">
+                  {modalError}
+                </div>
+              )}
+
+              <div className="mt-1 flex items-center justify-between gap-2">
+                {account ? (
+                  <button
+                    type="button"
+                    onClick={handleDisconnectAccount}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#362226] px-3.5 py-2.5 text-xs font-extrabold text-[#ffb3aa] transition hover:bg-[#462a30]"
+                  >
+                    <Unlink className="h-3.5 w-3.5" />
+                    <span>{lang === 'ru' ? 'Отключить' : lang === 'uk' ? 'Відключити' : 'Disconnect'}</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <button
+                  type="submit"
+                  disabled={syncing}
+                  className="btn-tactile btn-green inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-50"
+                >
+                  {syncing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>
+                    {lang === 'ru' ? 'Загрузить партии' : lang === 'uk' ? 'Завантажити партії' : 'Load games'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* === MODAL 2: IMPORT PGN (Paste or Upload .pgn, Zero 1px Borders!) === */}
+      {pgnModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setPgnModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-[#242934] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3.5 flex items-center justify-between gap-2">
+              <h2 className="text-lg font-black text-white">
+                {lang === 'ru' ? 'Импорт PGN' : lang === 'uk' ? 'Імпорт PGN' : 'Import PGN'}
+              </h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 text-xs font-extrabold text-[#cbd5e1] transition hover:bg-[#2e3442] hover:text-white"
+                >
+                  <FileUp className="h-3.5 w-3.5" />
+                  <span>.pgn</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPgnModalOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1b1f27] text-[#98a4b8] hover:text-white"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              autoFocus
+              value={pgnInput}
+              onChange={(e) => {
+                setPgnInput(e.target.value);
+                setPgnError(null);
+              }}
+              placeholder={
+                lang === 'ru'
+                  ? 'Вставь PGN партии (1. e4 e5 2. Nf3 Nc6...) или выбери файл .pgn сверху'
+                  : lang === 'uk'
+                    ? 'Встав PGN партії (1. e4 e5 2. Nf3 Nc6...) або обери файл .pgn зверху'
+                    : 'Paste PGN moves (1. e4 e5 2. Nf3 Nc6...) or upload a .pgn file above'
+              }
+              className="h-48 w-full resize-none rounded-xl border-2 border-transparent bg-[#1b1f27] p-3.5 font-mono text-xs font-semibold text-[#e2e8f0] placeholder:text-[#667289] focus:border-[#81b64c] focus:outline-none"
+            />
+
+            {parsedModalPgns.length > 0 && (
+              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-[#223225] px-3.5 py-2 text-xs font-extrabold text-[#b0ec74]">
+                <span className="truncate">
+                  {parsedModalPgns[0].whiteName} — {parsedModalPgns[0].blackName} (
+                  {formatMovesWord(Math.ceil(parsedModalPgns[0].uciMoves.length / 2), lang)})
+                </span>
+                {parsedModalPgns.length > 1 && (
+                  <span className="shrink-0 font-mono">+{parsedModalPgns.length - 1}</span>
+                )}
+              </div>
+            )}
+
+            {pgnError && (
+              <div className="mt-2.5 rounded-xl bg-[#362226] px-3.5 py-2 text-xs font-extrabold text-[#ffb3aa]">
+                {pgnError}
+              </div>
+            )}
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPgnModalOpen(false)}
+                className="btn-tactile btn-slate rounded-xl px-4 py-2.5 text-xs font-black"
+              >
+                {lang === 'ru' ? 'Отмена' : lang === 'uk' ? 'Скасувати' : 'Cancel'}
+              </button>
+              {parsedModalPgns.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleAddPgnsToHistory}
+                  className="btn-tactile btn-slate rounded-xl px-4 py-2.5 text-xs font-black"
+                >
+                  {lang === 'ru'
+                    ? `В список (${parsedModalPgns.length})`
+                    : lang === 'uk'
+                      ? `У список (${parsedModalPgns.length})`
+                      : `Add all (${parsedModalPgns.length})`}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={parsedModalPgns.length === 0}
+                onClick={handleLaunchPgn}
+                className="btn-tactile btn-green rounded-xl px-5 py-2.5 text-xs font-black disabled:opacity-45"
+              >
+                {analyzeBtnLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

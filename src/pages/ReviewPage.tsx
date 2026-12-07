@@ -538,9 +538,10 @@ export function ReviewPage() {
       <ReviewImportHub
         lang={lang}
         depth={depth}
+        families={families}
         savedReviews={savedReviews}
         onChangeDepth={setDepth}
-        onStartReview={(g, sourceOverride) => startGameAnalysis(g, { sourceOverride })}
+        onStartReview={(g) => startGameAnalysis(g)}
         onOpenSavedReview={handleOpenSavedReview}
         onDeleteSavedReview={(id) => void handleDeleteSavedReview(id)}
       />

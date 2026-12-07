@@ -105,3 +105,31 @@ Every page MUST have an unmistakable **reading order (1 → 2 → 3)** in under 
 3. **Asymmetric 2-Column Composition for Course/Hub Pages:**
    - On desktop (`lg:`), split hub/detail pages asymmetrically: **Main Flow (`~65%`, `minmax(0, 1fr)`)** for Next Step Hero → Compact Progress Rows → Core List, paired with a **Sticky Visual Rail (`~340px`)** holding the large Chessboard anchor + big typographic Mastery score.
    - Primary actionable content (variations / lessons / games) MUST be visible above the fold on `1440×900`, never buried beneath walls of stat cards.
+
+---
+
+## 7. User-Confirmed Non-Negotiable UI Rules (NEVER REGRESS)
+
+Every item below was explicitly corrected and confirmed by the product owner. Violating ANY of these is a ship-blocker:
+
+1. **Interior UI is ALWAYS Rookery Green (`#81b64c`) — ZERO glow, ZERO difficulty recoloring inside openings/trees:**
+   - Difficulty colors (`easy` green, `medium` amber, `hard` red, `master` purple) appear **ONLY** on the lightning bolts + difficulty text label inside catalog/list cards (`LibraryPage.tsx`, `ExplorerOpeningsList.tsx`).
+   - Inside an opening (`OpeningHubPage`, `BriefingSession`, `TrainerPage`, `ExplorerPage`, `ExplorerVariationAccordion`, `MoveTreeRenderer`, `OpeningGraphTree`, `ReviewPage`), ALL primary actions, active nodes, active paths, progress bars, and accents stay **Rookery Green (`#81b64c`)** with **zero glow** and **zero 1px colored outlines**.
+2. **Coach utterances are ALWAYS crisp WHITE speech bubbles with a left pointer tail:**
+   - Every Coach message across the entire app (Explorer off-book feedback, Briefing, Trainer, Puzzles, Game Review) MUST use `CoachAvatar` + `rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]` with the rotated white tail square and `<RichChessText theme="light" />`.
+   - **NEVER** render a Coach message as a dark bordered text box.
+3. **Chess moves ALWAYS render crisp chess piece figures (`PieceGlyph`) — NEVER dots (`●/○`), NEVER bare SAN letters without figures, NEVER truncated moves, NEVER cryptic standalone `+N` badges:**
+   - Applies to **List tree** (`MoveTreeRenderer.tsx`), **Graph tree** (`OpeningGraphTree.tsx`), **PGN strip** (`ExplorerPage.tsx`), and **Coach move headlines**.
+   - Every move uses a miniature contrasting piece tile (`#eef2f7`/`#181c24` for White, `#141821`/`#f1f5f9` for Black) + `<PieceGlyph />` + destination/capture body (`e4`, `f3`, `exf4`, `O-O`).
+   - Graph nodes MUST be wide enough (`LTR_NODE_W >= 132`, `TD_NODE_W >= 148`) so moves like `2...exf4` or `3...a6 ?` NEVER truncate to `2...e...` or `3...... ?`.
+   - Collapsed branches use clear localized text (`Ещё N` / `Ще N` / `N more` in Graph, `Показать все ветки` / chevron toggle in List) — NEVER unexplained `+4 >`, `+14`, or `+1`.
+4. **Zero redundant Explorer chrome:**
+   - No empty move-0 PGN placeholder bar.
+   - No top eval pill (`+0.3`) beside the opening switcher (the vertical `EvalBar` already owns evaluation).
+   - No `Переход → ...` pill or next-move chip row (`2. Nf3`, `2. f4`, …) above the openings list.
+   - No redundant variation/ECO pill (`Принятый · C33–C39`) under the PGN strip.
+   - No premature `Курс ↗` button on ambiguous Move-1 positions (show only when an opening is selected or uniquely matched).
+5. **`Анализ` (`/review`) Hub Standards:**
+   - Zero mock sample games; default state before connecting an account is an honest empty state over calm Variant-3 mini-board silhouettes.
+   - Action CTA on unreviewed games reads **`Анализировать`** (`Аналізувати` / `Analyze`), never noun `Анализ`.
+   - Inspired by Chess.com's game history (mini-board, time control icon + duration, stacked White/Black players + ratings, opening + move count + termination, `1/0` + W/L/D badge, accuracy or `Анализировать`, date, favorite star, Grid/List switcher, filters & sort) without Chess.com's clutter.

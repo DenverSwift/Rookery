@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Crosshair, Maximize2, Minimize2, Minus, Plus, Scan, Star } from 'lucide-react';
+import { Check, Crosshair, Home, Maximize2, Minimize2, Minus, Plus, Scan, Star } from 'lucide-react';
 import { MoveRatingBadge } from '../chess/MoveRatingBadge';
+import { PieceGlyph } from '../chess/MoveChipCard';
+import { parseSingleMoveSan } from '../chess/RichChessText';
 import { formatPlySan } from '../../utils/treeHelpers';
+import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/useT';
 import type { MoveRating, Side } from '../../types/chess';
 
@@ -62,24 +65,24 @@ export interface LayoutEdge {
   isMore: boolean;
 }
 
-// Top-down fullscreen dimensions (spacious, clean — zero vibe-code headers)
-const TD_NODE_W = 128;
-const TD_NODE_H = 48;
-const TD_ROOT_W = 96;
-const TD_ROOT_H = 34;
-const TD_MORE_W = 50;
-const TD_MORE_H = 30;
+// Top-down fullscreen dimensions (spacious enough for piece glyph + SAN + badge, zero truncation)
+const TD_NODE_W = 148;
+const TD_NODE_H = 52;
+const TD_ROOT_W = 104;
+const TD_ROOT_H = 36;
+const TD_MORE_W = 92;
+const TD_MORE_H = 32;
 const TD_COL_GAP = 16;
 const TD_ROW_GAP = 34;
 
-// Sidebar Left-to-Right (LTR) dimensions — fits 390-560px inspector cleanly
-const LTR_NODE_W = 96;
-const LTR_NODE_H = 34;
-const LTR_ROOT_W = 78;
-const LTR_ROOT_H = 32;
-const LTR_MORE_W = 48;
-const LTR_MORE_H = 28;
-const LTR_COL_GAP = 30;
+// Sidebar Left-to-Right (LTR) dimensions — fits piece tile + move without ever truncating to `2...e...`
+const LTR_NODE_W = 132;
+const LTR_NODE_H = 38;
+const LTR_ROOT_W = 88;
+const LTR_ROOT_H = 34;
+const LTR_MORE_W = 86;
+const LTR_MORE_H = 30;
+const LTR_COL_GAP = 28;
 const LTR_ROW_GAP = 10;
 
 export interface VisibleWrapper {
@@ -483,6 +486,7 @@ export function OpeningGraphTree({
   className = '',
 }: OpeningGraphTreeProps) {
   const t = useT();
+  const lang = useAppStore((s) => s.lang);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isLtr = !expanded;
 
@@ -708,8 +712,8 @@ export function OpeningGraphTree({
         backgroundPosition: `${camera.x}px ${camera.y}px`,
       }}
     >
-      {/* Floating Minimal Zoom & Focus Toolbar */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 rounded-xl border border-white/8 bg-[#202530]/95 p-1 shadow-[0_8px_22px_rgba(0,0,0,0.45)] backdrop-blur-xs">
+      {/* Floating Minimal Zoom & Focus Toolbar (Borderless solid dark surface) */}
+      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-0.5 rounded-xl bg-[#202530] p-1 shadow-[0_8px_22px_rgba(0,0,0,0.48)]">
         <button
           type="button"
           data-toolbar="true"
@@ -741,7 +745,7 @@ export function OpeningGraphTree({
           className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-[#dce4f0] hover:bg-[#2e3442] hover:text-white"
           title={t.explorer.focusActive}
         >
-          <Crosshair className="h-3.5 w-3.5 text-[#26c2a3]" />
+          <Crosshair className="h-3.5 w-3.5 text-[#81b64c]" />
           <span className="hidden sm:inline">{t.explorer.focusActive}</span>
         </button>
         {expanded && (
@@ -802,18 +806,18 @@ export function OpeningGraphTree({
             let dash: string | undefined;
 
             if (edge.isMore) {
-              stroke = '#3b4456';
+              stroke = '#3f485b';
               strokeWidth = 1.4;
               dash = '4 4';
             } else if (edge.isTemp) {
-              stroke = '#ffa459';
+              stroke = '#e5a93c';
               strokeWidth = edge.isOnPath ? 2.6 : 1.8;
               dash = '5 4';
             } else if (edge.isOnPath) {
-              stroke = '#26c2a3';
+              stroke = '#81b64c';
               strokeWidth = 2.8;
             } else if (edge.isMainLine) {
-              stroke = '#5c6880';
+              stroke = '#64728c';
               strokeWidth = 2.0;
             }
 
@@ -832,10 +836,16 @@ export function OpeningGraphTree({
           })}
         </svg>
 
-        {/* Clean Interactive Nodes — Zero Vibe-Code Strips, Zero "МОЙ ХОД"/"СОПЕРНИК" Spam */}
+        {/* Clean Interactive Nodes — Piece Figures, Zero Dots, Zero 1px Outlines, Always Rookery Green */}
         {nodes.map((ln) => {
           if (ln.kind === 'more' && ln.parentId) {
             const isDepthMore = ln.id.startsWith('more-depth-');
+            const moreLabel =
+              lang === 'ru'
+                ? `Ещё ${ln.hiddenCount}`
+                : lang === 'uk'
+                  ? `Ще ${ln.hiddenCount}`
+                  : `${ln.hiddenCount} more`;
             return (
               <button
                 key={ln.id}
@@ -850,9 +860,9 @@ export function OpeningGraphTree({
                   }
                 }}
                 style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-                className="absolute flex cursor-pointer items-center justify-center rounded-full border border-dashed border-[#5c6880] bg-[#222733] font-mono text-[11px] font-black text-[#cbd5e1] transition hover:border-[#26c2a3] hover:bg-[#2c3342] hover:text-white"
+                className="absolute flex cursor-pointer items-center justify-center rounded-xl bg-[#252b37] px-2 text-[11.5px] font-extrabold text-[#b8c4d8] transition hover:bg-[#313847] hover:text-white"
               >
-                +{ln.hiddenCount}
+                {moreLabel}
               </button>
             );
           }
@@ -870,21 +880,25 @@ export function OpeningGraphTree({
                   if (!isPanning) onSelectNode(node);
                 }}
                 style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-                className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-extrabold transition ${
+                className={`absolute flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-[11.5px] font-extrabold transition ${
                   ln.isActive
-                    ? 'border-[#26c2a3] bg-[#26c2a3]/20 text-white shadow-[0_0_0_2px_rgba(38,194,163,0.18)]'
-                    : 'border-white/10 bg-[#242a36] text-[#cbd5e1] hover:border-white/25 hover:text-white'
+                    ? 'bg-[#81b64c] text-white shadow-[0_2px_0_#5c8a31]'
+                    : 'bg-[#262c38] text-[#cbd5e1] hover:bg-[#31394a] hover:text-white'
                 }`}
               >
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#98a4b8]" />
+                <Home className="h-3.5 w-3.5 shrink-0 opacity-85" strokeWidth={2.4} />
                 <span className="truncate">{node.label || t.explorer.startPosition}</span>
               </button>
             );
           }
 
           const isWhiteMove = node.ply % 2 === 1;
+          const moveNum = Math.ceil(node.ply / 2);
+          const numPrefix = isWhiteMove ? `${moveNum}.` : `${moveNum}...`;
+          const parsed = parseSingleMoveSan(node.san, isWhiteMove ? 'white' : 'black');
+          const piece = parsed?.piece ?? 'p';
+          const moveBody = parsed?.displayBody ?? node.san;
           const sanText = formatPlySan(node.ply, node.san);
-          // Only show MoveRatingBadge on engine-evaluated off-book moves (never spam book icons!)
           const nonBookRating = node.rating && node.rating !== 'book' ? node.rating : undefined;
           const tooltipText = node.label ? `${sanText} — ${node.label}` : sanText;
 
@@ -901,44 +915,71 @@ export function OpeningGraphTree({
                 if (!isPanning) onSelectNode(node);
               }}
               style={{ left: ln.x, top: ln.y, width: ln.w, height: ln.h }}
-              className={`group absolute flex cursor-pointer flex-col justify-center overflow-hidden rounded-xl border px-2 text-left transition ${
+              className={`group absolute flex cursor-pointer flex-col justify-center overflow-hidden rounded-xl px-2 text-left transition ${
                 ln.isActive
-                  ? 'z-10 border-[#26c2a3] bg-[#23363a] text-white shadow-[0_0_0_2px_rgba(38,194,163,0.25)]'
+                  ? node.isTemp
+                    ? 'z-10 bg-[#3d331d] text-[#ffe184] shadow-[0_2px_0_#211b0f]'
+                    : 'z-10 bg-[#81b64c] text-white shadow-[0_2px_0_#5c8a31]'
                   : node.isTemp
-                    ? 'border-dashed border-[#ffa459]/75 bg-[#2a242c] text-white hover:border-[#ffa459] hover:bg-[#332c36]'
+                    ? 'bg-[#332d1e] text-[#f7d875] hover:bg-[#3e3623]'
                     : ln.isOnPath
-                      ? 'border-[#5a677e] bg-[#2b3242] text-white'
-                      : 'border-white/10 bg-[#232834] text-[#dce4f0] hover:border-[#26c2a3]/60 hover:bg-[#2c3342] hover:text-white'
+                      ? 'bg-[#343c4e] text-white hover:bg-[#3d465b]'
+                      : 'bg-[#262c38] text-[#e2e8f2] hover:bg-[#31394a] hover:text-white'
               }`}
             >
               <div className="flex w-full items-center justify-between gap-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {/* High-contrast piece-color indicator dot */}
+                <div className="flex min-w-0 items-center gap-1">
                   <span
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    className={`shrink-0 font-mono text-[10.5px] font-bold leading-none ${
+                      ln.isActive && !node.isTemp ? 'text-white/85' : 'text-[#8c98ae]'
+                    }`}
+                  >
+                    {numPrefix}
+                  </span>
+
+                  {/* Crisp chess piece figure tile (White vs Black piece, zero dots!) */}
+                  <span
+                    className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${
                       isWhiteMove
-                        ? 'border border-[#cbd5e1] bg-[#f8fafc]'
-                        : 'border-[1.5px] border-[#98a4b8] bg-[#14171f]'
+                        ? 'bg-[#eef2f7] text-[#181c24]'
+                        : 'bg-[#141821] text-[#f1f5f9]'
                     }`}
                     aria-hidden="true"
-                  />
+                  >
+                    <PieceGlyph piece={piece} size={13} />
+                  </span>
+
                   <span className="truncate font-mono text-[12px] font-extrabold leading-none text-current">
-                    {sanText}
+                    {moveBody}
                   </span>
                 </div>
 
                 <span className="flex shrink-0 items-center gap-0.5">
                   {nonBookRating && <MoveRatingBadge rating={nonBookRating} size="xs" />}
                   {ln.isMainLine && !node.isTemp && ln.hasSiblings && (
-                    <Star className="h-2.5 w-2.5 fill-[#f7c631] text-[#f7c631]" aria-hidden="true" />
+                    <Star
+                      className={`h-2.5 w-2.5 ${
+                        ln.isActive ? 'fill-white text-white' : 'fill-[#f7c631] text-[#f7c631]'
+                      }`}
+                      aria-hidden="true"
+                    />
                   )}
-                  {node.isCompleted && <Check className="h-2.5 w-2.5 text-[#81b64c]" strokeWidth={3} />}
+                  {node.isCompleted && (
+                    <Check
+                      className={`h-2.5 w-2.5 ${ln.isActive ? 'text-white' : 'text-[#81b64c]'}`}
+                      strokeWidth={3}
+                    />
+                  )}
                 </span>
               </div>
 
               {/* In fullscreen mode, show clean 1-line variation/opening label */}
               {expanded && node.label && (
-                <span className="mt-0.5 w-full truncate text-[10px] font-bold leading-tight text-[#98a4b8]">
+                <span
+                  className={`mt-0.5 w-full truncate text-[10px] font-bold leading-tight ${
+                    ln.isActive && !node.isTemp ? 'text-white/85' : 'text-[#98a4b8]'
+                  }`}
+                >
                   {node.label}
                 </span>
               )}
