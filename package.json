@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build:openings": "node scripts/build-openings.mjs",
     "build:puzzles": "node scripts/build-puzzles.mjs",
-    "build:extension": "node scripts/build-extension.mjs"
+    "build:extension": "node scripts/build-extension.mjs",
+    "build:pwa-icons": "node scripts/build-pwa-icons.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

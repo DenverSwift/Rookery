@@ -198,4 +198,31 @@ describe('Rookery MV3 Browser Extension (Chess.com & Lichess)', () => {
     expect(ext.getLocaleStrings('uk-UA').lang).toBe('uk');
     expect(ext.getLocaleStrings('en-US').lang).toBe('en');
   });
+
+  it('ships valid installable PWA manifest, PNG icons, and parseable Service Worker', () => {
+    const pubDir = path.join(ROOT, 'public');
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(pubDir, 'manifest.webmanifest'), 'utf8'),
+    ) as {
+      name: string;
+      display: string;
+      icons: Array<{ src: string; sizes: string }>;
+    };
+
+    expect(manifest.name).toContain('Rookery');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+
+    const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    for (const ic of manifest.icons) {
+      const rel = ic.src.replace(/^\.\//, '');
+      const abs = path.join(pubDir, rel);
+      expect(fs.existsSync(abs), `Missing PWA icon ${rel}`).toBe(true);
+      expect(fs.readFileSync(abs).subarray(0, 8).equals(pngSig)).toBe(true);
+    }
+    expect(fs.existsSync(path.join(pubDir, 'icons/apple-touch-icon.png'))).toBe(true);
+
+    const swCode = fs.readFileSync(path.join(pubDir, 'sw.js'), 'utf8');
+    expect(() => new vm.Script(swCode, { filename: 'public/sw.js' })).not.toThrow();
+  });
 });

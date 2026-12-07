@@ -7,11 +7,12 @@
 
 ## 1. Current Baseline (Live Public Beta)
 
-Deployed on GitHub Pages (`$0/mo` static SPA, client-side Stockfish 19 WASM Web Worker, IndexedDB via Dexie, full **EN / UK / RU** parity):
-- **Openings Catalog (`/`)**: 108 verified ECO A00–E99 families (993 variations, 3,865+ `chess.js`-verified lines), 1–5 lightning complexity tiers (`Easy` / `Medium` / `Hard` / `Master`), search, filters, favourites, and mastery bars.
+Deployed on GitHub Pages (`$0/mo` static installable PWA, client-side Stockfish 19 WASM Web Worker, IndexedDB via Dexie, full **EN / UK / RU** parity):
+- **Openings Catalog (`/`)**: 96 clean merged ECO A00–E99 families (941 top-level variations, 3,865+ `chess.js`-verified lines), 1–5 lightning complexity tiers (`Easy` / `Medium` / `Hard` / `Master`), search, filters, favourites, and mastery bars.
 - **Opening Courses (`/opening/:familyId` + `/train`)**: 4 active interactive course stages per variation & side (`Idea & Plan` coach storyboards, `Main Lines` ChessReps-style drill + SRS, `Traps & Tactics` coach-guided lessons, `Opponent Deviations`), plus locked `Bot Sparring` and `Real Games` previews.
 - **Opening Tree (`/explore/:familyId` & `/explore/start`)**: unified `List` (live Move-1 openings filter + inline variation accordions) and `Graph` (clean LTR interactive canvas + fullscreen PiP), off-book Stockfish analysis & coach verdicts.
 - **Tactical Puzzles (`/puzzles`)**: 2-level Hub catalog + focused Solver, 500 verified Lichess CC0 puzzles, adaptive Elo, Puzzle Rush, and saved `My Puzzles`.
+- **Game Review (`/review`) + MV3 Browser Extension (`extension/`)**: Unlimited Stockfish 19 MultiPV=2 browser Game Review, CAPS2 Accuracy % & Est. Elo, interactive Eval Graph, Retry Mistake, What-If exploration, NAG-annotated PGN copy, 1-click Mistake-to-Puzzle export, local Top-3 Opening Leaks insights, and 1-click Chess.com/Lichess extension.
 
 ---
 
@@ -83,15 +84,14 @@ Game on Chess.com / Lichess
 ## 6. Four-Phase Execution Roadmap (with Go/No-Go Gates)
 
 ### Phase 1 (2–3 weeks) — "Viral Acquisition Magnet" (`$0`)
-- [ ] **P1.1 — Chess.com-Grade Game Review (`/review`):**
-  - Upgrade `moveClassifier.ts` & `stockfishClient.ts` with MultiPV (`2–3` lines), win-chance expectation model, true sacrifice detection (`!!`), unique best-move detection (`!`), calibrated `Accuracy %`, book move matching against all 108 ECO families, and non-blocking Web Worker background analysis.
-  - Benchmark against **30–50 real Chess.com reviewed games** to eliminate WintrChess-style classification drift.
-  - One-click **"Send Mistakes to My Puzzles"** linking `/review` directly into `/puzzles` and relevant `/opening/:familyId` courses.
-- [ ] **P1.2 — Chess.com & Lichess Browser Extension:**
-  - Lightweight MV3 extension injecting a clean **"Analyze in Rookery"** button on finished Chess.com & Lichess games, passing the PGN directly into Rookery `/review`.
-  - Publish first on Firefox AMO (`$0`) + Microsoft Edge Add-ons (`$0`) + `.zip` tester build; pay the one-time `$5` Chrome Web Store developer fee once initial tester feedback is positive.
+- [x] **P1.1 — Chess.com-Grade Game Review (`/review`):**
+  - Upgraded `moveClassifier.ts`, `stockfishClient.ts`, and `gameReviewEngine.ts` with MultiPV=2, CAPS2 win-chance expectation model, true sacrifice detection (`!!`, including mating sacrifices), unique best-move detection (`!`), `excellent` & `miss` (`×`), calibrated `Accuracy %` & Est. Elo, deep ECO book matching across all 96 merged families, interactive Eval Graph, Retry Mistake, What-If exploration, and non-blocking Web Worker background analysis with IndexedDB + Lichess Cloud Eval caching.
+  - One-click **"Send Mistakes to My Puzzles"** (side-scoped or both sides), NAG-annotated PGN export, and local **"Your Top 3 Opening Leaks"** report linking `/review` directly into `/puzzles?status=saved` and `/opening/:familyId` courses.
+- [x] **P1.2 — Chess.com & Lichess Browser Extension (`extension/`):**
+  - Lightweight MV3 extension injecting a tactile **"Review in Rookery"** button on Chess.com & Lichess games, passing the PGN directly into Rookery `/review?...#pgn=...` via URL hash (`$0/mo`), plus dark-theme popup and `npm run build:extension` store `.zip` packager.
+  - Next distribution step: submit `dist-extension/rookery-extension.zip` to Firefox AMO (`$0`) + Microsoft Edge Add-ons (`$0`), then Chrome Web Store (`$5` one-time fee) after initial tester feedback.
 - [ ] **GATE 1 (Mandatory User Validation Before Phase 2):**
-  - Launch to chess Telegram chats, friends, and Reddit/chess forums.
+  - Spot-check classification accuracy against **30–50 real Chess.com reviewed games** & launch to chess Telegram chats, friends, and Reddit/chess forums.
   - **Pass criterion:** at least **30–50 organic strangers** repeatedly use Rookery Game Review instead of WintrChess or paid Chess.com.
 
 ### Phase 2 (3–4 weeks) — "Retention, Accounts & AI Coach" (`$0` Free Tier)
