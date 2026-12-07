@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Search,
   Star,
+  Sun,
   Timer,
   Trash2,
   Unlink,
@@ -38,7 +39,7 @@ import type { FullGameReviewRecord, Lang, OpeningFamilySummary, Side } from '../
 
 type AccountProvider = 'chesscom' | 'lichess';
 type ScopeFilter = 'all' | 'favorites' | 'analyzed';
-type TimeFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical';
+type TimeFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily';
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
 type SortMode = 'newest' | 'oldest' | 'accuracy' | 'elo';
 type ViewMode = 'grid' | 'list';
@@ -168,7 +169,7 @@ function formatTimeControl(tc: string | undefined, timeClass: HistoryGameItem['t
       if (Number.isFinite(sec) && sec >= 86400) {
         return `${Math.round(sec / 86400)} ${dayUnit}`;
       }
-      return lang === 'ru' ? 'Заочно' : lang === 'uk' ? 'Заочно' : 'Daily';
+      return lang === 'ru' ? 'Ежеднев.' : lang === 'uk' ? 'Щоденно' : 'Daily';
     }
     const m = tc.match(/^(\d+)(?:\+(\d+))?$/);
     if (m) {
@@ -188,7 +189,7 @@ function formatTimeControl(tc: string | undefined, timeClass: HistoryGameItem['t
   if (timeClass === 'blitz') return lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz';
   if (timeClass === 'rapid') return lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid';
   if (timeClass === 'classical') return lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical';
-  if (timeClass === 'daily') return lang === 'ru' ? 'Заочно' : lang === 'uk' ? 'Заочно' : 'Daily';
+  if (timeClass === 'daily') return lang === 'ru' ? 'Ежеднев.' : lang === 'uk' ? 'Щоденно' : 'Daily';
   return 'PGN';
 }
 
@@ -239,27 +240,32 @@ function BulletIcon({ className = 'h-4 w-4' }: { className?: string }) {
     <svg
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
-      strokeWidth="2.1"
-      strokeLinecap="round"
-      strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M9 8h5.2c3.2 0 5.8 1.8 6.8 4-1 2.2-3.6 4-6.8 4H9V8Z" fill="currentColor" fillOpacity="0.22" />
-      <path d="M13 8v8" />
-      <path d="M3 10h3" />
-      <path d="M2 12h4" />
-      <path d="M3 14h3" />
+      <g transform="rotate(-45 12 12)">
+        <path
+          d="M13.6 8.6h2.6c2.8 0 5.1 1.5 6.1 3.4-1 1.9-3.3 3.4-6.1 3.4h-2.6V8.6Z"
+          fill="currentColor"
+        />
+        <rect x="8.8" y="8.6" width="3.5" height="6.8" rx="0.9" fill="currentColor" />
+        <path
+          d="M2.2 10h4.2M3.2 14h3.2"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </g>
     </svg>
   );
 }
 
 function TimeClassIcon({ timeClass, className = 'h-4 w-4' }: { timeClass: HistoryGameItem['timeClass']; className?: string }) {
-  if (timeClass === 'bullet') return <BulletIcon className={`${className} text-[#ffa459]`} />;
+  if (timeClass === 'bullet') return <BulletIcon className={`${className} text-[#f0b429]`} />;
   if (timeClass === 'blitz') return <Zap className={`${className} fill-[#f7c631] text-[#f7c631]`} />;
-  if (timeClass === 'rapid') return <Timer className={`${className} text-[#81b64c]`} />;
-  return <Clock className={`${className} text-[#98a4b8]`} />;
+  if (timeClass === 'rapid') return <Timer className={`${className} text-[#81b64c]`} strokeWidth={2.3} />;
+  if (timeClass === 'daily') return <Sun className={`${className} text-[#f7c631]`} strokeWidth={2.3} />;
+  return <Clock className={`${className} text-[#98a4b8]`} strokeWidth={2.2} />;
 }
 
 export function ReviewImportHub({
@@ -833,12 +839,27 @@ export function ReviewImportHub({
 
   const resultBadge = (res: HistoryGameItem['result']) => {
     if (res === 'win') {
-      return { bg: 'bg-[#223225] text-[#b0ec74]', sym: '+' };
+      return {
+        bg: 'bg-[#81b64c] text-white',
+        bar: 'bg-[#81b64c]',
+        sym: '+',
+        label: lang === 'ru' ? 'Победа' : lang === 'uk' ? 'Перемога' : 'Win',
+      };
     }
     if (res === 'loss') {
-      return { bg: 'bg-[#362226] text-[#ffb3aa]', sym: '−' };
+      return {
+        bg: 'bg-[#e05246] text-white',
+        bar: 'bg-[#e05246]',
+        sym: '−',
+        label: lang === 'ru' ? 'Поражение' : lang === 'uk' ? 'Поразка' : 'Loss',
+      };
     }
-    return { bg: 'bg-[#2e3442] text-[#cbd5e1]', sym: '=' };
+    return {
+      bg: 'bg-[#566278] text-white',
+      bar: 'bg-[#566278]',
+      sym: '=',
+      label: lang === 'ru' ? 'Ничья' : lang === 'uk' ? 'Нічия' : 'Draw',
+    };
   };
 
   return (
@@ -1024,37 +1045,39 @@ export function ReviewImportHub({
               </button>
             </div>
 
-            {/* Time Control Icons (Real Bullet SVG, Blitz, Rapid, Classical) */}
+            {/* Time Control Icons (Chess.com-matched: 45° Bullet, Solid Bolt Blitz, Green Rapid, Sun Daily, Clock Classical) */}
             <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               {(
                 [
                   {
                     id: 'bullet' as const,
                     title: lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet',
-                    activeCls: 'bg-[#323949] text-[#ffa459]',
-                    idleCls: 'text-[#8d99ae] hover:text-[#ffa459]',
-                    icon: <BulletIcon className="h-4 w-4" />,
+                    colorCls: 'text-[#f0b429]',
+                    icon: <BulletIcon className="h-[18px] w-[18px]" />,
                   },
                   {
                     id: 'blitz' as const,
                     title: lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz',
-                    activeCls: 'bg-[#323949] text-[#f7c631]',
-                    idleCls: 'text-[#8d99ae] hover:text-[#f7c631]',
-                    icon: <Zap className="h-4 w-4" />,
+                    colorCls: 'text-[#f7c631]',
+                    icon: <Zap className="h-4 w-4 fill-current" />,
                   },
                   {
                     id: 'rapid' as const,
                     title: lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid',
-                    activeCls: 'bg-[#323949] text-[#81b64c]',
-                    idleCls: 'text-[#8d99ae] hover:text-[#81b64c]',
-                    icon: <Timer className="h-4 w-4" />,
+                    colorCls: 'text-[#81b64c]',
+                    icon: <Timer className="h-4 w-4" strokeWidth={2.3} />,
+                  },
+                  {
+                    id: 'daily' as const,
+                    title: lang === 'ru' ? 'Ежедневные' : lang === 'uk' ? 'Щоденно' : 'Daily',
+                    colorCls: 'text-[#f7c631]',
+                    icon: <Sun className="h-4 w-4" strokeWidth={2.3} />,
                   },
                   {
                     id: 'classical' as const,
                     title: lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical',
-                    activeCls: 'bg-[#323949] text-white',
-                    idleCls: 'text-[#8d99ae] hover:text-white',
-                    icon: <Clock className="h-4 w-4" />,
+                    colorCls: 'text-[#aeb9cc]',
+                    icon: <Clock className="h-4 w-4" strokeWidth={2.2} />,
                   },
                 ] as const
               ).map((tc) => (
@@ -1062,8 +1085,10 @@ export function ReviewImportHub({
                   key={tc.id}
                   type="button"
                   onClick={() => setTimeFilter((cur) => (cur === tc.id ? 'all' : tc.id))}
-                  className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
-                    timeFilter === tc.id ? tc.activeCls : tc.idleCls
+                  className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${tc.colorCls} ${
+                    timeFilter === tc.id
+                      ? 'bg-[#323949] opacity-100'
+                      : 'opacity-70 hover:bg-[#2b3140] hover:opacity-100'
                   }`}
                   title={tc.title}
                   aria-label={tc.title}
@@ -1409,8 +1434,9 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="group flex cursor-pointer items-center gap-4 rounded-2xl bg-[#242934] p-4 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303e]"
+                className="group relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-2xl bg-[#242934] p-4 pl-5 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303e]"
               >
+                <span className={`absolute inset-y-0 left-0 w-1 ${badge.bar}`} aria-hidden="true" />
                 <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={104} />
 
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -1450,14 +1476,15 @@ export function ReviewImportHub({
                       </div>
                     </div>
 
-                    {/* Score + W/L/D Square */}
+                    {/* Score + Vivid Solid W/L/D Badge */}
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <div className="flex flex-col items-end font-mono text-sm leading-tight font-black text-[#eef2f7]">
-                        <span>{scores.w}</span>
-                        <span>{scores.b}</span>
+                      <div className="flex flex-col items-end font-mono text-sm leading-tight font-black">
+                        <span className={scores.w === '1' ? 'text-white' : 'text-[#6c788e]'}>{scores.w}</span>
+                        <span className={scores.b === '1' ? 'text-white' : 'text-[#6c788e]'}>{scores.b}</span>
                       </div>
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-sm font-black ${badge.bg}`}
+                        title={badge.label}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-base leading-none font-black ${badge.bg}`}
                       >
                         {badge.sym}
                       </span>
@@ -1591,8 +1618,9 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="flex cursor-pointer items-center gap-4 px-5 py-4 transition hover:bg-[#2a303e] sm:gap-5"
+                className="relative flex cursor-pointer items-center gap-4 py-4 pr-5 pl-6 transition hover:bg-[#2a303e] sm:gap-5"
               >
+                <span className={`absolute inset-y-0 left-0 w-1 ${badge.bar}`} aria-hidden="true" />
                 {/* 1. Crisp Mini-board */}
                 <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={82} />
 
@@ -1651,14 +1679,15 @@ export function ReviewImportHub({
                   </div>
                 </div>
 
-                {/* 4. Score + W/L/D Result Square */}
+                {/* 4. Score + Vivid Solid W/L/D Badge */}
                 <div className="flex shrink-0 items-center gap-3">
-                  <div className="flex flex-col items-end font-mono text-sm leading-tight font-black text-[#eef2f7]">
-                    <span>{scores.w}</span>
-                    <span>{scores.b}</span>
+                  <div className="flex flex-col items-end font-mono text-sm leading-tight font-black">
+                    <span className={scores.w === '1' ? 'text-white' : 'text-[#6c788e]'}>{scores.w}</span>
+                    <span className={scores.b === '1' ? 'text-white' : 'text-[#6c788e]'}>{scores.b}</span>
                   </div>
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-sm font-black ${badge.bg}`}
+                    title={badge.label}
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-base leading-none font-black ${badge.bg}`}
                   >
                     {badge.sym}
                   </span>
