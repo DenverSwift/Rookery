@@ -6,7 +6,6 @@ import { getOpeningDifficulty, getOpeningDifficultyMeta } from '../../data/openi
 import { prefetchFamilyTree } from '../../data/openingsLoader';
 import { localizeOpeningName } from '../../i18n/openingNames';
 import { formatCountWord } from '../../i18n/translations';
-import { formatPlySan } from '../../utils/treeHelpers';
 import type { Lang, OpeningFamilySummary, Side } from '../../types/chess';
 
 export interface NextMoveChip {
@@ -27,31 +26,26 @@ export interface EngineContinuationBrief {
 
 interface ExplorerOpeningsListProps {
   families: OpeningFamilySummary[];
-  nextMoveChips: NextMoveChip[];
   hasPlayedMoves: boolean;
   isOffBook: boolean;
   engineContinuation: EngineContinuationBrief | null;
   lang: Lang;
   onPreviewFen: (fen: string | null) => void;
   onHoverArrow: (arrow: { from: string; to: string; color: string } | null) => void;
-  onPlayNextMove: (chip: NextMoveChip) => void;
   onSelectOpening: (family: OpeningFamilySummary) => void;
   onPlayEngineMove: (uci: string) => void;
 }
 
-const BLUE_HOVER_ARROW = 'rgba(74, 163, 255, 0.90)';
 const GREEN_ENGINE_ARROW = 'rgba(129, 182, 76, 0.92)';
 
 export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
   families,
-  nextMoveChips,
   hasPlayedMoves,
   isOffBook,
   engineContinuation,
   lang,
   onPreviewFen,
   onHoverArrow,
-  onPlayNextMove,
   onSelectOpening,
   onPlayEngineMove,
 }: ExplorerOpeningsListProps) {
@@ -97,36 +91,6 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
       className="flex h-full flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5"
       onScroll={handleScroll}
     >
-      {/* Quick Next-Move Chips directly above the openings list */}
-      {!isOffBook && nextMoveChips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 px-0.5">
-          {nextMoveChips.slice(0, 6).map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onMouseEnter={() => {
-                if (chip.uci.length >= 4) {
-                  onHoverArrow({
-                    from: chip.uci.slice(0, 2),
-                    to: chip.uci.slice(2, 4),
-                    color: BLUE_HOVER_ARROW,
-                  });
-                }
-              }}
-              onMouseLeave={() => onHoverArrow(null)}
-              onClick={() => {
-                onHoverArrow(null);
-                onPreviewFen(null);
-                onPlayNextMove(chip);
-              }}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#2a303e] px-2.5 py-1.5 font-mono text-xs font-extrabold text-[#eef2f8] transition hover:border-[#26c2a3]/65 hover:bg-[#333c4e] hover:text-white"
-            >
-              {formatPlySan(chip.ply, chip.san)}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Off-Book Engine Continuation when user deviated from move 1 */}
       {isOffBook && (
         <div className="flex flex-col gap-1.5">

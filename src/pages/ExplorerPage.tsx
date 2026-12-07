@@ -62,7 +62,6 @@ import {
   findRootTrieNodeByMoves,
   getMatchingFamiliesForPrefix,
   getRootOpeningData,
-  getRootPrefixSummary,
   replayMovesFromStart,
   resolveCrossFamilyMove,
   type RootTrieNode,
@@ -350,11 +349,6 @@ export function ExplorerPage() {
   const matchingStartFamilies = useMemo(() => {
     if (!isFreeStartMode || !allFamilies.length) return [];
     return getMatchingFamiliesForPrefix(allFamilies, freeMoves);
-  }, [allFamilies, freeMoves, isFreeStartMode]);
-
-  const freePrefixSummary = useMemo(() => {
-    if (!isFreeStartMode || !freeMoves.length || !allFamilies.length) return null;
-    return getRootPrefixSummary(allFamilies, freeMoves);
   }, [allFamilies, freeMoves, isFreeStartMode]);
 
   const freeTrieNode = useMemo(() => {
@@ -1689,11 +1683,6 @@ export function ExplorerPage() {
       ? `${localizeVariationName(activeVariation.name, lang)}${activeVariation.eco ? ` · ${activeVariation.eco}` : ''}`
       : null;
 
-  const freeRecognizedTag =
-    isFreeStartMode && recognizedFreeFamily
-      ? localizeOpeningName(recognizedFreeFamily.id, recognizedFreeFamily.name, lang)
-      : null;
-
   const offBookMood: CoachMood = offBookEvaluating
     ? 'thinking'
     : !feedback
@@ -1915,19 +1904,6 @@ export function ExplorerPage() {
                 <ArrowUpRight className="h-3.5 w-3.5 opacity-85" />
               </button>
             )}
-
-            <span
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#181c24] px-2.5 py-2 font-mono text-xs font-black text-[#dce4f0]"
-              title="Stockfish"
-            >
-              {thinking && (
-                <span
-                  className="h-1.5 w-1.5 animate-pulse rounded-full"
-                  style={{ backgroundColor: activeFamilyDiff?.hex ?? '#26c2a3' }}
-                />
-              )}
-              <span>{evalBadgeText}</span>
-            </span>
           </div>
 
           {/* Row 2: 2 Clean View Modes — Список (default) | Граф + Fullscreen */}
@@ -2162,7 +2138,7 @@ export function ExplorerPage() {
               </div>
 
             {/* Contextual Variation / Transposition Tags */}
-            {(activeVariationLabel || transposedFrom || (isFreeStartMode && freeRecognizedTag)) && (
+            {(activeVariationLabel || transposedFrom) && (
               <div className="flex flex-wrap items-center gap-1.5 px-0.5">
                 {activeVariationLabel && (
                   <span className="rounded-md bg-[#181c24] px-2 py-0.5 text-[11.5px] font-bold text-[#b8c4d8]">
@@ -2185,29 +2161,6 @@ export function ExplorerPage() {
                       {lang === 'ru' ? 'Назад к' : lang === 'uk' ? 'Назад до' : 'Back to'}{' '}
                       {transposedFrom.name}
                     </span>
-                  </button>
-                )}
-
-                {isFreeStartMode && recognizedFreeFamily && freeRecognizedTag && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate(`/explore/${recognizedFreeFamily.id}`, {
-                        state: {
-                          preserveOrientation: orientation,
-                          pendingFen: recognizedFreeFamily.rootFen,
-                        },
-                      })
-                    }
-                    className="inline-flex items-center gap-1 rounded-md border border-[#26c2a3]/35 bg-[#26c2a3]/14 px-2 py-0.5 text-[11px] font-extrabold text-[#6ee7d0] transition hover:bg-[#26c2a3]/24"
-                  >
-                    <span>
-                      {lang === 'ru' ? 'Переход →' : lang === 'uk' ? 'Перехід →' : 'Open →'}{' '}
-                      {freeRecognizedTag}
-                    </span>
-                    {freePrefixSummary && freePrefixSummary.familyCount > 1 && (
-                      <span className="opacity-70">({freePrefixSummary.familyCount})</span>
-                    )}
                   </button>
                 )}
               </div>
@@ -2334,14 +2287,12 @@ export function ExplorerPage() {
             isFreeStartMode ? (
               <ExplorerOpeningsList
                 families={matchingStartFamilies}
-                nextMoveChips={nextMoveChips}
                 hasPlayedMoves={freeMoves.length > 0}
                 isOffBook={isOffBook}
                 engineContinuation={engineContinuation}
                 lang={lang}
                 onPreviewFen={scheduleCardPreview}
                 onHoverArrow={setHoverArrow}
-                onPlayNextMove={handlePlayNextMoveChip}
                 onSelectOpening={handleSelectOpeningFromStart}
                 onPlayEngineMove={handlePlayEngineUci}
               />

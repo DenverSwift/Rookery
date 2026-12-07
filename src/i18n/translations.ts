@@ -208,7 +208,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       explorer: 'Дерево',
       trainer: 'Тренировка',
       puzzles: 'Задачки',
-      review: 'Партии',
+      review: 'Анализ',
     },
     header: {
       coachBtn: 'ИИ-тренер',
@@ -392,7 +392,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       explorer: 'Дерево',
       trainer: 'Тренування',
       puzzles: 'Задачі',
-      review: 'Партії',
+      review: 'Аналіз',
     },
     header: {
       coachBtn: 'ШІ-тренер',
@@ -576,7 +576,7 @@ export const TRANSLATIONS: Record<Lang, Translations> = {
       explorer: 'Tree',
       trainer: 'Train',
       puzzles: 'Puzzles',
-      review: 'Games',
+      review: 'Analysis',
     },
     header: {
       coachBtn: 'AI Coach',

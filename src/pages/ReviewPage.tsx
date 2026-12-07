@@ -803,7 +803,7 @@ export function ReviewPage() {
               className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#aeb9cc] transition hover:bg-[#2e3442] hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{lang === 'ru' ? 'Партии' : lang === 'uk' ? 'Партії' : 'Games'}</span>
+              <span>{lang === 'ru' ? 'Анализ' : lang === 'uk' ? 'Аналіз' : 'Analysis'}</span>
             </button>
 
             <div className="flex items-center gap-1.5">
