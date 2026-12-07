@@ -4,6 +4,7 @@ import type {
   BriefingProgressRecord,
   CustomPuzzle,
   EngineEval,
+  FullGameReviewRecord,
   Side,
   SparringResultRecord,
   SrsCard,
@@ -43,6 +44,7 @@ class RookeryDatabase extends Dexie {
   sparringResults!: EntityTable<SparringResultRecord, 'id'>;
   analyzedGames!: EntityTable<AnalyzedGameRecord, 'id'>;
   trackProgress!: EntityTable<TrackProgressRecord, 'key'>;
+  fullReviews!: EntityTable<FullGameReviewRecord, 'id'>;
 
   constructor() {
     super('RookeryDB');
@@ -73,6 +75,18 @@ class RookeryDatabase extends Dexie {
       sparringResults: 'id, familyId, side, completedAt',
       analyzedGames: 'id, familyId, source, playedAt, externalId',
       trackProgress: 'key, familyId, side, variationId, updatedAt',
+    });
+    this.version(4).stores({
+      favourites: 'familyId, addedAt',
+      srsCards: 'id, familyId, variationId, dueAt',
+      puzzles: 'id, familyId, source, createdAt',
+      evalCache: 'fenKey, updatedAt',
+      userStats: 'key',
+      briefingProgress: 'familyId, completedAt',
+      sparringResults: 'id, familyId, side, completedAt',
+      analyzedGames: 'id, familyId, source, playedAt, externalId',
+      trackProgress: 'key, familyId, side, variationId, updatedAt',
+      fullReviews: 'id, familyId, source, playedAt, analyzedAt',
     });
   }
 }

@@ -7,6 +7,12 @@ export interface ImportedGameRaw {
   username?: string;
   playedAt: number;
   timeClass?: string;
+  whiteName: string;
+  blackName: string;
+  whiteElo?: number;
+  blackElo?: number;
+  pgnResult: '1-0' | '0-1' | '1/2-1/2' | '*';
+  openingHeader?: string;
   playerSide: Side;
   opponentName: string;
   result: 'win' | 'draw' | 'loss';
@@ -85,8 +91,10 @@ export function parsePgnGames(params: {
   usernameHint?: string;
   defaultSide?: Side;
   maxGames?: number;
+  /** Maximum plies to replay per game (default 400 = full game) */
+  maxPlies?: number;
 }): ImportedGameRaw[] {
-  const { rawPgn, source, usernameHint, defaultSide = 'white', maxGames = 40 } = params;
+  const { rawPgn, source, usernameHint, defaultSide = 'white', maxGames = 40, maxPlies = 400 } = params;
   const trimmed = rawPgn.trim();
   if (!trimmed) return [];
 
@@ -107,15 +115,14 @@ export function parsePgnGames(params: {
     if (headers.FEN) continue;
 
     const tokens = extractMoveTokens(block);
-    if (tokens.length < 4) continue;
+    if (tokens.length < 2) continue;
 
     const chess = new Chess();
     const uciMoves: string[] = [];
     const sanMoves: string[] = [];
     let valid = true;
 
-    // Replay up to 36 plies (18 full moves) — plenty for opening analysis & fast!
-    const limit = Math.min(tokens.length, 36);
+    const limit = Math.min(tokens.length, maxPlies);
     for (let i = 0; i < limit; i++) {
       try {
         const m = chess.move(tokens[i]);
@@ -130,10 +137,14 @@ export function parsePgnGames(params: {
         break;
       }
     }
-    if (!valid || uciMoves.length < 4) continue;
+    if (!valid || uciMoves.length < 2) continue;
 
     const whiteName = headers.White || 'White';
     const blackName = headers.Black || 'Black';
+    const parsedWhiteElo = headers.WhiteElo ? Number.parseInt(headers.WhiteElo, 10) : NaN;
+    const parsedBlackElo = headers.BlackElo ? Number.parseInt(headers.BlackElo, 10) : NaN;
+    const whiteElo = Number.isFinite(parsedWhiteElo) ? parsedWhiteElo : undefined;
+    const blackElo = Number.isFinite(parsedBlackElo) ? parsedBlackElo : undefined;
 
     let playerSide: Side = defaultSide;
     if (normalizedUser) {
@@ -144,13 +155,17 @@ export function parsePgnGames(params: {
       }
     }
 
+    const rawRes = headers.Result;
+    const pgnResult: '1-0' | '0-1' | '1/2-1/2' | '*' =
+      rawRes === '1-0' || rawRes === '0-1' || rawRes === '1/2-1/2' ? rawRes : '*';
+
     const opponentName = playerSide === 'white' ? blackName : whiteName;
     const result = resolveResultForSide(headers.Result, playerSide);
     const externalId =
       headers.Link ||
       headers.Site?.startsWith('http')
         ? headers.Link || headers.Site
-        : `${source}-${simpleHash(`${whiteName}|${blackName}|${headers.Date ?? ''}|${uciMoves.slice(0, 10).join('')}`)}`;
+        : `${source}-${simpleHash(`${whiteName}|${blackName}|${headers.Date ?? ''}|${uciMoves.slice(0, 12).join('')}`)}`;
 
     games.push({
       externalId,
@@ -158,6 +173,12 @@ export function parsePgnGames(params: {
       username: usernameHint?.trim() || undefined,
       playedAt: parseDateMs(headers),
       timeClass: headers.TimeControl || undefined,
+      whiteName,
+      blackName,
+      whiteElo,
+      blackElo,
+      pgnResult,
+      openingHeader: headers.Opening || undefined,
       playerSide,
       opponentName,
       result,

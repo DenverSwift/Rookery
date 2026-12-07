@@ -174,6 +174,21 @@ class StockfishClient {
       const finished = job;
       this.activeJob = null;
 
+      const orderedMultiPv = Array.from(finished.pvMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([, ev]) => ev)
+        .filter((ev) => Boolean(ev.bestMoveUci));
+
+      const secondEv = orderedMultiPv[1];
+      if (secondEv) {
+        finished.latest.secondBest = {
+          cp: secondEv.cp,
+          mate: secondEv.mate,
+          bestMoveUci: secondEv.bestMoveUci,
+          pvUci: secondEv.pvUci,
+        };
+      }
+
       if (finished.latest.depth > 0 && finished.latest.bestMoveUci) {
         void db.evalCache
           .put({
@@ -185,11 +200,6 @@ class StockfishClient {
             /* ignore cache write failures */
           });
       }
-
-      const orderedMultiPv = Array.from(finished.pvMap.entries())
-        .sort((a, b) => a[0] - b[0])
-        .map(([, ev]) => ev)
-        .filter((ev) => Boolean(ev.bestMoveUci));
 
       const subs = finished.subscribers.splice(0);
       for (const sub of subs) {
@@ -326,6 +336,31 @@ class StockfishClient {
     const targetDepth = options.depth ?? 10;
     const multiPv = Math.max(1, Math.min(6, options.multiPv ?? 4));
     const fenKey = normalizeFenKey(fen);
+
+    // Check IndexedDB cache first when multiPv <= 2 so repeated/cached positions resolve in 0ms
+    if (multiPv <= 2) {
+      try {
+        const cached = await db.evalCache.get(fenKey);
+        if (cached && cached.depth >= targetDepth && cached.bestMoveUci) {
+          if (multiPv === 1) return [cached];
+          if (cached.secondBest) {
+            return [
+              cached,
+              {
+                fen,
+                depth: cached.depth,
+                cp: cached.secondBest.cp,
+                mate: cached.secondBest.mate,
+                bestMoveUci: cached.secondBest.bestMoveUci,
+                pvUci: cached.secondBest.pvUci,
+              },
+            ];
+          }
+        }
+      } catch {
+        /* ignore cache read error */
+      }
+    }
 
     await this.ensureWorker();
 

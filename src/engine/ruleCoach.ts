@@ -94,7 +94,7 @@ export function buildRuleCoachFeedback(params: {
           : lang === 'uk'
             ? 'ОООО! ВЕЛИКИЙ УДАР ДУБИНОЮ! Ворог не розуміє, що сталося!'
             : 'OOOO! BIG CLUB BONK! Enemy brain explode!';
-    } else if (rating === 'best' || rating === 'good') {
+    } else if (rating === 'best' || rating === 'excellent' || rating === 'good') {
       if (isCastle) {
         message =
           lang === 'ru'
@@ -186,7 +186,7 @@ export function buildRuleCoachFeedback(params: {
           : lang === 'uk'
             ? 'ВАУ, де ти цього навчився?! Реально потужний удар!'
             : 'WHOA, where did you learn that?! Actual genius tactic!';
-    } else if (rating === 'best' || rating === 'good') {
+    } else if (rating === 'best' || rating === 'excellent' || rating === 'good') {
       if (isCastle) {
         message =
           lang === 'ru'
@@ -271,7 +271,7 @@ export function buildRuleCoachFeedback(params: {
           : lang === 'uk'
             ? 'Ось ЦЕ мій темп! Нарешті ти ввімкнув голову!'
             : 'NOW that is my tempo! About time you woke up!';
-    } else if (rating === 'best' || rating === 'good') {
+    } else if (rating === 'best' || rating === 'excellent' || rating === 'good') {
       if (isCastle) {
         message =
           lang === 'ru'
@@ -361,7 +361,7 @@ export function buildRuleCoachFeedback(params: {
           : lang === 'uk'
             ? 'Найсильніший тактичний ресурс — перехоплюєш ініціативу!'
             : 'Sharp tactical resource — seizing the initiative!';
-    } else if (rating === 'best' || rating === 'good') {
+    } else if (rating === 'best' || rating === 'excellent' || rating === 'good') {
       if (isCastle) {
         message =
           lang === 'ru'
@@ -406,6 +406,19 @@ export function buildRuleCoachFeedback(params: {
             : lang === 'uk'
               ? 'Мат на дошці!'
               : 'Checkmate on the board!';
+      } else if (rating === 'miss') {
+        message =
+          lang === 'ru'
+            ? bestSan
+              ? `Упущен отличный тактический шанс! Ход ${bestSan} сразу давал решающий перевес.`
+              : 'Упущена сильная тактическая возможность переломить позицию.'
+            : lang === 'uk'
+              ? bestSan
+                ? `Упущено чудовий тактичний шанс! Хід ${bestSan} одразу давав вирішальну перевагу.`
+                : 'Упущено сильну тактичну можливість переломити позицію.'
+              : bestSan
+                ? `Missed a golden opportunity! ${bestSan} immediately seized a winning advantage.`
+                : 'Missed a decisive tactical opportunity to seize control.';
       } else if (afterEval?.mate !== null && afterEval?.mate !== undefined) {
         message =
           lang === 'ru'

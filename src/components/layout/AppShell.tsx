@@ -84,7 +84,7 @@ export function AppShell() {
     { to: '/explore/start', label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchKind: 'explorer' as const, locked: false },
     { to: '/train', label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchKind: 'train' as const, locked: true },
     { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchKind: 'default' as const, locked: false },
-    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchKind: 'default' as const, locked: true },
+    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchKind: 'default' as const, locked: false },
   ];
 
   return (

@@ -8,10 +8,12 @@ export type MoveRating =
   | 'brilliant'
   | 'great'
   | 'best'
+  | 'excellent'
   | 'good'
   | 'book'
   | 'inaccuracy'
   | 'mistake'
+  | 'miss'
   | 'blunder';
 
 export type CoachMode = 'builtin' | 'byok' | 'chat';
@@ -93,6 +95,13 @@ export interface EngineEval {
   mate: number | null;
   bestMoveUci: string;
   pvUci: string[];
+  /** Optional 2nd-best MultiPV candidate line for Chess.com-accurate Great (!) detection */
+  secondBest?: {
+    cp: number;
+    mate: number | null;
+    bestMoveUci: string;
+    pvUci: string[];
+  } | null;
 }
 
 export interface CoachFeedback {
@@ -252,9 +261,80 @@ export interface GameOpeningLeak {
   playedSan: string;
   bestUci: string;
   bestSan: string;
-  rating: 'inaccuracy' | 'mistake' | 'blunder';
+  rating: 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
   evalBeforeCp: number;
   evalAfterCp: number;
+}
+
+export type ReviewRatingCounts = Record<MoveRating, number>;
+
+export interface ReviewedMove {
+  ply: number;
+  moveNumber: number;
+  side: Side;
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  /** Eval right before this move was played (White perspective) */
+  evalBefore: EngineEval | null;
+  /** Eval right after this move was played (White perspective) */
+  evalAfter: EngineEval | null;
+  /** 2nd best move eval before this move (from MultiPV) */
+  secondBestBefore?: {
+    cp: number;
+    mate: number | null;
+    bestMoveUci: string;
+    pvUci: string[];
+  } | null;
+  rating: MoveRating | null;
+  winBeforeWhite: number;
+  winAfterWhite: number;
+  winLoss: number;
+  moveAccuracy: number;
+  isBook: boolean;
+  bestUci: string | null;
+  bestSan: string | null;
+  pvSan: string[];
+  phase: 'opening' | 'middlegame' | 'endgame';
+}
+
+export interface ReviewSideSummary {
+  accuracy: number;
+  estimatedElo: number;
+  counts: ReviewRatingCounts;
+  openingAccuracy: number | null;
+  middlegameAccuracy: number | null;
+  endgameAccuracy: number | null;
+}
+
+export interface FullGameReviewRecord {
+  id: string;
+  source: 'chesscom' | 'lichess' | 'pgn' | 'sample';
+  externalId?: string;
+  whiteName: string;
+  blackName: string;
+  whiteElo?: number;
+  blackElo?: number;
+  playerSide: Side;
+  resultText: '1-0' | '0-1' | '1/2-1/2' | '*';
+  timeClass?: string;
+  playedAt: number;
+  eco?: string;
+  familyId: string | null;
+  familyName: string;
+  variationName?: string;
+  pgn: string;
+  depth: number;
+  completedPlies: number;
+  totalPlies: number;
+  isComplete: boolean;
+  whiteSummary: ReviewSideSummary;
+  blackSummary: ReviewSideSummary;
+  moves: ReviewedMove[];
+  analyzedAt: number;
 }
 
 export interface AnalyzedGameRecord {

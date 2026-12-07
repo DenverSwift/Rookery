@@ -8,12 +8,14 @@ interface MoveRatingBadgeProps {
 
 export const RATING_META: Record<MoveRating, { bg: string; ring: string; squareTint: string }> = {
   brilliant: { bg: '#1cb8a6', ring: '#148d7f', squareTint: 'rgba(28, 184, 166, 0.34)' },
-  great: { bg: '#4b86d4', ring: '#3463a3', squareTint: '' },
+  great: { bg: '#4b86d4', ring: '#3463a3', squareTint: 'rgba(75, 134, 212, 0.28)' },
   best: { bg: '#69a832', ring: '#4b7d20', squareTint: '' },
+  excellent: { bg: '#84b94c', ring: '#5c8a31', squareTint: '' },
   good: { bg: '#6b9d78', ring: '#4d7758', squareTint: '' },
   book: { bg: '#b8844c', ring: '#8c6134', squareTint: '' },
   inaccuracy: { bg: '#e6b422', ring: '#b88d12', squareTint: 'rgba(230, 180, 34, 0.36)' },
   mistake: { bg: '#f08030', ring: '#bf601d', squareTint: 'rgba(240, 128, 48, 0.42)' },
+  miss: { bg: '#e85942', ring: '#b53c29', squareTint: 'rgba(232, 89, 66, 0.42)' },
   blunder: { bg: '#e5392a', ring: '#b02418', squareTint: 'rgba(229, 57, 42, 0.48)' },
 };
 
@@ -78,6 +80,12 @@ function RatingGlyph({ rating, size }: { rating: MoveRating; size: number | stri
           <path d="M12 2.2l2.95 6 6.6.96-4.78 4.65 1.13 6.57L12 17.27 6.1 20.38l1.13-6.57L2.45 9.16l6.6-.96L12 2.2z" />
         </svg>
       );
+    case 'excellent':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="#fff">
+          <path d="M2 11h4v10H2V11zm19.5.5c0-1.1-.9-2-2-2h-5.6l.85-4.1.03-.3c0-.4-.17-.78-.44-1.05L13.3 3 7.7 8.6c-.36.36-.7.86-.7 1.4v8.5c0 1.1.9 2 2 2h7.6c.83 0 1.54-.5 1.84-1.22l2.74-6.4c.1-.23.14-.48.14-.73l.18-.65z" />
+        </svg>
+      );
     case 'good':
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -116,6 +124,12 @@ function RatingGlyph({ rating, size }: { rating: MoveRating; size: number | stri
             strokeLinecap="round"
           />
           <circle cx="12.4" cy="19" r="2" fill="#fff" />
+        </svg>
+      );
+    case 'miss':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+          <path d="M6.2 6.2L17.8 17.8M17.8 6.2L6.2 17.8" stroke="#fff" strokeWidth="3.6" strokeLinecap="round" />
         </svg>
       );
     case 'blunder':

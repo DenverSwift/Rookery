@@ -138,12 +138,16 @@ function ratingToScore(r: MoveRating): number {
     case 'best':
     case 'book':
       return 100;
+    case 'excellent':
+      return 96;
     case 'good':
-      return 92;
+      return 90;
     case 'inaccuracy':
       return 68;
     case 'mistake':
       return 35;
+    case 'miss':
+      return 28;
     case 'blunder':
       return 5;
   }
@@ -249,8 +253,8 @@ export async function analyzeGameOpening(params: {
     const afterPlayerCp = evalCpFromPlayerPerspective(afterEv, game.playerSide);
     lastEvalForPlayer = afterPlayerCp;
 
-    if (rating === 'mistake' || rating === 'blunder') {
-      if (rating === 'mistake') mistakesCount += 1;
+    if (rating === 'mistake' || rating === 'miss' || rating === 'blunder') {
+      if (rating === 'mistake' || rating === 'miss') mistakesCount += 1;
       if (rating === 'blunder') blundersCount += 1;
       const bestUci = beforeEv.bestMoveUci || '';
       const bestSan = bestUci ? uciToSan(fenBefore, bestUci) ?? bestUci : '';

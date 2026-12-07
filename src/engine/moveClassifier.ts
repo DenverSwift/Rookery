@@ -124,8 +124,25 @@ export function detectTruePieceSacrifice(fenBefore: string, playedUci: string): 
 }
 
 /**
- * Classifies a played move into Chess.com-style ratings based on
- * the mover's win-probability loss between beforeEval and afterEval.
+ * Converts a mover's win-probability loss (0..100) into a 0..100 per-move accuracy score
+ * using the CAPS2 / Lichess calibrated exponential decay curve.
+ */
+export function computeMoveAccuracy(winLoss: number, rating?: MoveRating | null): number {
+  if (rating === 'book' || rating === 'best' || rating === 'great' || rating === 'brilliant') {
+    return 100;
+  }
+  const safeLoss = Math.max(0, winLoss);
+  const raw = 103.1668 * Math.exp(-0.04354 * safeLoss) - 3.1669;
+  return Math.max(0, Math.min(100, raw));
+}
+
+/**
+ * Classifies a played move into 1:1 Chess.com ratings based on:
+ *  - mover's win-probability drop (beforeEval -> afterEval)
+ *  - MultiPV #2 candidate gap (for authentic Great '!' only-moves)
+ *  - true non-pawn piece sacrifice detection (for authentic Brilliant '!!')
+ *  - forced mate transitions (avoiding WintrChess's mate-step misclassifications)
+ *  - missed tactical opportunities after opponent errors (for authentic Miss '×')
  */
 export function classifyMove(params: {
   mover: Side;
@@ -133,9 +150,11 @@ export function classifyMove(params: {
   beforeEval: EngineEval | null;
   afterEval: EngineEval | null;
   fenBefore?: string;
-  secondBestEval?: EngineEval | null;
+  secondBestEval?: Pick<EngineEval, 'cp' | 'mate' | 'bestMoveUci'> | null;
   isBookMove?: boolean;
   isSacrifice?: boolean;
+  /** Opponent's win-chance loss on the immediately preceding ply (detects missed punishes -> Miss '×') */
+  previousWinLoss?: number;
 }): MoveRating {
   const {
     mover,
@@ -146,19 +165,25 @@ export function classifyMove(params: {
     secondBestEval = null,
     isBookMove = false,
     isSacrifice,
+    previousWinLoss = 0,
   } = params;
 
-  if (isBookMove) return 'book';
-  if (!beforeEval || !afterEval) return 'good';
-
-  const whiteBefore = evalToWhiteWinChance(beforeEval.cp, beforeEval.mate);
-  const whiteAfter = evalToWhiteWinChance(afterEval.cp, afterEval.mate);
-
+  const whiteBefore = beforeEval ? evalToWhiteWinChance(beforeEval.cp, beforeEval.mate) : 50;
+  const whiteAfter = afterEval ? evalToWhiteWinChance(afterEval.cp, afterEval.mate) : 50;
   const moverBefore = mover === 'white' ? whiteBefore : 100 - whiteBefore;
   const moverAfter = mover === 'white' ? whiteAfter : 100 - whiteAfter;
   const winLoss = Math.max(0, moverBefore - moverAfter);
 
+  if (isBookMove && (!beforeEval || !afterEval || winLoss < 18)) return 'book';
+  if (!beforeEval || !afterEval) return 'good';
+
   const isTopEngineMove = Boolean(beforeEval.bestMoveUci && playedUci === beforeEval.bestMoveUci);
+
+  // Perspective-normalized forced mate values (>0 = mover mates, <0 = opponent mates)
+  const moverMateBefore =
+    beforeEval.mate === null ? null : mover === 'white' ? beforeEval.mate : -beforeEval.mate;
+  const moverMateAfter =
+    afterEval.mate === null ? null : mover === 'white' ? afterEval.mate : -afterEval.mate;
 
   const trueSacrifice =
     isSacrifice !== undefined
@@ -167,17 +192,51 @@ export function classifyMove(params: {
         ? detectTruePieceSacrifice(fenBefore, playedUci)
         : false;
 
-  // Brilliant (!!): genuine piece sacrifice that maintains/creates a strong advantage (never in trivial +6 positions!)
-  if ((isTopEngineMove || winLoss <= 1.8) && trueSacrifice && moverBefore >= 25 && moverBefore <= 88 && moverAfter >= 54) {
+  // 1. Brilliant (!!): genuine piece sacrifice that maintains/creates a strong advantage (never in already +7 trivial games)
+  if (
+    (isTopEngineMove || winLoss <= 1.8) &&
+    trueSacrifice &&
+    moverBefore >= 25 &&
+    moverBefore <= 88 &&
+    moverAfter >= 52
+  ) {
     return 'brilliant';
   }
 
-  // Great (!): genuine only-move (huge gap to 2nd-best move) or decisive defensive/tactical turnaround
+  // 2. Mate-aware precision rules (eliminates WintrChess mate-to-mate false blunders)
+  if (moverMateBefore !== null && moverMateBefore > 0) {
+    // Still has a forced mate after moving
+    if (moverMateAfter !== null && moverMateAfter > 0) {
+      if (isTopEngineMove || moverMateAfter <= moverMateBefore) {
+        if (secondBestEval) {
+          const whiteSec = evalToWhiteWinChance(secondBestEval.cp, secondBestEval.mate);
+          const moverSec = mover === 'white' ? whiteSec : 100 - whiteSec;
+          if (100 - moverSec >= 18) return 'great';
+        }
+        return 'best';
+      }
+      return moverMateAfter <= moverMateBefore + 2 ? 'excellent' : 'good';
+    }
+    // Lost forced mate completely!
+    if (moverAfter >= 78) return 'miss';
+    return 'blunder';
+  }
+
+  // Walked into opponent forced mate when position wasn't already forced mate for opponent
+  if (
+    moverMateAfter !== null &&
+    moverMateAfter < 0 &&
+    (moverMateBefore === null || moverMateBefore > 0)
+  ) {
+    return moverBefore <= 15 ? 'mistake' : 'blunder';
+  }
+
+  // 3. Great (!): genuine only-move (large MultiPV gap to #2) or critical defensive/tactical turnaround
   if (isTopEngineMove && winLoss <= 1.8) {
     if (secondBestEval) {
       const whiteSecond = evalToWhiteWinChance(secondBestEval.cp, secondBestEval.mate);
       const moverSecond = mover === 'white' ? whiteSecond : 100 - whiteSecond;
-      if (moverAfter - moverSecond >= 14 && moverAfter >= 48) {
+      if (moverAfter - moverSecond >= 12 && moverAfter >= 45) {
         return 'great';
       }
     }
@@ -187,9 +246,27 @@ export function classifyMove(params: {
     return 'best';
   }
 
-  if (winLoss <= 1.8) return 'best';
+  // 4. Dead-won / dead-lost dampening: staying +6/+7 winning is never a blunder
+  if (moverBefore >= 95 && moverAfter >= 92) {
+    return winLoss <= 1.2 ? 'excellent' : 'good';
+  }
+
+  // 5. Standard Chess.com win-chance drop bands
+  if (winLoss <= 0.6) return 'best';
+  if (winLoss <= 2.2) return 'excellent';
   if (winLoss <= 5.2) return 'good';
-  if (winLoss <= 11.0) return 'inaccuracy';
-  if (winLoss <= 21.0) return 'mistake';
+  if (winLoss <= 10.5) return 'inaccuracy';
+
+  // 6. Miss (×): opponent just blundered OR player had a decisive winning shot (>=68% win chance),
+  //    missed the punish (dropped >=11%), yet still didn't throw into a lost position (moverAfter >= 40%)
+  if (
+    winLoss >= 11.0 &&
+    moverAfter >= 40 &&
+    (previousWinLoss >= 14 || moverBefore >= 72)
+  ) {
+    return 'miss';
+  }
+
+  if (winLoss <= 20.5) return 'mistake';
   return 'blunder';
 }
