@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ENABLED_COACH_IDS } from '../data/coaches';
 import type { ActiveCourseTrack, CoachId, CoachMode, Lang, TreeViewMode } from '../types/chess';
 
 const LANG_KEY = 'rookery_lang';
@@ -80,7 +81,7 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set) => ({
   lang: readStorage<Lang>(LANG_KEY, 'ru', ['en', 'uk', 'ru']),
-  coachId: readStorage<CoachId>(COACH_ID_KEY, 'mikhail', ['mikhail', 'borg', 'lera', 'flencher']),
+  coachId: readStorage<CoachId>(COACH_ID_KEY, 'mikhail', ENABLED_COACH_IDS),
   coachMode: readStorage<CoachMode>(COACH_MODE_KEY, 'builtin', ['builtin', 'byok', 'chat']),
   byokProvider: readStorage<ByokProvider>(BYOK_PROVIDER_KEY, 'gemini', ['gemini', 'openai', 'claude', 'ollama']),
   byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
@@ -96,8 +97,9 @@ export const useAppStore = create<AppState>((set) => ({
     set({ lang });
   },
   setCoachId: (coachId) => {
-    try { localStorage.setItem(COACH_ID_KEY, coachId); } catch { /* ignore */ }
-    set({ coachId });
+    const safeCoachId: CoachId = ENABLED_COACH_IDS.includes(coachId) ? coachId : 'mikhail';
+    try { localStorage.setItem(COACH_ID_KEY, safeCoachId); } catch { /* ignore */ }
+    set({ coachId: safeCoachId });
   },
   setCoachMode: (coachMode) => {
     try { localStorage.setItem(COACH_MODE_KEY, coachMode); } catch { /* ignore */ }

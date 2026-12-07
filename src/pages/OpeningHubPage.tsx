@@ -11,6 +11,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { loadFamilyTree } from '../data/openingsLoader';
+import { loadOpeningCourse } from '../data/courseLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
 import { buildOpeningBriefing } from '../data/openingBriefings';
 import { buildOpeningTrapLesson, getTrapLessonIds } from '../data/openingTrapLessons';
@@ -54,6 +55,7 @@ import type {
   SrsCard,
   TrackProgressRecord,
 } from '../types/chess';
+import type { CoursePackageJson } from '../types/course';
 
 export function OpeningHubPage() {
   const { familyId = 'sicilian-defense' } = useParams();
@@ -63,6 +65,7 @@ export function OpeningHubPage() {
   const { lang, coachId, activeTrack, setActiveTrack } = useAppStore();
 
   const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
+  const [course, setCourse] = useState<CoursePackageJson | null>(null);
   const [loading, setLoading] = useState(true);
   const [isFav, setIsFav] = useState(false);
 
@@ -91,8 +94,9 @@ export function OpeningHubPage() {
     async (id: string) => {
       setLoading(true);
       try {
-        const [tree, fav, tracks, brief, srs, spars, pack, pStats, saved, games] = await Promise.all([
+        const [tree, loadedCourse, fav, tracks, brief, srs, spars, pack, pStats, saved, games] = await Promise.all([
           loadFamilyTree(id).catch(() => null),
+          loadOpeningCourse(id).catch(() => null),
           db.favourites.get(id),
           db.trackProgress.where('familyId').equals(id).toArray(),
           db.briefingProgress.get(id),
@@ -105,6 +109,7 @@ export function OpeningHubPage() {
         ]);
 
         setFamily(tree);
+        setCourse(loadedCourse);
         setIsFav(Boolean(fav));
 
         const tMap: Record<string, TrackProgressRecord> = {};
@@ -207,13 +212,21 @@ export function OpeningHubPage() {
     });
   }, [activeVariation?.id, family, lang, selectedSide]);
 
+  const trapIds = useMemo(() => {
+    if (!family || !activeVariation) return [];
+    return getTrapLessonIds(family.id, activeVariation.id, selectedSide, {
+      course,
+      family,
+    });
+  }, [activeVariation, course, family, selectedSide]);
+
   const trapLesson = useMemo(() => {
     if (!family || !activeVariation) return null;
     return buildOpeningTrapLesson(family.id, activeVariation.id, selectedSide, lang, {
-      puzzlePack,
+      course,
       family,
     });
-  }, [activeVariation, family, lang, puzzlePack, selectedSide]);
+  }, [activeVariation, course, family, lang, selectedSide]);
 
   const trackMastery = useMemo(() => {
     if (!family || !activeVariation) return null;
@@ -230,6 +243,7 @@ export function OpeningHubPage() {
       solvedPuzzleIds,
       savedPuzzles,
       analyzedGames,
+      trapTargetCount: trapIds.length,
     });
   }, [
     activeVariation,
@@ -243,6 +257,7 @@ export function OpeningHubPage() {
     sparringResults,
     srsCards,
     trackMap,
+    trapIds.length,
   ]);
 
   const pickTargetDeviationId = () => {
@@ -292,11 +307,6 @@ export function OpeningHubPage() {
         openActiveLesson('traps');
       } else {
         setSearchParams({ side: selectedSide, variation: activeVariation.id }, { replace: true });
-        navigate(
-          `/puzzles?opening=${encodeURIComponent(family.id)}&variation=${encodeURIComponent(
-            activeVariation.id,
-          )}&side=${selectedSide}&fromCourse=1`,
-        );
       }
       return;
     }
@@ -335,8 +345,6 @@ export function OpeningHubPage() {
     } else if (stageId === 'tactics') {
       if (trapLesson) {
         openActiveLesson('traps');
-      } else {
-        navigate(`/puzzles?${baseQuery}`);
       }
     } else if (stageId === 'deviations') {
       const targetDev = pickTargetDeviationId();
@@ -383,15 +391,15 @@ export function OpeningHubPage() {
 
   const handleCompleteTrapLesson = async (goToDeviations?: boolean) => {
     if (!family || !activeVariation || !trackMastery) return;
-    const trapIds = getTrapLessonIds(family.id, activeVariation.id, selectedSide, {
-      puzzlePack,
+    const completedTrapIds = getTrapLessonIds(family.id, activeVariation.id, selectedSide, {
+      course,
       family,
     });
     const saved = await saveTrackTrapsCompleted({
       familyId: family.id,
       side: selectedSide,
       variationId: activeVariation.id,
-      trapIds,
+      trapIds: completedTrapIds,
     });
     setTrackMap((prev) => ({ ...prev, [saved.key]: saved }));
     setSelectedStageId(null);

@@ -240,21 +240,30 @@ describe('Exhaustive Full-Corpus Move Badge Validation (Zero Invalid or Unhovera
       }
     }
 
-    // 2b. All Classic Family Traps + Dynamic Hybrid Stage 3 Trap Lessons (RU/UK/EN)
-    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
-    const puzzlePack = (JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload).puzzles;
-    const sampleStage3Tracks: Array<{ familyId: string; variationId: string; side: 'white' | 'black' }> = [
+    // 2b. All Classic Family Traps & JSON Course Packages (RU/UK/EN — zero random Lichess fallback)
+    const sampleStage3Tracks: Array<{ familyId: string; variationId: string; side: 'white' | 'black'; course?: unknown }> = [
       ...Object.keys(FAMILY_CLASSIC_TRAPS).map((k) => {
         const [f, s] = k.split('::');
         return { familyId: f, variationId: 'main', side: s as 'white' | 'black' };
       }),
-      { familyId: 'london-system', variationId: 'main', side: 'white' },
-      { familyId: 'slav-defense', variationId: 'main', side: 'black' },
-      { familyId: 'kings-gambit', variationId: 'accepted', side: 'white' },
     ];
+    const coursesDir = path.resolve(process.cwd(), 'public/data/courses');
+    if (fs.existsSync(coursesDir)) {
+      for (const file of fs.readdirSync(coursesDir)) {
+        if (!file.endsWith('.json') || file === 'manifest.json') continue;
+        const pkg = JSON.parse(fs.readFileSync(path.join(coursesDir, file), 'utf8'));
+        for (const side of ['white', 'black'] as const) {
+          if (pkg.traps?.[side]?.length > 0) {
+            sampleStage3Tracks.push({ familyId: pkg.familyId, variationId: 'main', side, course: pkg });
+          }
+        }
+      }
+    }
     for (const track of sampleStage3Tracks) {
       for (const lang of ['ru', 'uk', 'en'] as const) {
-        const lesson = buildOpeningTrapLesson(track.familyId, track.variationId, track.side, lang, { puzzlePack });
+        const lesson = buildOpeningTrapLesson(track.familyId, track.variationId, track.side, lang, {
+          course: track.course as never,
+        });
         expect(lesson, `Missing Stage 3 lesson for ${track.familyId}::${track.side}`).not.toBeNull();
         for (let sIdx = 0; sIdx < lesson!.steps.length; sIdx++) {
           const step = lesson!.steps[sIdx];

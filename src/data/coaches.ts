@@ -8,6 +8,8 @@ export interface CoachMeta {
   name: Record<Lang, string>;
   accentColor: string;
   is18Plus?: boolean;
+  /** Disabled coaches remain parked ("Скоро") while their custom voice scripts are refined */
+  enabled: boolean;
 }
 
 export const COACHES: CoachMeta[] = [
@@ -15,24 +17,30 @@ export const COACHES: CoachMeta[] = [
     id: 'mikhail',
     name: { ru: 'Михаил', uk: 'Михайло', en: 'Mikhail' },
     accentColor: '#537c2d',
+    enabled: true,
   },
   {
     id: 'borg',
     name: { ru: 'Борг', uk: 'Борг', en: 'Borg' },
     accentColor: '#b86a17',
+    enabled: false,
   },
   {
     id: 'lera',
     name: { ru: 'Лера', uk: 'Лера', en: 'Lera' },
     accentColor: '#5f52c7',
+    enabled: false,
   },
   {
     id: 'flencher',
     name: { ru: 'Фленчер', uk: 'Фленчер', en: 'Flencher' },
     accentColor: '#c93328',
     is18Plus: true,
+    enabled: false,
   },
 ];
+
+export const ENABLED_COACH_IDS: readonly CoachId[] = COACHES.filter((c) => c.enabled).map((c) => c.id);
 
 export function getCoachMeta(coachId: CoachId): CoachMeta {
   return COACHES.find((c) => c.id === coachId) ?? COACHES[0];

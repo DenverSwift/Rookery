@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, Lock, X } from 'lucide-react';
 import { COACHES, getCoachSpriteUrl } from '../../data/coaches';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -8,6 +8,7 @@ export function CoachPickerModal() {
   if (!coachPickerOpen) return null;
 
   const title = lang === 'ru' ? 'Выбери тренера' : lang === 'uk' ? 'Обери тренера' : 'Choose Coach';
+  const soonLabel = lang === 'ru' ? 'Скоро' : lang === 'uk' ? 'Скоро' : 'Soon';
 
   return (
     <div
@@ -35,33 +36,45 @@ export function CoachPickerModal() {
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {COACHES.map((coach) => {
-            const active = coach.id === coachId;
+            const active = coach.enabled && coach.id === coachId;
+            const disabled = !coach.enabled;
             return (
               <button
                 key={coach.id}
                 type="button"
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) return;
                   setCoachId(coach.id);
                   setCoachPickerOpen(false);
                 }}
                 className={`group flex flex-col gap-2 rounded-2xl p-2 text-left transition ${
-                  active
-                    ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
-                    : 'bg-[#1b1f27] hover:bg-[#2a3140]'
+                  disabled
+                    ? 'cursor-not-allowed bg-[#1b1f27] opacity-55'
+                    : active
+                      ? 'bg-[#202d24] ring-inset ring-2 ring-[#81b64c]'
+                      : 'bg-[#1b1f27] hover:bg-[#2a3140]'
                 }`}
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#242934]">
                   <img
                     src={getCoachSpriteUrl(coach.id, 'neutral')}
                     alt={coach.name[lang]}
-                    className="h-full w-full scale-[1.12] object-cover object-[50%_22%] transition-transform duration-150 group-hover:scale-[1.16]"
+                    className={`h-full w-full scale-[1.12] object-cover object-[50%_22%] transition-transform duration-150 ${
+                      disabled ? 'grayscale-[45%]' : 'group-hover:scale-[1.16]'
+                    }`}
                     draggable={false}
                   />
-                  {coach.is18Plus && (
+                  {disabled ? (
+                    <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-[#181b22]/90 px-1.5 py-0.5 text-[10px] font-extrabold text-[#cbd5e1]">
+                      <Lock className="h-2.5 w-2.5" />
+                      <span>{soonLabel}</span>
+                    </span>
+                  ) : coach.is18Plus ? (
                     <span className="absolute top-1.5 right-1.5 rounded-md bg-[#d94136] px-1.5 py-0.5 text-[10px] font-black text-white">
                       18+
                     </span>
-                  )}
+                  ) : null}
                   {active && (
                     <span className="absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#81b64c] text-white shadow">
                       <Check className="h-3.5 w-3.5" strokeWidth={3} />

@@ -147,6 +147,8 @@ export function computeTrackMastery(params: {
   solvedPuzzleIds: Set<string>;
   savedPuzzles: CustomPuzzle[];
   analyzedGames: AnalyzedGameRecord[];
+  /** Exact verified Stage 3 chapter count for this opening+variation+side (0 = Coming Soon, no fake 5-puzzle fallback) */
+  trapTargetCount?: number;
 }): TrackMasteryResult {
   const {
     family,
@@ -160,6 +162,7 @@ export function computeTrackMastery(params: {
     solvedPuzzleIds,
     savedPuzzles,
     analyzedGames,
+    trapTargetCount,
   } = params;
 
   const trackKey = makeTrackKey(family.id, side, variation.id);
@@ -206,31 +209,44 @@ export function computeTrackMastery(params: {
     targetCount: totalVarCards,
   };
 
-  // === STAGE 3: Traps & Tactics (15 pts) ===
-  const familySidePack = puzzlePack.filter((p) => p.familyId === family.id && p.side === side);
-  const familyAnyPack = puzzlePack.filter((p) => p.familyId === family.id);
-  const relevantPack = familySidePack.length >= 3 ? familySidePack : familyAnyPack;
+  // === STAGE 3: Traps & Tactics (15 pts — dynamic natural chapter count, zero random puzzle fallback) ===
+  const hasExplicitTrapCount = typeof trapTargetCount === 'number';
+  const stage3ComingSoon = hasExplicitTrapCount && trapTargetCount === 0;
+  const s3Target = hasExplicitTrapCount ? trapTargetCount : TACTICS_TRACK_TARGET;
 
-  const solvedFromPack = relevantPack.filter((p) => solvedPuzzleIds.has(p.id)).length;
-  const solvedFromSaved = savedPuzzles.filter(
-    (p) => p.familyId === family.id && p.side === side && p.solvedCount > 0,
-  ).length;
   const solvedFromTrack = trackProgress?.solvedTacticIds.length ?? 0;
+  let tacticsCurrent = 0;
+  if (!stage3ComingSoon) {
+    if (hasExplicitTrapCount) {
+      tacticsCurrent = Math.min(s3Target, solvedFromTrack);
+    } else {
+      const familySidePack = puzzlePack.filter((p) => p.familyId === family.id && p.side === side);
+      const familyAnyPack = puzzlePack.filter((p) => p.familyId === family.id);
+      const relevantPack = familySidePack.length >= 3 ? familySidePack : familyAnyPack;
+      const solvedFromPack = relevantPack.filter((p) => solvedPuzzleIds.has(p.id)).length;
+      const solvedFromSaved = savedPuzzles.filter(
+        (p) => p.familyId === family.id && p.side === side && p.solvedCount > 0,
+      ).length;
+      tacticsCurrent = Math.min(
+        s3Target,
+        Math.max(solvedFromTrack, solvedFromPack + solvedFromSaved),
+      );
+    }
+  }
 
-  const tacticsCurrent = Math.min(
-    TACTICS_TRACK_TARGET,
-    Math.max(solvedFromTrack, solvedFromPack + solvedFromSaved),
-  );
-  const s3Target = TACTICS_TRACK_TARGET;
-  const s3Points = Math.round(clamp(tacticsCurrent / Math.max(1, s3Target), 0, 1) * 15);
+  const s3Points = stage3ComingSoon
+    ? 0
+    : Math.round(clamp(tacticsCurrent / Math.max(1, s3Target), 0, 1) * 15);
   const stage3: CourseStageItem = {
     id: 'tactics',
     order: 3,
     points: s3Points,
     maxPoints: 15,
-    percent: pct(s3Points, 15),
-    done: tacticsCurrent >= s3Target,
-    currentCount: Math.min(s3Target, tacticsCurrent),
+    percent: stage3ComingSoon ? 0 : pct(s3Points, 15),
+    done: !stage3ComingSoon && tacticsCurrent >= s3Target,
+    locked: stage3ComingSoon,
+    comingSoon: stage3ComingSoon,
+    currentCount: stage3ComingSoon ? 0 : Math.min(s3Target, tacticsCurrent),
     targetCount: s3Target,
   };
 
