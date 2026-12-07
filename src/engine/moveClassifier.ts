@@ -162,11 +162,13 @@ export function classifyMove(params: {
     beforeEval,
     afterEval,
     fenBefore,
-    secondBestEval = null,
+    secondBestEval,
     isBookMove = false,
     isSacrifice,
     previousWinLoss = 0,
   } = params;
+
+  const effectiveSecondBest = secondBestEval !== undefined ? secondBestEval : (beforeEval?.secondBest ?? null);
 
   const whiteBefore = beforeEval ? evalToWhiteWinChance(beforeEval.cp, beforeEval.mate) : 50;
   const whiteAfter = afterEval ? evalToWhiteWinChance(afterEval.cp, afterEval.mate) : 50;
@@ -185,6 +187,19 @@ export function classifyMove(params: {
   const moverMateAfter =
     afterEval.mate === null ? null : mover === 'white' ? afterEval.mate : -afterEval.mate;
 
+  const moverSecondChance = effectiveSecondBest
+    ? (() => {
+        const ws = evalToWhiteWinChance(effectiveSecondBest.cp, effectiveSecondBest.mate);
+        return mover === 'white' ? ws : 100 - ws;
+      })()
+    : null;
+  const secondBestGap = moverSecondChance !== null ? moverAfter - moverSecondChance : null;
+  const secondBestIsShortMate =
+    effectiveSecondBest?.mate !== null &&
+    effectiveSecondBest?.mate !== undefined &&
+    (mover === 'white' ? effectiveSecondBest.mate > 0 : effectiveSecondBest.mate < 0) &&
+    Math.abs(effectiveSecondBest.mate) <= 5;
+
   const trueSacrifice =
     isSacrifice !== undefined
       ? isSacrifice
@@ -192,13 +207,22 @@ export function classifyMove(params: {
         ? detectTruePieceSacrifice(fenBefore, playedUci)
         : false;
 
-  // 1. Brilliant (!!): genuine piece sacrifice that maintains/creates a strong advantage (never in already +7 trivial games)
+  // 1. Brilliant (!!): genuine piece sacrifice that maintains/creates a strong advantage
+  //    OR delivers a unique forced mating sacrifice (e.g. Morphy's 16. Qb8+!!, Smothered Mate Qg8+!!)
+  const isClassicBrilliantRange = moverBefore >= 25 && moverBefore <= 88;
+  const isUniqueMatingSacrifice =
+    moverMateBefore !== null &&
+    moverMateBefore > 0 &&
+    moverMateAfter !== null &&
+    moverMateAfter > 0 &&
+    !secondBestIsShortMate &&
+    (secondBestGap === null || secondBestGap >= 8);
+
   if (
     (isTopEngineMove || winLoss <= 1.8) &&
     trueSacrifice &&
-    moverBefore >= 25 &&
-    moverBefore <= 88 &&
-    moverAfter >= 52
+    moverAfter >= 52 &&
+    (isClassicBrilliantRange || isUniqueMatingSacrifice)
   ) {
     return 'brilliant';
   }
@@ -208,10 +232,8 @@ export function classifyMove(params: {
     // Still has a forced mate after moving
     if (moverMateAfter !== null && moverMateAfter > 0) {
       if (isTopEngineMove || moverMateAfter <= moverMateBefore) {
-        if (secondBestEval) {
-          const whiteSec = evalToWhiteWinChance(secondBestEval.cp, secondBestEval.mate);
-          const moverSec = mover === 'white' ? whiteSec : 100 - whiteSec;
-          if (100 - moverSec >= 18) return 'great';
+        if (moverSecondChance !== null && 100 - moverSecondChance >= 18) {
+          return 'great';
         }
         return 'best';
       }
@@ -233,12 +255,8 @@ export function classifyMove(params: {
 
   // 3. Great (!): genuine only-move (large MultiPV gap to #2) or critical defensive/tactical turnaround
   if (isTopEngineMove && winLoss <= 1.8) {
-    if (secondBestEval) {
-      const whiteSecond = evalToWhiteWinChance(secondBestEval.cp, secondBestEval.mate);
-      const moverSecond = mover === 'white' ? whiteSecond : 100 - whiteSecond;
-      if (moverAfter - moverSecond >= 12 && moverAfter >= 45) {
-        return 'great';
-      }
+    if (secondBestGap !== null && secondBestGap >= 12 && moverAfter >= 45) {
+      return 'great';
     }
     if (moverBefore <= 38 && moverAfter >= 54) {
       return 'great';

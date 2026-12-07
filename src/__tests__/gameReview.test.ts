@@ -17,7 +17,8 @@ import {
   toAnalyzedGameRecord,
 } from '../engine/gameReviewEngine';
 import { classifyMove, computeMoveAccuracy } from '../engine/moveClassifier';
-import type { EngineEval, OpeningFamilyTree, OpeningsIndexPayload } from '../types/chess';
+import { buildAnnotatedPgn, buildReviewInsights } from '../engine/reviewInsights';
+import type { EngineEval, FullGameReviewRecord, OpeningFamilyTree, OpeningsIndexPayload } from '../types/chess';
 
 const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
 const indexPayload = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
@@ -254,5 +255,133 @@ describe('Chess.com 1:1 Game Review Engine', () => {
     expect(masteryRec.familyId).toBe('italian-game');
     expect(masteryRec.result).toBe('win');
     expect(computeSideSummary(scored.moves, 'white', 1150).accuracy).toBe(scored.whiteSummary.accuracy);
+  });
+
+  it('detects Morphy Opera Game 16. Qb8+!! true Queen sacrifice as Brilliant (!!) and unique moves as Great (!)', () => {
+    const opera = parsePgnGames({
+      rawPgn: SAMPLE_REVIEW_GAMES[0].pgn,
+      source: 'pgn',
+      maxGames: 1,
+    })[0];
+
+    // Replay up to ply 31 (16. Qb8+!)
+    const chess = new Chess();
+    for (let i = 0; i < 30; i++) {
+      const u = opera.uciMoves[i];
+      chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+    }
+    const fenBeforeQb8 = chess.fen();
+    const qb8Uci = opera.uciMoves[30]; // b3b8
+    expect(qb8Uci).toBe('b3b8');
+    chess.move({ from: qb8Uci.slice(0, 2), to: qb8Uci.slice(2, 4) });
+    const fenAfterQb8 = chess.fen();
+
+    // True Queen sacrifice delivering forced mate in 2 (16. Qb8+!! Nxb8 17. Rd8#)
+    const rating = classifyMove({
+      mover: 'white',
+      playedUci: qb8Uci,
+      fenBefore: fenBeforeQb8,
+      fenAfter: fenAfterQb8,
+      beforeEval: mkEval(10000, qb8Uci, 2, {
+        cp: 350,
+        mate: null,
+        bestMoveUci: 'd1d2',
+        pvUci: ['d1d2'],
+      }),
+      afterEval: mkEval(10000, 'c6b8', 1),
+    });
+    expect(rating).toBe('brilliant');
+
+    // Non-sacrifice unique saving/winning move with >= 12% MultiPV #2 drop -> Great (!)
+    const greatRating = classifyMove({
+      mover: 'white',
+      playedUci: 'e2e4',
+      beforeEval: mkEval(220, 'e2e4', null, {
+        cp: -60,
+        mate: null,
+        bestMoveUci: 'd2d4',
+        pvUci: ['d2d4'],
+      }),
+      afterEval: mkEval(220, 'e7e5', null),
+    });
+    expect(greatRating).toBe('great');
+  });
+
+  it('builds valid NAG-annotated PGN and ranks personal Top-3 Opening Leaks accurately', () => {
+    const clubGame = parsePgnGames({
+      rawPgn: SAMPLE_REVIEW_GAMES[1].pgn,
+      source: 'chesscom',
+      usernameHint: 'Alexey_1150',
+      maxGames: 1,
+    })[0];
+    const sicGame = parsePgnGames({
+      rawPgn: SAMPLE_REVIEW_GAMES[2].pgn,
+      source: 'lichess',
+      usernameHint: 'Elena_1500',
+      maxGames: 1,
+    })[0];
+
+    const italianInitial = buildInitialGameReview({ game: clubGame, families: indexPayload.families, depth: 12 });
+    const sicInitial = buildInitialGameReview({ game: sicGame, families: indexPayload.families, depth: 12 });
+
+    // Construct two completed review snapshots: Sicilian has severe blunders, Italian is clean
+    const italianClean: FullGameReviewRecord = {
+      ...italianInitial,
+      completedPlies: italianInitial.totalPlies,
+      isComplete: true,
+      whiteSummary: {
+        ...italianInitial.whiteSummary,
+        accuracy: 91.4,
+        estimatedElo: 1850,
+        counts: { ...italianInitial.whiteSummary.counts, best: 10, brilliant: 1 },
+      },
+      blackSummary: {
+        ...italianInitial.blackSummary,
+        accuracy: 74.2,
+        estimatedElo: 1200,
+      },
+      moves: italianInitial.moves.map((m, idx) => ({
+        ...m,
+        rating: idx === 10 ? 'brilliant' : idx === 15 ? 'blunder' : 'best',
+      })),
+    };
+
+    const sicLeaky: FullGameReviewRecord = {
+      ...sicInitial,
+      playerSide: 'black',
+      completedPlies: sicInitial.totalPlies,
+      isComplete: true,
+      whiteSummary: { ...sicInitial.whiteSummary, accuracy: 88.0, estimatedElo: 1700 },
+      blackSummary: {
+        ...sicInitial.blackSummary,
+        accuracy: 58.5,
+        estimatedElo: 950,
+        counts: { ...sicInitial.blackSummary.counts, blunder: 3, miss: 1, mistake: 2 },
+      },
+      moves: sicInitial.moves.map((m, idx) => ({
+        ...m,
+        rating: m.side === 'black' && (idx === 9 || idx === 13 || idx === 19) ? 'blunder' : 'good',
+      })),
+    };
+
+    // Annotated PGN contains headers + NAG symbols and round-trips through parsePgnGames
+    const annotated = buildAnnotatedPgn(italianClean);
+    expect(annotated).toContain('[WhiteAccuracy "91.4"]');
+    expect(annotated).toContain('!!');
+    expect(annotated).toContain('??');
+    const reparsed = parsePgnGames({ rawPgn: annotated, source: 'pgn', maxGames: 1 });
+    expect(reparsed).toHaveLength(1);
+    expect(reparsed[0].uciMoves.length).toBe(clubGame.uciMoves.length);
+
+    // Insights ranks Sicilian (Black, 3 blunders, 58.5%) #1 ahead of clean Italian (White, 91.4%)
+    const insights = buildReviewInsights([italianClean, sicLeaky]);
+    expect(insights).not.toBeNull();
+    expect(insights!.totalGames).toBe(2);
+    expect(insights!.fromRealGamesOnly).toBe(true);
+    expect(insights!.totalBrilliancies).toBe(1);
+    expect(insights!.totalBlunders).toBe(3);
+    expect(insights!.topLeaks.length).toBeGreaterThanOrEqual(1);
+    expect(insights!.topLeaks[0].familyId).toBe('sicilian-defense');
+    expect(insights!.topLeaks[0].side).toBe('black');
   });
 });

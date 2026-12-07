@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Copy,
   CornerUpLeft,
   Eye,
   EyeOff,
@@ -45,6 +46,7 @@ import {
   runFullGameReview,
 } from '../engine/gameReviewEngine';
 import { buildRuleCoachFeedback } from '../engine/ruleCoach';
+import { buildAnnotatedPgn } from '../engine/reviewInsights';
 import { stockfish } from '../engine/stockfishClient';
 import { localizeOpeningName, localizeVariationName } from '../i18n/openingNames';
 import { useT } from '../i18n/useT';
@@ -85,7 +87,7 @@ export function ReviewPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { lang, coachId } = useAppStore();
+  const { lang, coachId, setPromptContext } = useAppStore();
   const coachName = getCoachName(coachId, lang);
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
@@ -100,18 +102,20 @@ export function ReviewPage() {
   const [panelTab, setPanelTab] = useState<ReviewPanelTab>('summary');
   const [showBestArrow, setShowBestArrow] = useState(true);
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
+  const [copiedPgn, setCopiedPgn] = useState(false);
 
   // Interactive "Retry Mistake" & "What-If" exploration
   const [retryState, setRetryState] = useState<RetryState | null>(null);
   const [whatIf, setWhatIf] = useState<WhatIfState | null>(null);
 
-  // Saved-to-puzzles confirmation
+  // Saved-to-puzzles confirmation + side scope
+  const [mistakeScope, setMistakeScope] = useState<'player' | 'both'>('both');
   const [exportedCount, setExportedCount] = useState<number | null>(null);
   const [singleSavedPlies, setSingleSavedPlies] = useState<Set<number>>(new Set());
 
   const runEpochRef = useRef(0);
   const activeMoveRowRef = useRef<HTMLButtonElement | null>(null);
-  const urlImportHandledRef = useRef(false);
+  const lastHandledPayloadRef = useRef<string | null>(null);
 
   const refreshSavedReviews = useCallback(async () => {
     try {
@@ -151,6 +155,8 @@ export function ReviewPage() {
       setHoverMoveRef(null);
       setExportedCount(null);
       setSingleSavedPlies(new Set());
+      setCopiedPgn(false);
+      setMistakeScope(game.source === 'chesscom' || game.source === 'lichess' ? 'player' : 'both');
 
       void runFullGameReview({
         game,
@@ -185,14 +191,14 @@ export function ReviewPage() {
 
   // Auto-import PGN from Browser Extension or shared URL (?pgn=... or #pgn=...)
   useEffect(() => {
-    if (urlImportHandledRef.current || families.length === 0) return;
+    if (families.length === 0) return;
 
     const queryPgn = searchParams.get('pgn');
     const hashRaw = location.hash.startsWith('#pgn=') ? location.hash.slice(5) : null;
     const rawPayload = queryPgn || hashRaw;
-    if (!rawPayload) return;
+    if (!rawPayload || lastHandledPayloadRef.current === rawPayload) return;
 
-    urlImportHandledRef.current = true;
+    lastHandledPayloadRef.current = rawPayload;
     const decoded = decodePgnFromUrl(rawPayload);
     if (!decoded) return;
 
@@ -249,6 +255,8 @@ export function ReviewPage() {
     setHoverMoveRef(null);
     setExportedCount(null);
     setSingleSavedPlies(new Set());
+    setCopiedPgn(false);
+    setMistakeScope(saved.source === 'chesscom' || saved.source === 'lichess' ? 'player' : 'both');
   };
 
   const handleDeleteSavedReview = async (id: string) => {
@@ -340,10 +348,56 @@ export function ReviewPage() {
     return review.moves.filter((m) => m.rating && KEY_MOMENT_RATINGS.has(m.rating));
   }, [review]);
 
-  const actionableMistakes = useMemo(() => {
+  const allMistakes = useMemo(() => {
     if (!review) return [];
     return extractReviewMistakes(review, 'both');
   }, [review]);
+
+  const playerMistakes = useMemo(() => {
+    if (!review) return [];
+    return extractReviewMistakes(review, review.playerSide);
+  }, [review]);
+
+  const actionableMistakes = useMemo(() => {
+    if (mistakeScope === 'player' && playerMistakes.length > 0) return playerMistakes;
+    return allMistakes;
+  }, [allMistakes, mistakeScope, playerMistakes]);
+
+  // Keep global prompt context synced with active position for Coach / Copy Prompt
+  useEffect(() => {
+    if (!review) {
+      setPromptContext(null);
+      return;
+    }
+    const fen = activeMove ? activeMove.fenAfter : INITIAL_FEN;
+    const openingName = review.familyId
+      ? localizeOpeningName(review.familyId, review.familyName, lang)
+      : review.familyName;
+    const pgnSlice = review.moves
+      .slice(0, currentPly)
+      .map((m) => (m.side === 'white' ? `${m.moveNumber}. ${m.san}` : m.san))
+      .join(' ');
+    const ev = activeMove?.evalAfter ?? review.moves[0]?.evalBefore;
+    setPromptContext({
+      openingName,
+      fen,
+      pgn: pgnSlice,
+      bestSan: activeMove?.bestSan ?? undefined,
+      evalText: ev ? formatEvalLabel(ev.cp, ev.mate) : undefined,
+    });
+  }, [activeMove, currentPly, lang, review, setPromptContext]);
+
+  const handleCopyAnnotatedPgn = async () => {
+    if (!review) return;
+    const text = buildAnnotatedPgn(review);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPgn(true);
+      window.setTimeout(() => setCopiedPgn(false), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  };
 
   const jumpToNextKeyMoment = () => {
     if (!keyMoments.length) return;
@@ -790,6 +844,33 @@ export function ReviewPage() {
                 {showBestArrow ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
               </button>
 
+              {/* Copy Annotated PGN */}
+              <button
+                type="button"
+                onClick={() => void handleCopyAnnotatedPgn()}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl transition ${
+                  copiedPgn
+                    ? 'bg-[#223225] text-[#b0ec74]'
+                    : 'bg-[#181c24] text-[#8d99ae] hover:text-white'
+                }`}
+                title={
+                  copiedPgn
+                    ? lang === 'ru'
+                      ? 'PGN скопирован!'
+                      : lang === 'uk'
+                        ? 'PGN скопійовано!'
+                        : 'PGN copied!'
+                    : lang === 'ru'
+                      ? 'Скопировать PGN с оценками'
+                      : lang === 'uk'
+                        ? 'Скопіювати PGN з оцінками'
+                        : 'Copy annotated PGN'
+                }
+                aria-label="Copy annotated PGN"
+              >
+                {copiedPgn ? <Check className="h-4 w-4" strokeWidth={2.8} /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+
               {analyzing && (
                 <button
                   type="button"
@@ -1214,8 +1295,54 @@ export function ReviewPage() {
               )}
 
               {/* Primary Closed-Loop Action: Send Mistakes to My Puzzles */}
-              {actionableMistakes.length > 0 && (
+              {allMistakes.length > 0 && (
                 <div className="flex flex-col gap-2 pt-1">
+                  {playerMistakes.length > 0 && playerMistakes.length < allMistakes.length && exportedCount === null && (
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-extrabold text-[#8d99ae]">
+                      <span>
+                        {lang === 'ru'
+                          ? 'Какие ошибки забрать:'
+                          : lang === 'uk'
+                            ? 'Які помилки забрати:'
+                            : 'Mistakes to export:'}
+                      </span>
+                      <div className="inline-flex rounded-lg bg-[#181c24] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setMistakeScope('player')}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-black transition ${
+                            mistakeScope === 'player' ? 'bg-[#2e3442] text-white' : 'text-[#8d99ae] hover:text-white'
+                          }`}
+                        >
+                          {review.playerSide === 'white'
+                            ? lang === 'ru'
+                              ? `Белых (${playerMistakes.length})`
+                              : lang === 'uk'
+                                ? `Білих (${playerMistakes.length})`
+                                : `White (${playerMistakes.length})`
+                            : lang === 'ru'
+                              ? `Чёрных (${playerMistakes.length})`
+                              : lang === 'uk'
+                                ? `Чорних (${playerMistakes.length})`
+                                : `Black (${playerMistakes.length})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMistakeScope('both')}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-black transition ${
+                            mistakeScope === 'both' ? 'bg-[#2e3442] text-white' : 'text-[#8d99ae] hover:text-white'
+                          }`}
+                        >
+                          {lang === 'ru'
+                            ? `Все (${allMistakes.length})`
+                            : lang === 'uk'
+                              ? `Усі (${allMistakes.length})`
+                              : `Both (${allMistakes.length})`}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {exportedCount !== null ? (
                     <button
                       type="button"

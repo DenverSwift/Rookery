@@ -1,5 +1,9 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
+  ArrowUpRight,
+  BookOpen,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -16,6 +20,7 @@ import {
 import { SAMPLE_REVIEW_GAMES } from '../../data/sampleGames';
 import { SideIcon } from '../chess/SideIcon';
 import { fetchChessComGames, fetchLichessGames, parsePgnGames, type ImportedGameRaw } from '../../engine/gameImporter';
+import { buildReviewInsights } from '../../engine/reviewInsights';
 import { localizeOpeningName } from '../../i18n/openingNames';
 import type { FullGameReviewRecord, Lang } from '../../types/chess';
 
@@ -70,6 +75,7 @@ export function ReviewImportHub({
   onOpenSavedReview,
   onDeleteSavedReview,
 }: ReviewImportHubProps) {
+  const navigate = useNavigate();
   const [sourceTab, setSourceTab] = useState<ImportSourceTab>('chesscom');
   const [chessComUser, setChessComUser] = useState(() => readStoredUser(STORAGE_CHESSCOM_USER));
   const [lichessUser, setLichessUser] = useState(() => readStoredUser(STORAGE_LICHESS_USER));
@@ -78,6 +84,8 @@ export function ReviewImportHub({
   const [fetching, setFetching] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const insights = useMemo(() => buildReviewInsights(savedReviews), [savedReviews]);
 
   const handleFetchGames = async () => {
     setErrorMsg(null);
@@ -481,6 +489,115 @@ export function ReviewImportHub({
               ))}
             </div>
           </div>
+
+          {/* Personal Opening Leaks & Stats Card (Auto-populated from local review history) */}
+          {insights && (
+            <div className="rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4.5 w-4.5 text-[#f08030]" />
+                  <h2 className="text-base font-black text-white">
+                    {lang === 'ru'
+                      ? 'Твои слабые места по разобранным партиям'
+                      : lang === 'uk'
+                        ? 'Твої слабкі місця за розібраними партіями'
+                        : 'Your Top Leaks Across Reviewed Games'}
+                  </h2>
+                </div>
+                <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 font-mono text-xs font-black text-[#98a4b8]">
+                  {insights.totalGames}{' '}
+                  {lang === 'en' ? 'games' : lang === 'uk' ? 'парт.' : 'парт.'}
+                </span>
+              </div>
+
+              {/* Compact KPI Strip */}
+              <div className="mb-3.5 grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-[#1b1f27] px-3 py-2.5 text-center">
+                  <div className="text-[11px] font-extrabold text-[#8d99ae]">
+                    {lang === 'ru' ? 'Средняя точность' : lang === 'uk' ? 'Середня точність' : 'Avg Accuracy'}
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-black text-[#b0ec74]">
+                    {insights.avgAccuracy.toFixed(1)}%
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#1b1f27] px-3 py-2.5 text-center">
+                  <div className="text-[11px] font-extrabold text-[#8d99ae]">
+                    {lang === 'ru' ? 'Оценка игры' : lang === 'uk' ? 'Оцінка гри' : 'Est. Rating'}
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-black text-white">
+                    {insights.avgEstimatedElo}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#1b1f27] px-3 py-2.5 text-center">
+                  <div className="text-[11px] font-extrabold text-[#8d99ae]">
+                    {lang === 'ru' ? 'Зевки / Упущения' : lang === 'uk' ? 'Зівки / Упущення' : 'Blunders / Misses'}
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-black text-[#ffb3aa]">
+                    {insights.totalBlunders + insights.totalMisses}
+                  </div>
+                </div>
+              </div>
+
+              {insights.topLeaks.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {insights.topLeaks.map((leak) => {
+                    const name = localizeOpeningName(leak.familyId, leak.familyName, lang);
+                    const totalErr = leak.blunders + leak.misses + leak.mistakes;
+                    return (
+                      <div
+                        key={leak.key}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#1b1f27] px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <SideIcon side={leak.side} size="sm" />
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-black text-white">{name}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-bold text-[#8d99ae]">
+                              <span className="font-mono text-[#cbd5e1]">{leak.avgAccuracy.toFixed(1)}%</span>
+                              <span>·</span>
+                              <span className="text-[#ffb3aa]">
+                                {totalErr}{' '}
+                                {lang === 'en' ? 'errors' : lang === 'uk' ? 'помилок' : 'ошибок'}
+                              </span>
+                              <span>·</span>
+                              <span>
+                                {leak.gamesCount}{' '}
+                                {lang === 'en' ? 'g.' : 'п.'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/opening/${leak.familyId}?side=${leak.side}`)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#223225] px-3 py-1.5 text-xs font-black text-[#b0ec74] transition hover:bg-[#2c4230]"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                          <span>
+                            {lang === 'ru'
+                              ? 'Закрыть в курсе'
+                              : lang === 'uk'
+                                ? 'Закрити в курсі'
+                                : 'Drill Course'}
+                          </span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-[#1b1f27] px-3.5 py-2.5 text-xs font-bold text-[#98a4b8]">
+                  {lang === 'ru'
+                    ? 'Явных дебютных провалов пока не найдено — отличная стабильность!'
+                    : lang === 'uk'
+                      ? 'Явних дебютних провалів поки не знайдено — чудова стабільність!'
+                      : 'No major recurring opening leaks detected yet — solid consistency!'}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* RIGHT STICKY RAIL: Saved History + Browser Extension Hint */}
