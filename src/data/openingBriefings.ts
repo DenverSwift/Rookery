@@ -158,6 +158,8 @@ export interface ResolvedBriefingStep {
   bullets?: string[];
   prompt?: string;
   acceptedUcis?: string[];
+  /** Valid book sibling moves in the opening tree that diverge from this lesson's planned mainline */
+  altBookUcis?: string[];
   canonicalSan?: string;
   question?: string;
   options?: [string, string, string];
@@ -4294,6 +4296,8 @@ function buildDynamicVariationCourse(
             ]
       : undefined;
 
+    const altBookUcis = target.siblingUcis.filter((u) => u !== target.uci);
+
     steps.push({
       kind: 'move_challenge',
       chapter: stepChapter,
@@ -4309,7 +4313,8 @@ function buildDynamicVariationCourse(
       arrows: [],
       solvedArrows: [{ from: target.from, to: target.to, color: toneToColor('green') }],
       prompt: hint.idea,
-      acceptedUcis: target.siblingUcis,
+      acceptedUcis: [target.uci],
+      altBookUcis: altBookUcis.length > 0 ? altBookUcis : undefined,
       canonicalSan: target.san,
       explanation,
       recapRules,

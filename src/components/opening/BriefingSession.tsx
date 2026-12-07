@@ -77,10 +77,17 @@ export function BriefingSession({
 
   // Interactive move challenge state
   const [challengeSolved, setChallengeSolved] = useState(false);
+  const [solvedMoveInfo, setSolvedMoveInfo] = useState<{
+    from: string;
+    to: string;
+    san: string;
+    uci: string;
+  } | null>(null);
   const [challengeFenOverride, setChallengeFenOverride] = useState<string | null>(null);
   const [challengeLastMove, setChallengeLastMove] = useState<{ from: string; to: string } | null>(null);
   const [challengeBadge, setChallengeBadge] = useState<{ square: string; rating: MoveRating } | null>(null);
   const [challengeWrongSan, setChallengeWrongSan] = useState<string | null>(null);
+  const [challengeAltBookSan, setChallengeAltBookSan] = useState<string | null>(null);
   const [challengeWrongIdx, setChallengeWrongIdx] = useState(0);
   const [challengeHintLevel, setChallengeHintLevel] = useState<0 | 1 | 2>(0);
   const [challengeCleanCount, setChallengeCleanCount] = useState(() => initialCheckpoint?.cleanCount ?? 0);
@@ -203,10 +210,12 @@ export function BriefingSession({
   const resetStepInteraction = useCallback(() => {
     clearTimers();
     setChallengeSolved(false);
+    setSolvedMoveInfo(null);
     setChallengeFenOverride(null);
     setChallengeLastMove(null);
     setChallengeBadge(null);
     setChallengeWrongSan(null);
+    setChallengeAltBookSan(null);
     setChallengeHintLevel(0);
     setStepDirty(false);
     setSelectedQuizIdx(null);
@@ -238,10 +247,12 @@ export function BriefingSession({
       if (targetStep.acceptedUcis?.includes(uci)) {
         playSuccessSound();
         const postUserFen = chess.fen();
+        setSolvedMoveInfo({ from: move.from, to: move.to, san: move.san, uci });
         setChallengeFenOverride(postUserFen);
         setChallengeLastMove({ from, to });
         setChallengeBadge({ square: to, rating: targetStep.solvedRating ?? 'best' });
         setChallengeWrongSan(null);
+        setChallengeAltBookSan(null);
         setChallengeHintLevel(0);
         setChallengeSolved(true);
         if (!isDirty) {
@@ -251,9 +262,33 @@ export function BriefingSession({
         const shouldAutoAdvance =
           Boolean(targetStep.autoAdvance) && targetIdx + 1 < briefing.steps.length;
 
-        // Smoothly play opponent's / line's concrete follow-up moves right after the user solves!
+        // Validate follow-up moves against postUserFen so an alternate accepted move can NEVER teleport pieces
+        let followUps: LessonAnimStep[] = [];
         if (targetStep.afterSolveMoves && targetStep.afterSolveMoves.length > 0) {
-          const followUps = targetStep.afterSolveMoves;
+          if (uci === targetStep.acceptedUcis[0]) {
+            followUps = targetStep.afterSolveMoves;
+          } else {
+            const replayChess = new Chess(postUserFen);
+            for (const fm of targetStep.afterSolveMoves) {
+              try {
+                const applied = replayChess.move({ from: fm.from, to: fm.to });
+                if (!applied) break;
+                followUps.push({
+                  ply: fm.ply,
+                  san: applied.san,
+                  from: applied.from,
+                  to: applied.to,
+                  fen: replayChess.fen(),
+                });
+              } catch {
+                break;
+              }
+            }
+          }
+        }
+
+        // Smoothly play opponent's / line's concrete follow-up moves right after the user solves!
+        if (followUps.length > 0) {
           const startId = window.setTimeout(() => {
             runSequenceAnimation(postUserFen, { from, to }, followUps, {
               stepMs: followUps.length > 4 ? 460 : 520,
@@ -284,11 +319,19 @@ export function BriefingSession({
         return true;
       }
 
+      if (targetStep.altBookUcis?.includes(uci)) {
+        playMoveSound(false);
+        setChallengeWrongSan(null);
+        setChallengeAltBookSan(move.san);
+        return false;
+      }
+
       playErrorSound();
       setStepDirty(true);
       const nextWrongIdx = wrongAttemptCounterRef.current;
       wrongAttemptCounterRef.current += 1;
       setChallengeWrongIdx(nextWrongIdx);
+      setChallengeAltBookSan(null);
       setChallengeWrongSan(move.san);
       return false;
     },
@@ -417,20 +460,44 @@ export function BriefingSession({
     setOpenDeepDiveIdx(null);
     if (step.kind === 'move_challenge' && challengeSolved && step.afterSolveMoves?.length) {
       const c = new Chess(step.fen);
-      const uci = step.acceptedUcis?.[0];
+      const uci = solvedMoveInfo?.uci ?? step.acceptedUcis?.[0];
       if (uci) {
         const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
         if (m) {
-          runSequenceAnimation(c.fen(), { from: m.from, to: m.to }, step.afterSolveMoves, {
-            stepMs: 460,
-            onFinish: () => {
-              const last = step.afterSolveMoves![step.afterSolveMoves!.length - 1];
-              setChallengeFenOverride(last.fen);
-              setChallengeLastMove({ from: last.from, to: last.to });
-              setAnimFen(null);
-              setAnimLastMove(null);
-            },
-          });
+          const startFen = c.fen();
+          let followUps: LessonAnimStep[] = [];
+          if (uci === step.acceptedUcis?.[0]) {
+            followUps = step.afterSolveMoves;
+          } else {
+            const rc = new Chess(startFen);
+            for (const fm of step.afterSolveMoves) {
+              try {
+                const applied = rc.move({ from: fm.from, to: fm.to });
+                if (!applied) break;
+                followUps.push({
+                  ply: fm.ply,
+                  san: applied.san,
+                  from: applied.from,
+                  to: applied.to,
+                  fen: rc.fen(),
+                });
+              } catch {
+                break;
+              }
+            }
+          }
+          if (followUps.length > 0) {
+            runSequenceAnimation(startFen, { from: m.from, to: m.to }, followUps, {
+              stepMs: 460,
+              onFinish: () => {
+                const last = followUps[followUps.length - 1];
+                setChallengeFenOverride(last.fen);
+                setChallengeLastMove({ from: last.from, to: last.to });
+                setAnimFen(null);
+                setAnimLastMove(null);
+              },
+            });
+          }
         }
       }
       return;
@@ -511,11 +578,11 @@ export function BriefingSession({
     }
 
     if (challengeSolved && step.kind === 'move_challenge') {
-      if (step.canonicalSan && step.acceptedUcis?.[0]) {
-        const uci = step.acceptedUcis[0];
+      const playedUci = solvedMoveInfo?.uci ?? step.acceptedUcis?.[0];
+      if (playedUci) {
         try {
           const c = new Chess(step.fen);
-          const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+          const m = c.move({ from: playedUci.slice(0, 2), to: playedUci.slice(2, 4), promotion: playedUci[4] });
           if (m) {
             list.push({
               san: m.san,
@@ -529,7 +596,9 @@ export function BriefingSession({
           /* ignore */
         }
       }
-      pushSteps(step.afterSolveMoves);
+      if (!solvedMoveInfo || solvedMoveInfo.uci === step.acceptedUcis?.[0]) {
+        pushSteps(step.afterSolveMoves);
+      }
     }
 
     // ALWAYS include the step's tactical proof & deep-dive side-lines so hovering chips like
@@ -549,7 +618,7 @@ export function BriefingSession({
       pushSteps(briefing.steps[i]?.timelineMoves);
     }
     return list;
-  }, [activeProofDemo, briefing.steps, challengeSolved, step, stepIdx]);
+  }, [activeProofDemo, briefing.steps, challengeSolved, solvedMoveInfo, step, stepIdx]);
 
   const inspectedMove = !isAnimating ? hoverMoveRef ?? pinnedMoveRef : null;
 
@@ -564,6 +633,9 @@ export function BriefingSession({
     if (isAnimating) return [];
     if (step.kind === 'move_challenge') {
       if (challengeSolved) {
+        if (solvedMoveInfo && solvedMoveInfo.uci !== step.acceptedUcis?.[0]) {
+          return [{ from: solvedMoveInfo.from, to: solvedMoveInfo.to, color: 'rgba(129, 182, 76, 0.9)' }];
+        }
         return step.solvedArrows ?? [];
       }
       if (challengeHintLevel === 2 && step.acceptedUcis?.[0]) {
@@ -574,7 +646,7 @@ export function BriefingSession({
       return step.arrows;
     }
     return step.arrows;
-  }, [activeProofDemo, challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, step]);
+  }, [activeProofDemo, challengeHintLevel, challengeSolved, inspectedMove, isAnimating, proofActive, proofDone, solvedMoveInfo, step]);
 
   const hintSquare = useMemo(() => {
     if (
@@ -647,6 +719,17 @@ export function BriefingSession({
     step.kind === 'move_challenge' && !challengeSolved && !proofActive && challengeWrongSan
       ? getCoachWrongLessonMove(coachId, challengeWrongSan, lang, challengeWrongIdx)
       : null;
+
+  const altBookReactionText =
+    step.kind === 'move_challenge' && !challengeSolved && !proofActive && challengeAltBookSan
+      ? lang === 'ru'
+        ? `${challengeAltBookSan} — тоже хороший ход по теории! Но в этой ветке мы изучаем другой порядок — попробуй найти ход по плану урока.`
+        : lang === 'uk'
+          ? `${challengeAltBookSan} — теж хороший хід за теорією! Але в цій гілці вивчаємо інший порядок — спробуй знайти хід за планом уроку.`
+          : `${challengeAltBookSan} is also a sound book move! In this lesson we study a different move order — try finding the planned move.`
+      : null;
+
+  const displayedSolvedSan = solvedMoveInfo?.san ?? step.canonicalSan;
 
   const baseBoardFen =
     animFen ??
@@ -865,14 +948,14 @@ export function BriefingSession({
                               ? 'Вірно'
                               : 'Correct'}
                     </span>
-                    {step.canonicalSan && (
+                    {displayedSolvedSan && (
                       <MoveTokenBadge
                         san={
                           step.solvedRating === 'brilliant'
-                            ? `${step.canonicalSan}!!`
+                            ? `${displayedSolvedSan}!!`
                             : step.solvedRating === 'great'
-                              ? `${step.canonicalSan}!`
-                              : step.canonicalSan
+                              ? `${displayedSolvedSan}!`
+                              : displayedSolvedSan
                         }
                         side={sideOverride ?? briefing.side}
                         theme="light"
@@ -880,7 +963,7 @@ export function BriefingSession({
                           interactiveMoves.find(
                             (m) =>
                               normalizeSanForLookup(m.san) ===
-                              normalizeSanForLookup(step.canonicalSan ?? ''),
+                              normalizeSanForLookup(displayedSolvedSan),
                           ) ?? interactiveMoves[0]
                         }
                         onHoverMove={setHoverMoveRef}
@@ -901,6 +984,29 @@ export function BriefingSession({
                   onClickMove={handleTogglePinMove}
                 />
               </h2>
+
+              {altBookReactionText && (
+                <div className="mb-2.5 flex items-start justify-between gap-2 rounded-xl bg-[#e9f3ff] px-3 py-2 text-[13px] font-medium leading-snug text-[#17487d]">
+                  <span>
+                    <RichChessText
+                      text={altBookReactionText}
+                      theme="light"
+                      boardFen={baseBoardFen}
+                      interactiveMoves={interactiveMoves}
+                      onHoverMove={setHoverMoveRef}
+                      onClickMove={handleTogglePinMove}
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChallengeAltBookSan(null)}
+                    className="mt-0.5 shrink-0 rounded-md p-0.5 text-[#17487d]/65 hover:bg-[#d8eaff] hover:text-[#17487d]"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               {wrongReactionText && (
                 <div className="mb-2.5 flex items-start justify-between gap-2 rounded-xl bg-[#fbeeed] px-3 py-2 text-[13px] font-medium leading-snug text-[#84241a]">
@@ -1202,7 +1308,10 @@ export function BriefingSession({
               </span>
               <button
                 type="button"
-                onClick={() => setChallengeHintLevel((lvl) => (lvl === 0 ? 1 : 2))}
+                onClick={() => {
+                  setChallengeAltBookSan(null);
+                  setChallengeHintLevel((lvl) => (lvl === 0 ? 1 : 2));
+                }}
                 disabled={challengeHintLevel === 2 || isAnimating}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#28303f] px-3 py-1.5 text-xs font-bold text-[#dce4f0] transition-colors hover:bg-[#323c4e] hover:text-white disabled:opacity-45"
               >

@@ -254,7 +254,6 @@ export function LibraryPage() {
                 <article
                   key={fam.id}
                   onClick={() => openHub(fam.id)}
-                  style={{ contentVisibility: 'auto', containIntrinsicSize: '0 212px' }}
                   className="card-tactile group flex cursor-pointer flex-col gap-3.5 rounded-2xl border-2 border-transparent p-4 transition-colors hover:border-[#81b64c]/70 hover:bg-[#343b4b]"
                 >
                   <div className="flex items-start gap-4">

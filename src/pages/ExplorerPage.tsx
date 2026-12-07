@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
@@ -64,6 +64,7 @@ import { playMoveSound } from '../utils/sound';
 import type {
   CoachFeedback,
   EngineEval,
+  Lang,
   MoveRating,
   MoveTreeNode,
   OpeningFamilySummary,
@@ -76,6 +77,113 @@ interface ExplorerLocationState {
   freeMoves?: string[];
   preserveOrientation?: Side;
 }
+
+interface VariationCardsListProps {
+  variations: OpeningVariation[];
+  totalLineCount: number;
+  orientation: Side;
+  lang: Lang;
+  pickVariationLabel: string;
+  onPreviewFen: (fen: string | null) => void;
+  onSelectVariation: (variation: OpeningVariation) => void;
+}
+
+const VariationCardsList = memo(function VariationCardsList({
+  variations,
+  totalLineCount,
+  orientation,
+  lang,
+  pickVariationLabel,
+  onPreviewFen,
+  onSelectVariation,
+}: VariationCardsListProps) {
+  const isScrollingRef = useRef(false);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    if (!isScrollingRef.current) {
+      isScrollingRef.current = true;
+      onPreviewFen(null);
+    }
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = window.setTimeout(() => {
+      scrollTimerRef.current = null;
+      isScrollingRef.current = false;
+    }, 220);
+  }, [onPreviewFen]);
+
+  return (
+    <div
+      className="flex h-full flex-col gap-3 overflow-y-auto overscroll-contain px-1"
+      onScroll={handleScroll}
+    >
+      <div className="flex items-center justify-between">
+        <h2 className="text-[16px] font-black text-white">{pickVariationLabel}</h2>
+        <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
+          {formatCountWord(lang, variations.length, 'variations')}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-2.5">
+        {variations.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onMouseEnter={() => {
+              if (!isScrollingRef.current) onPreviewFen(v.fen);
+            }}
+            onMouseLeave={() => {
+              if (!isScrollingRef.current) onPreviewFen(null);
+            }}
+            onClick={() => onSelectVariation(v)}
+            className="card-tactile group flex w-full shrink-0 items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition-colors hover:border-[#81b64c] hover:bg-[#353d4e]"
+          >
+            <MiniBoard fen={v.fen} orientation={orientation} size={74} />
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate text-[16px] font-black text-white">
+                  {localizeVariationName(v.name, lang)}
+                </span>
+                <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
+                  {v.trigger}
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-2.5">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
+                  <div
+                    className="h-full rounded-full bg-[#525e75]"
+                    style={{
+                      width: `${Math.min(100, Math.max(12, Math.round((v.lineCount / Math.max(1, totalLineCount)) * 100)))}%`,
+                    }}
+                  />
+                </div>
+                <span className="shrink-0 text-xs font-extrabold text-[#98a4b8]">
+                  {formatCountWord(lang, v.lineCount, 'lines')}
+                </span>
+              </div>
+            </div>
+
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#81b64c]/18 text-[#9ee05e] transition group-hover:bg-[#81b64c] group-hover:text-white">
+              <ChevronRight className="h-5 w-5" strokeWidth={2.8} />
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+});
 
 export function ExplorerPage() {
   const { familyId = 'kings-gambit' } = useParams();
@@ -133,6 +241,8 @@ export function ExplorerPage() {
 
   // Mutable working trees per variation (so temporary off-book branches persist during exploration!)
   const [workingTrees, setWorkingTrees] = useState<Record<string, MoveTreeNode[]>>({});
+  const workingTreesRef = useRef(workingTrees);
+  workingTreesRef.current = workingTrees;
 
   // Current position state
   const [activeVarId, setActiveVarId] = useState<string | null>(null);
@@ -153,8 +263,8 @@ export function ExplorerPage() {
     }
     previewTimerRef.current = window.setTimeout(() => {
       previewTimerRef.current = null;
-      setPreviewFen(fen);
-    }, 115);
+      setPreviewFen((prev) => (prev === fen ? prev : fen));
+    }, 180);
   }, []);
 
   useEffect(() => {
@@ -263,7 +373,7 @@ export function ExplorerPage() {
   const currentNode = activeNodePath.length ? activeNodePath[activeNodePath.length - 1] : null;
   const currentFen = isFreeStartMode
     ? freeReplay.fen
-    : (previewFen ?? currentNode?.fen ?? family?.rootFen ?? INITIAL_FEN);
+    : (currentNode?.fen ?? family?.rootFen ?? INITIAL_FEN);
 
   const fullLineSteps = useMemo(() => {
     if (isFreeStartMode) {
@@ -300,7 +410,6 @@ export function ExplorerPage() {
   }, [activeNodePath, family, freeReplay.steps, isFreeStartMode]);
 
   const lastMove = useMemo(() => {
-    if (previewFen) return null;
     if (isFreeStartMode) {
       const last = freeReplay.steps[freeReplay.steps.length - 1];
       return last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null;
@@ -308,10 +417,10 @@ export function ExplorerPage() {
     const step = currentNode ?? (family?.rootMoves.length ? family.rootMoves[family.rootMoves.length - 1] : null);
     if (!step?.uci || step.uci.length < 4) return null;
     return { from: step.uci.slice(0, 2), to: step.uci.slice(2, 4) };
-  }, [currentNode, family, freeReplay.steps, isFreeStartMode, previewFen]);
+  }, [currentNode, family, freeReplay.steps, isFreeStartMode]);
 
   const moveRatingBadge = useMemo(() => {
-    if (previewFen || !lastMove) return null;
+    if (!lastMove) return null;
     if (isFreeStartMode) {
       return freeReplay.steps.length ? { square: lastMove.to, rating: (feedback?.rating ?? 'book') as MoveRating } : null;
     }
@@ -320,7 +429,7 @@ export function ExplorerPage() {
       return rating ? { square: lastMove.to, rating } : null;
     }
     return family?.rootMoves.length ? { square: lastMove.to, rating: 'book' as MoveRating } : null;
-  }, [currentNode, family, feedback?.rating, freeReplay.steps.length, isFreeStartMode, lastMove, previewFen]);
+  }, [currentNode, family, feedback?.rating, freeReplay.steps.length, isFreeStartMode, lastMove]);
 
   const boardArrows: BoardArrow[] = useMemo(() => {
     if (showBestArrow && feedback?.bestUci && feedback.bestUci.length >= 4) {
@@ -477,7 +586,6 @@ export function ExplorerPage() {
 
   // Sync prompt context for AI Coach Modal & trigger background eval on FEN change
   useEffect(() => {
-    if (previewFen) return;
     if (!isFreeStartMode && !family) return;
 
     setPuzzleSaved(false);
@@ -510,7 +618,6 @@ export function ExplorerPage() {
     fullLineSteps,
     isFreeStartMode,
     lang,
-    previewFen,
     runPositionEvaluation,
     setPromptContext,
     t.explorer.startPosition,
@@ -1060,6 +1167,40 @@ export function ExplorerPage() {
     });
   };
 
+  const handleSelectVariationCard = useCallback(
+    (v: OpeningVariation) => {
+      scheduleCardPreview(null);
+      setSelectedVarId(v.id);
+      setActiveVarId(v.id);
+      setExpandedVarIds((prev) => new Set(prev).add(v.id));
+      const firstNode = (workingTreesRef.current[v.id] ?? v.tree)[0];
+      if (firstNode) {
+        handleSelectTreeNode(v.id, firstNode);
+      } else {
+        setActiveNodeId(null);
+      }
+    },
+    [handleSelectTreeNode, scheduleCardPreview],
+  );
+
+  const selectOptions = useMemo(
+    () => [
+      {
+        value: 'start',
+        label: t.explorer.startFromMove1,
+        badge: '1. ?',
+        searchText: 'start initial move 1 старт с первого хода з першого ходу',
+      },
+      ...allFamilies.map((f) => ({
+        value: f.id,
+        label: localizeOpeningName(f.id, f.name, lang),
+        badge: f.rootPgn,
+        searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
+      })),
+    ],
+    [allFamilies, lang, t.explorer.startFromMove1],
+  );
+
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -1107,28 +1248,18 @@ export function ExplorerPage() {
         ]
       : []),
   ];
-  const displayedBoardFen = hoverMoveRef?.fen ?? currentFen;
+  const displayedBoardFen = hoverMoveRef?.fen ?? previewFen ?? currentFen;
   const displayedBoardLastMove = hoverMoveRef
     ? { from: hoverMoveRef.from, to: hoverMoveRef.to }
-    : lastMove;
+    : previewFen
+      ? null
+      : lastMove;
+  const displayedBoardBadge = hoverMoveRef || previewFen ? null : moveRatingBadge;
   const displayedBoardArrows: BoardArrow[] = hoverMoveRef
     ? [{ from: hoverMoveRef.from, to: hoverMoveRef.to, color: getMovePreviewArrowColor(hoverMoveRef) }]
-    : boardArrows;
-
-  const selectOptions = [
-    {
-      value: 'start',
-      label: t.explorer.startFromMove1,
-      badge: '1. ?',
-      searchText: 'start initial move 1 старт с первого хода з першого ходу',
-    },
-    ...allFamilies.map((f) => ({
-      value: f.id,
-      label: localizeOpeningName(f.id, f.name, lang),
-      badge: f.rootPgn,
-      searchText: `${getAllOpeningNameAliases(f.id, f.name)} ${f.ecoRange}`,
-    })),
-  ];
+    : previewFen
+      ? []
+      : boardArrows;
 
   // True Fullscreen Tree Canvas Mode (edge-to-edge Miro-style canvas + floating live PiP chessboard)
   if (graphExpanded && (isFreeStartMode || treeViewMode === 'graph')) {
@@ -1242,7 +1373,7 @@ export function ExplorerPage() {
                 fen={displayedBoardFen}
                 orientation={orientation}
                 lastMove={displayedBoardLastMove}
-                moveRating={hoverMoveRef ? null : moveRatingBadge}
+                moveRating={displayedBoardBadge}
                 arrows={displayedBoardArrows}
                 onMove={handleBoardMove}
               />
@@ -1300,7 +1431,7 @@ export function ExplorerPage() {
             fen={displayedBoardFen}
             orientation={orientation}
             lastMove={displayedBoardLastMove}
-            moveRating={hoverMoveRef ? null : moveRatingBadge}
+            moveRating={displayedBoardBadge}
             arrows={displayedBoardArrows}
             onMove={handleBoardMove}
           />
@@ -1432,74 +1563,16 @@ export function ExplorerPage() {
               onToggleExpand={() => setGraphExpanded((prev) => !prev)}
             />
           ) : treeViewMode === 'cards' && !selectedVarId && family ? (
-            /* LEVEL 1: BIG VISUAL VARIATION CARDS (Scroll-safe debounced preview + content-visibility) */
-            <div
-              className="flex h-full flex-col gap-3 overflow-y-auto px-1"
-              onScroll={() => scheduleCardPreview(null)}
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-black text-white">{t.explorer.pickVariation}</h2>
-                <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8]">
-                  {formatCountWord(lang, family.variations.length, 'variations')}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                {family.variations.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onMouseEnter={() => scheduleCardPreview(v.fen)}
-                    onMouseLeave={() => scheduleCardPreview(null)}
-                    onClick={() => {
-                      scheduleCardPreview(null);
-                      setSelectedVarId(v.id);
-                      setActiveVarId(v.id);
-                      setExpandedVarIds((prev) => new Set(prev).add(v.id));
-                      const firstNode = (workingTrees[v.id] ?? v.tree)[0];
-                      if (firstNode) {
-                        handleSelectTreeNode(v.id, firstNode);
-                      } else {
-                        setActiveNodeId(null);
-                      }
-                    }}
-                    style={{ contentVisibility: 'auto', containIntrinsicSize: '0 98px' }}
-                    className="card-tactile group flex w-full shrink-0 items-center gap-3.5 rounded-2xl border-2 border-transparent p-3 text-left transition-colors hover:border-[#81b64c] hover:bg-[#353d4e]"
-                  >
-                    <MiniBoard fen={v.fen} orientation={orientation} size={74} />
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[16px] font-black text-white">
-                          {localizeVariationName(v.name, lang)}
-                        </span>
-                        <span className="rounded-lg bg-[#81b64c]/20 px-2 py-0.5 font-mono text-xs font-extrabold text-[#b0ec74]">
-                          {v.trigger}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 flex items-center gap-2.5">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1b1f27]">
-                          <div
-                            className="h-full rounded-full bg-[#525e75]"
-                            style={{
-                              width: `${Math.min(100, Math.max(12, Math.round((v.lineCount / Math.max(1, family.lineCount)) * 100)))}%`,
-                            }}
-                          />
-                        </div>
-                        <span className="shrink-0 text-xs font-extrabold text-[#98a4b8]">
-                          {formatCountWord(lang, v.lineCount, 'lines')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#81b64c]/18 text-[#9ee05e] transition group-hover:bg-[#81b64c] group-hover:text-white">
-                      <ChevronRight className="h-5 w-5" strokeWidth={2.8} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            /* LEVEL 1: BIG VISUAL VARIATION CARDS (Memoized single-canvas boards + scroll-locked hover preview) */
+            <VariationCardsList
+              variations={family.variations}
+              totalLineCount={family.lineCount}
+              orientation={orientation}
+              lang={lang}
+              pickVariationLabel={t.explorer.pickVariation}
+              onPreviewFen={scheduleCardPreview}
+              onSelectVariation={handleSelectVariationCard}
+            />
           ) : treeViewMode === 'cards' && activeVariation ? (
             /* LEVEL 2 FROM CARDS: VERTICAL GRAPH FOCUSED ON SELECTED VARIATION */
             <div className="flex h-full flex-col gap-2.5">

@@ -1704,10 +1704,24 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
             }
             if (st.kind === 'move_challenge') {
               expect(st.acceptedUcis?.length ?? 0).toBeGreaterThan(0);
+              // Any challenge with precomputed afterSolveMoves MUST accept a single canonical UCI
+              // so alternate book siblings can never trigger a mismatched FEN / piece teleport.
+              if (st.afterSolveMoves?.length) {
+                expect(
+                  st.acceptedUcis?.length,
+                  `Multi-UCI challenge with afterSolveMoves in ${fam.id}::${v.id}::${side}`,
+                ).toBe(1);
+              }
               for (const uci of st.acceptedUcis ?? []) {
                 const c = new Chess(st.fen);
                 const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
                 expect(m, `Illegal course move ${uci} in ${fam.id}::${v.id}::${side}`).not.toBeNull();
+              }
+              for (const altUci of st.altBookUcis ?? []) {
+                expect(st.acceptedUcis?.includes(altUci)).toBe(false);
+                const c = new Chess(st.fen);
+                const m = c.move({ from: altUci.slice(0, 2), to: altUci.slice(2, 4), promotion: altUci[4] });
+                expect(m, `Illegal altBookUci ${altUci} in ${fam.id}::${v.id}::${side}`).not.toBeNull();
               }
               if (st.afterSolveMoves?.length && st.acceptedUcis?.[0]) {
                 const ac = new Chess(st.fen);
@@ -1725,6 +1739,22 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
       }
     }
     expect(checkedTracks).toBeGreaterThanOrEqual(1900);
+
+    // Regression: QGD Declined (White) keeps 3. Nf3 as altBookUcis (not acceptedUcis) so 3. Nc3's afterSolveMoves never teleports the knight!
+    const qgdPath = path.resolve(process.cwd(), 'public/data/trees/queens-gambit.json');
+    if (fs.existsSync(qgdPath)) {
+      const qgd = JSON.parse(fs.readFileSync(qgdPath, 'utf8')) as OpeningFamilyTree;
+      const declinedVar = qgd.variations.find((v) => v.id === 'declined');
+      if (declinedVar) {
+        const qgdCourse = buildOpeningBriefing(qgd, 'ru', { variationId: declinedVar.id, side: 'white' });
+        const nc3Step = qgdCourse.steps.find(
+          (s) => s.kind === 'move_challenge' && s.acceptedUcis?.[0] === 'b1c3',
+        );
+        expect(nc3Step).toBeDefined();
+        expect(nc3Step?.acceptedUcis).toEqual(['b1c3']);
+        expect(nc3Step?.altBookUcis).toContain('g1f3');
+      }
+    }
 
     // Rare openings without dedicated pack entries still receive verified Stage 3 puzzles via fallback!
     const londonPuzzle = pickAdaptivePuzzle({
