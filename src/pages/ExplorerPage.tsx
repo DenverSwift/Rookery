@@ -1988,46 +1988,34 @@ export function ExplorerPage() {
             </button>
           </div>
 
-          {/* Row 3: Interactive Single-Line PGN Move Strip */}
-          <div className="flex flex-col gap-1.5">
-            <div
-              ref={pgnStripRef}
-              className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl bg-[#181c24] px-2 py-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setFutureTrail([]);
-                  setFeedback(null);
-                  setOffBookEvaluating(false);
-                  if (isFreeStartMode) {
-                    setFreeMoves([]);
-                  } else {
-                    navigate('/explore/start', {
-                      state: { freeMoves: [], preserveOrientation: orientation },
-                    });
-                  }
-                }}
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition ${
-                  fullLineSteps.length === 0
-                    ? 'bg-[#26c2a3]/20 text-[#5ce1c6]'
-                    : 'text-[#8a96ab] hover:bg-[#2a3140] hover:text-white'
-                }`}
-                title={t.explorer.startPosition}
-                aria-label={t.explorer.startPosition}
+          {/* Row 3: Interactive Single-Line PGN Move Strip (shown once at least one move is on the board) */}
+          {(fullLineSteps.length > 0 || futureTrail.length > 0) && (
+            <div className="flex flex-col gap-1.5">
+              <div
+                ref={pgnStripRef}
+                className="no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl bg-[#181c24] px-2 py-1.5"
               >
-                <Home className="h-3.5 w-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFutureTrail([]);
+                    setFeedback(null);
+                    setOffBookEvaluating(false);
+                    if (isFreeStartMode) {
+                      setFreeMoves([]);
+                    } else {
+                      navigate('/explore/start', {
+                        state: { freeMoves: [], preserveOrientation: orientation },
+                      });
+                    }
+                  }}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#8a96ab] transition hover:bg-[#2a3140] hover:text-white"
+                  title={t.explorer.startPosition}
+                  aria-label={t.explorer.startPosition}
+                >
+                  <Home className="h-3.5 w-3.5" />
+                </button>
 
-              {fullLineSteps.length === 0 && futureTrail.length === 0 ? (
-                <span className="truncate px-1.5 text-[12px] font-semibold text-[#8a96ab]">
-                  {lang === 'ru'
-                    ? 'Начальная позиция — сделай ход на доске или выбери дебют ниже'
-                    : lang === 'uk'
-                      ? 'Початкова позиція — зроби хід на дошці або обери дебют нижче'
-                      : 'Starting position — move on the board or pick an opening below'}
-                </span>
-              ) : (
                 <>
                   {fullLineSteps.map((step, idx) => {
                     const isRootMove = step.id.startsWith('root-');
@@ -2171,8 +2159,7 @@ export function ExplorerPage() {
                     );
                   })}
                 </>
-              )}
-            </div>
+              </div>
 
             {/* Contextual Variation / Transposition Tags */}
             {(activeVariationLabel || transposedFrom || (isFreeStartMode && freeRecognizedTag)) && (
@@ -2225,7 +2212,8 @@ export function ExplorerPage() {
                 )}
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* === OFF-BOOK COACH DEVIATION CARD (Rendered ONLY when off-book; fixed min-height = 0 layout shift!) === */}
