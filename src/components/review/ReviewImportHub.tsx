@@ -841,7 +841,7 @@ export function ReviewImportHub({
     if (res === 'win') {
       return {
         bg: 'bg-[#81b64c] text-white',
-        bar: 'bg-[#81b64c]',
+        accText: 'text-[#b0ec74]',
         sym: '+',
         label: lang === 'ru' ? 'Победа' : lang === 'uk' ? 'Перемога' : 'Win',
       };
@@ -849,14 +849,14 @@ export function ReviewImportHub({
     if (res === 'loss') {
       return {
         bg: 'bg-[#e05246] text-white',
-        bar: 'bg-[#e05246]',
+        accText: 'text-[#ff7a70]',
         sym: '−',
         label: lang === 'ru' ? 'Поражение' : lang === 'uk' ? 'Поразка' : 'Loss',
       };
     }
     return {
       bg: 'bg-[#566278] text-white',
-      bar: 'bg-[#566278]',
+      accText: 'text-[#cbd5e1]',
       sym: '=',
       label: lang === 'ru' ? 'Ничья' : lang === 'uk' ? 'Нічия' : 'Draw',
     };
@@ -1434,9 +1434,8 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="group relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-2xl bg-[#242934] p-4 pl-5 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303e]"
+                className="group flex cursor-pointer items-center gap-4 rounded-2xl bg-[#242934] p-4 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303e]"
               >
-                <span className={`absolute inset-y-0 left-0 w-1 ${badge.bar}`} aria-hidden="true" />
                 <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={104} />
 
                 <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -1563,7 +1562,7 @@ export function ReviewImportHub({
                     >
                       {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
                         <>
-                          <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1.5 font-mono text-xs font-black text-[#b0ec74]">
+                          <span className={`rounded-lg bg-[#1b1f27] px-2.5 py-1.5 font-mono text-xs font-black ${badge.accText}`}>
                             {item.whiteAccuracy.toFixed(1)}% / {item.blackAccuracy.toFixed(1)}%
                           </span>
                           <button
@@ -1618,9 +1617,8 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="relative flex cursor-pointer items-center gap-4 py-4 pr-5 pl-6 transition hover:bg-[#2a303e] sm:gap-5"
+                className="flex cursor-pointer items-center gap-4 px-5 py-4 transition hover:bg-[#2a303e] sm:gap-5"
               >
-                <span className={`absolute inset-y-0 left-0 w-1 ${badge.bar}`} aria-hidden="true" />
                 {/* 1. Crisp Mini-board */}
                 <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={82} />
 
@@ -1700,9 +1698,13 @@ export function ReviewImportHub({
                 >
                   {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
                     <>
-                      <div className="flex flex-col items-end font-mono text-[13px] leading-tight font-black">
-                        <span className="text-white">{item.whiteAccuracy.toFixed(1)}%</span>
-                        <span className="text-[#98a4b8]">{item.blackAccuracy.toFixed(1)}%</span>
+                      <div className={`flex flex-col items-end font-mono text-[13px] leading-tight font-black ${badge.accText}`}>
+                        <span className={item.playerSide === 'white' ? '' : 'opacity-70'}>
+                          {item.whiteAccuracy.toFixed(1)}%
+                        </span>
+                        <span className={item.playerSide === 'black' ? '' : 'opacity-70'}>
+                          {item.blackAccuracy.toFixed(1)}%
+                        </span>
                       </div>
                       <button
                         type="button"
