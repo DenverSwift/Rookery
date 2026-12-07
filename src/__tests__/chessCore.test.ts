@@ -36,16 +36,40 @@ import {
 } from '../data/openingTrapLessons';
 import { getCoachTrainerSpeech } from '../data/coaches';
 import { normalizeSanForLookup, parseSingleMoveSan, resolveMovesInText } from '../components/chess/RichChessText';
-import { findOpeningFamilyByMoves, getRootOpeningData, resolveCrossFamilyMove } from '../utils/openingRouter';
+import {
+  findOpeningFamilyByMoves,
+  getRootOpeningData,
+  getRootPrefixSummary,
+  resolveCrossFamilyMove,
+} from '../utils/openingRouter';
 import { buildMergedFamilyGraph } from '../utils/graphTreeBuilder';
-import { buildVisibleHierarchy, computeTopDownLayout } from '../components/explorer/OpeningGraphTree';
+import {
+  buildVisibleHierarchy,
+  computeLtrLayout,
+  computeTopDownLayout,
+} from '../components/explorer/OpeningGraphTree';
 import {
   appendTempNode,
   collectLinearChain,
   findNodeByUciPath,
   findNodePathById,
+  removeNodeById,
   updateNodeRating,
 } from '../utils/treeHelpers';
+import {
+  buildCatalogEntries,
+  DIFFICULTY_BUCKETS,
+  filterPackEntries,
+  getPaginationRange,
+  matchesDifficulty,
+  pickGlobalNextUnsolved,
+} from '../components/puzzles/puzzleCatalog';
+import {
+  getDifficultyTier,
+  getOpeningDifficulty,
+  getOpeningDifficultyMeta,
+  OPENING_DIFFICULTY_MAP,
+} from '../data/openingDifficulty';
 import { formatEvalLabel, uciToSan } from '../utils/chessHelpers';
 import { computeMaterialBalance } from '../utils/materialBalance';
 import {
@@ -1861,4 +1885,161 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
     // All 108 openings x 2 sides = 216 full Stage 3 coach-guided trap & tactics lessons verified!
     expect(verifiedTrapLessons).toBe(index.families.length * 2);
   }, 60_000);
+});
+
+describe('Puzzles Hub Catalog, Explorer LTR Layout & Opening Difficulty Scale', () => {
+  it('partitions all 500 puzzles cleanly across difficulty buckets and routes Continue past failed items', () => {
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+    const entries = buildCatalogEntries(pack.puzzles);
+
+    expect(entries).toHaveLength(500);
+    expect(entries[0].catalogNumber).toBe(1);
+    expect(entries[499].catalogNumber).toBe(500);
+
+    // Every puzzle falls into EXACTLY one non-overlapping difficulty bucket
+    let bucketSum = 0;
+    for (const bucket of DIFFICULTY_BUCKETS) {
+      const count = entries.filter((e) => matchesDifficulty(e.puzzle.rating, bucket.id)).length;
+      expect(count).toBeGreaterThan(0);
+      bucketSum += count;
+    }
+    expect(bucketSum).toBe(500);
+
+    // pickGlobalNextUnsolved skips solved AND failed while untouched puzzles remain
+    const solved = new Set([entries[0].puzzle.id]);
+    const failed = new Set([entries[1].puzzle.id]);
+    const next1 = pickGlobalNextUnsolved(entries, solved, failed);
+    expect(next1?.catalogNumber).toBe(3);
+
+    // Falls back to failed-but-unsolved once all untouched puzzles are done
+    const allButSecondSolved = new Set(entries.filter((_, i) => i !== 1).map((e) => e.puzzle.id));
+    const fallback = pickGlobalNextUnsolved(entries, allButSecondSolved, failed);
+    expect(fallback?.catalogNumber).toBe(2);
+
+    // Returns null when all 500 are solved
+    const allSolved = new Set(entries.map((e) => e.puzzle.id));
+    expect(pickGlobalNextUnsolved(entries, allSolved, failed)).toBeNull();
+
+    // Status filter 'failed' excludes solved items even if id lingers in failedIds
+    const staleFailed = new Set([entries[0].puzzle.id, entries[1].puzzle.id]);
+    const failedList = filterPackEntries(entries, {
+      status: 'failed',
+      diff: 'all',
+      opening: 'all',
+      theme: 'all',
+      sort: 'asc',
+      solvedIds: solved,
+      failedIds: staleFailed,
+    });
+    expect(failedList.map((e) => e.catalogNumber)).toEqual([2]);
+
+    // Numbered pagination range includes ellipses cleanly for 21 pages
+    expect(getPaginationRange(1, 21)).toEqual([1, 2, 'ellipsis', 21]);
+    expect(getPaginationRange(10, 21)).toEqual([1, 'ellipsis', 9, 10, 11, 'ellipsis', 21]);
+  });
+
+  it('computes non-overlapping Left-to-Right Explorer graph layout, root prefix summaries, and immutable branch deletion', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+
+    // Umbrella root prefix summary never leaks generic wrappers when real openings exist
+    const e4Summary = getRootPrefixSummary(index.families, ['e2e4']);
+    expect(e4Summary.familyCount).toBeGreaterThanOrEqual(20);
+    expect(e4Summary.topFamilies.length).toBeGreaterThanOrEqual(2);
+    expect(e4Summary.topFamilies.some((f) => f.id === 'sicilian-defense')).toBe(true);
+    expect(e4Summary.topFamilies.some((f) => f.id === 'kings-pawn-game')).toBe(false);
+
+    const sicSummary = getRootPrefixSummary(index.families, ['e2e4', 'c7c5']);
+    expect(sicSummary.exactFamily?.id).toBe('sicilian-defense');
+
+    // LTR sidebar layout guarantees zero bounding-box overlaps and strictly left-to-right depth X
+    const sicPath = path.resolve(process.cwd(), 'public/data/trees/sicilian-defense.json');
+    const sic = JSON.parse(fs.readFileSync(sicPath, 'utf8')) as OpeningFamilyTree;
+    const workingTrees: Record<string, MoveTreeNode[]> = {};
+    for (const v of sic.variations) workingTrees[v.id] = v.tree;
+
+    const firstVar = sic.variations[0];
+    const firstChild = firstVar.tree[0];
+    const { graphRoot, graphActiveId, graphActivePathIds } = buildMergedFamilyGraph({
+      family: sic,
+      workingTrees,
+      activeVarId: firstVar.id,
+      activeNodePath: [firstChild],
+      lang: 'ru',
+      startLabel: 'Старт',
+    });
+
+    const hierarchy = buildVisibleHierarchy(
+      graphRoot,
+      graphActiveId,
+      graphActivePathIds,
+      new Set(),
+      new Set(),
+      false,
+      false,
+    );
+    const { nodes, edges } = computeLtrLayout(hierarchy);
+    expect(nodes.length).toBeGreaterThan(4);
+
+    // Every edge must travel strictly left -> right
+    for (const edge of edges) {
+      expect(edge.to.x).toBeGreaterThan(edge.from.x + edge.from.w);
+    }
+
+    // Zero overlapping bounding boxes in LTR layout
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        const overlapX = a.x < b.x + b.w && a.x + a.w > b.x;
+        const overlapY = a.y < b.y + b.h && a.y + a.h > b.y;
+        expect(overlapX && overlapY, `LTR overlap between ${a.id} and ${b.id}`).toBe(false);
+      }
+    }
+
+    // Immutable branch removal removes only target branch
+    const branchA: MoveTreeNode = { id: 'a', san: 'a3', uci: 'a2a3', fen: 'f1', ply: 3, isTemp: true, children: [] };
+    const branchB: MoveTreeNode = { id: 'b', san: 'h3', uci: 'h2h3', fen: 'f2', ply: 3, isTemp: true, children: [] };
+    const roots = [branchA, branchB];
+    const pruned = removeNodeById(roots, 'a');
+    expect(pruned.map((n) => n.id)).toEqual(['b']);
+    expect(roots).toHaveLength(2);
+  });
+
+  it('assigns valid 1..5 difficulty levels and exact color tiers to all 108 opening families', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+
+    const allLevels = new Set<number>();
+    const featuredTiers = new Set<string>();
+
+    for (const fam of index.families) {
+      expect(OPENING_DIFFICULTY_MAP[fam.id], `Missing curated difficulty for ${fam.id}`).toBeDefined();
+      const level = getOpeningDifficulty(fam);
+      expect([1, 2, 3, 4, 5]).toContain(level);
+      allLevels.add(level);
+
+      const meta = getOpeningDifficultyMeta(level, 'ru');
+      if (level <= 2) {
+        expect(getDifficultyTier(level)).toBe('easy');
+        expect(meta.hex).toBe('#81b64c');
+      } else if (level === 3) {
+        expect(getDifficultyTier(level)).toBe('medium');
+        expect(meta.hex).toBe('#f7c631');
+      } else if (level === 4) {
+        expect(getDifficultyTier(level)).toBe('hard');
+        expect(meta.hex).toBe('#fa412d');
+      } else {
+        expect(getDifficultyTier(level)).toBe('master');
+        expect(meta.hex).toBe('#a855f7');
+      }
+
+      if (fam.featured) featuredTiers.add(meta.tier);
+    }
+
+    // All 5 levels represented globally & all 4 color tiers visible in Featured!
+    expect([...allLevels].sort()).toEqual([1, 2, 3, 4, 5]);
+    expect([...featuredTiers].sort()).toEqual(['easy', 'hard', 'master', 'medium']);
+  });
 });
