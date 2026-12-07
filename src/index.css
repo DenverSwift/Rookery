@@ -132,3 +132,11 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(152, 164, 184, 0.45);
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

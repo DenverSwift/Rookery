@@ -3,8 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
-  BookOpen,
   BookmarkPlus,
   Check,
   CheckCircle2,
@@ -16,9 +16,8 @@ import {
   GitBranch,
   Heart,
   Lightbulb,
-  Puzzle,
   RotateCcw,
-  SlidersHorizontal,
+  Shuffle,
   Trash2,
   Trophy,
   XCircle,
@@ -53,20 +52,32 @@ import {
 } from '../components/chess/RichChessText';
 import { MoveRatingBadge } from '../components/chess/MoveRatingBadge';
 import { SideIcon } from '../components/chess/SideIcon';
-import { CustomSelect } from '../components/ui/CustomSelect';
+import { CoachAvatar, type CoachMood } from '../components/coach/CoachAvatar';
+import { PuzzleHubView } from '../components/puzzles/PuzzleHubView';
+import {
+  buildCatalogEntries,
+  filterPackEntries,
+  filterSavedPuzzles,
+  type CatalogPackEntry,
+  type DifficultyBucket,
+  type PuzzleSortOrder,
+  type PuzzleStatusFilter,
+} from '../components/puzzles/puzzleCatalog';
 import { useT } from '../i18n/useT';
-import { getAllOpeningNameAliases, localizeOpeningName, localizePuzzleTitle } from '../i18n/openingNames';
+import { localizeOpeningName } from '../i18n/openingNames';
+import { getCoachName } from '../data/coaches';
 import { uciToSan } from '../utils/chessHelpers';
 import { useAppStore } from '../store/useAppStore';
 import { playErrorSound, playMoveSound, playSuccessSound } from '../utils/sound';
 import type { CustomPuzzle, MoveRating, PuzzlePackItem, PuzzleTheme } from '../types/chess';
 
-type PuzzleTab = 'rated' | 'rush' | 'saved';
+type PlayMode = 'sequential' | 'random' | 'rush';
 type SolveStatus = 'intro' | 'solving' | 'checking' | 'reviewing_wrong' | 'showing_solution' | 'solved';
 type RushPhase = 'idle' | 'playing' | 'gameover';
 
 interface ActivePuzzle {
   id: string;
+  catalogNumber?: number;
   title?: string;
   familyId: string;
   familyName: string;
@@ -78,6 +89,7 @@ interface ActivePuzzle {
   rating: number;
   themes: PuzzleTheme[];
   source: 'lichess-pack' | 'explorer' | 'curated' | 'game-review';
+  isSavedCollectionItem?: boolean;
 }
 
 interface PuzzleHistoryEntry {
@@ -88,13 +100,24 @@ interface PuzzleHistoryEntry {
   isBlunderIntro?: boolean;
 }
 
-const ALL_THEMES: PuzzleTheme[] = ['opening', 'positional', 'fork', 'pin', 'mate', 'tactics'];
+const VALID_STATUSES: PuzzleStatusFilter[] = ['all', 'unsolved', 'solved', 'failed', 'saved'];
+const VALID_DIFFS: DifficultyBucket[] = ['all', 'beginner', 'club', 'advanced', 'master'];
+const VALID_THEMES: Array<PuzzleTheme | 'all'> = [
+  'all',
+  'opening',
+  'positional',
+  'fork',
+  'pin',
+  'mate',
+  'tactics',
+];
 const RUSH_DURATION_SEC = 180;
 const RUSH_MAX_LIVES = 3;
 
-function packToActive(p: PuzzlePackItem): ActivePuzzle {
+function packToActive(p: PuzzlePackItem, catalogNumber?: number): ActivePuzzle {
   return {
     id: p.id,
+    catalogNumber,
     familyId: p.familyId,
     familyName: p.familyName,
     side: p.side,
@@ -105,12 +128,14 @@ function packToActive(p: PuzzlePackItem): ActivePuzzle {
     rating: p.rating,
     themes: p.themes,
     source: 'lichess-pack',
+    isSavedCollectionItem: false,
   };
 }
 
-function savedToActive(p: CustomPuzzle): ActivePuzzle {
+function savedToActive(p: CustomPuzzle, catalogNumber?: number): ActivePuzzle {
   return {
     id: p.id,
+    catalogNumber,
     title: p.title,
     familyId: p.familyId,
     familyName: p.familyName,
@@ -122,6 +147,7 @@ function savedToActive(p: CustomPuzzle): ActivePuzzle {
     rating: p.rating ?? 1300,
     themes: p.themes ?? ['opening'],
     source: p.source,
+    isSavedCollectionItem: true,
   };
 }
 
@@ -134,8 +160,9 @@ function formatTimer(sec: number): string {
 export function PuzzlesPage() {
   const t = useT();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const lang = useAppStore((s) => s.lang);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { lang, coachId } = useAppStore();
+  const coachName = getCoachName(coachId, lang);
 
   // Data & profile
   const [pack, setPack] = useState<PuzzlePackItem[]>([]);
@@ -146,26 +173,82 @@ export function PuzzlesPage() {
   const [puzzleStreak, setPuzzleStreak] = useState(0);
   const [bestRushScore, setBestRushScore] = useState(0);
   const [solvedIds, setSolvedIds] = useState<Set<string>>(new Set());
+  const [failedIds, setFailedIds] = useState<Set<string>>(new Set());
   const recentIdsRef = useRef<Set<string>>(new Set());
 
-  // Navigation & Filters
+  // Parse URL params cleanly
   const rawTab = searchParams.get('tab');
+  const rawStatus = searchParams.get('status');
+  const statusFilter: PuzzleStatusFilter = VALID_STATUSES.includes(rawStatus as PuzzleStatusFilter)
+    ? (rawStatus as PuzzleStatusFilter)
+    : rawTab === 'saved'
+      ? 'saved'
+      : 'all';
+
+  const rawDiff = searchParams.get('diff');
+  const diffFilter: DifficultyBucket = VALID_DIFFS.includes(rawDiff as DifficultyBucket)
+    ? (rawDiff as DifficultyBucket)
+    : 'all';
+
+  const openingFilter = searchParams.get('opening') || 'all';
+  const rawTheme = searchParams.get('theme');
+  const themeFilter: PuzzleTheme | 'all' = VALID_THEMES.includes(rawTheme as PuzzleTheme | 'all')
+    ? (rawTheme as PuzzleTheme | 'all')
+    : 'all';
+
+  const rawSort = searchParams.get('sort');
+  const sortOrder: PuzzleSortOrder =
+    rawSort === 'asc' || rawSort === 'desc'
+      ? rawSort
+      : statusFilter === 'saved'
+        ? 'desc'
+        : 'asc';
+
+  const rawPage = Number(searchParams.get('page'));
+  const pageNum = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+
+  const playId = searchParams.get('play');
+  const rawMode = searchParams.get('mode');
+  const playMode: PlayMode | null =
+    rawMode === 'rush' || rawTab === 'rush'
+      ? 'rush'
+      : playId
+        ? rawMode === 'random'
+          ? 'random'
+          : 'sequential'
+        : null;
+  const playScopeGlobal = searchParams.get('scope') === 'global';
+
+  // Legacy course compatibility
   const fromCourse = searchParams.get('fromCourse') === '1';
   const courseOpeningId = searchParams.get('opening') || '';
   const courseVariationId = searchParams.get('variation') || '';
   const courseSideParam = searchParams.get('side');
   const courseSide = courseSideParam === 'white' || courseSideParam === 'black' ? courseSideParam : null;
-  const [tab, setTab] = useState<PuzzleTab>(
-    rawTab === 'saved' || rawTab === 'rush' || rawTab === 'rated' ? rawTab : 'rated',
-  );
-  const [familyFilter, setFamilyFilter] = useState<string>(() => searchParams.get('opening') || 'all');
-  const [themeFilter, setThemeFilter] = useState<PuzzleTheme | 'all'>('all');
-  const [savedIdx, setSavedIdx] = useState(0);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [savedCurrent, setSavedCurrent] = useState(false);
+
+  const isSolverView = playMode !== null;
+
+  // Derived catalog structures
+  const catalogEntries = useMemo(() => buildCatalogEntries(pack), [pack]);
+  const entryById = useMemo(() => {
+    const map = new Map<string, CatalogPackEntry>();
+    for (const e of catalogEntries) map.set(e.puzzle.id, e);
+    return map;
+  }, [catalogEntries]);
+  const savedById = useMemo(() => {
+    const map = new Map<string, CustomPuzzle>();
+    for (const s of savedPuzzles) map.set(s.id, s);
+    return map;
+  }, [savedPuzzles]);
+
+  // Snapshot queue so solving puzzles inside `status=unsolved` NEVER shifts indices or skips items!
+  const queueIdsRef = useRef<string[]>([]);
+  const [queueMeta, setQueueMeta] = useState<{ index: number; total: number }>({ index: 0, total: 0 });
+  const [queueCompleted, setQueueCompleted] = useState(false);
 
   // Active puzzle solving state
   const [current, setCurrent] = useState<ActivePuzzle | null>(null);
+  const [wasAlreadySolvedOnLoad, setWasAlreadySolvedOnLoad] = useState(false);
   const [boardFen, setBoardFen] = useState<string>('');
   const [overrideFen, setOverrideFen] = useState<string | null>(null);
   const [moveStep, setMoveStep] = useState(0);
@@ -173,6 +256,7 @@ export function PuzzlesPage() {
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [hadMistakeOrFullHint, setHadMistakeOrFullHint] = useState(false);
   const [eloRecordedForCurrent, setEloRecordedForCurrent] = useState(false);
+  const [savedCurrent, setSavedCurrent] = useState(false);
 
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [ratingBadge, setRatingBadge] = useState<{ square: string; rating: MoveRating } | null>(null);
@@ -185,12 +269,9 @@ export function PuzzlesPage() {
   const [hoverMoveRef, setHoverMoveRef] = useState<InteractiveMoveRef | null>(null);
   const suppressHoverRef = useRef(false);
 
-  useEffect(() => {
-    setHoverMoveRef(null);
-  }, [boardFen, status, current?.id]);
-
   // Puzzle Rush state
   const [rushPhase, setRushPhase] = useState<RushPhase>('idle');
+  const [rushConfirmExit, setRushConfirmExit] = useState(false);
   const [rushTimeLeft, setRushTimeLeft] = useState(RUSH_DURATION_SEC);
   const [rushLives, setRushLives] = useState(RUSH_MAX_LIVES);
   const [rushScore, setRushScore] = useState(0);
@@ -214,6 +295,10 @@ export function PuzzlesPage() {
     return id;
   }, []);
 
+  useEffect(() => {
+    setHoverMoveRef(null);
+  }, [boardFen, status, current?.id]);
+
   // Load puzzle pack, saved puzzles, and user stats on mount
   useEffect(() => {
     let alive = true;
@@ -229,6 +314,7 @@ export function PuzzlesPage() {
       setPuzzleStreak(stats.streak);
       setBestRushScore(stats.bestRushScore);
       setSolvedIds(new Set(stats.solvedIds));
+      setFailedIds(new Set(stats.failedIds));
       setPackLoading(false);
     });
     return () => {
@@ -238,15 +324,65 @@ export function PuzzlesPage() {
     };
   }, [clearTimers]);
 
+  // Helper to update URL searchParams cleanly without dropping unrelated Hub params
+  const updateUrlParams = useCallback(
+    (
+      mutator: (next: URLSearchParams) => void,
+      opts?: { replace?: boolean },
+    ) => {
+      const next = new URLSearchParams(searchParams);
+      next.delete('tab');
+      mutator(next);
+      // Keep default values omitted for clean URLs
+      if (next.get('status') === 'all') next.delete('status');
+      if (next.get('diff') === 'all') next.delete('diff');
+      if (next.get('opening') === 'all') next.delete('opening');
+      if (next.get('theme') === 'all') next.delete('theme');
+      if (next.get('page') === '1') next.delete('page');
+      setSearchParams(next, { replace: opts?.replace ?? true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  // Resolve any puzzle ID (from pack or saved collection) into an ActivePuzzle
+  const resolveActiveById = useCallback(
+    (id: string): ActivePuzzle | null => {
+      const packEntry = entryById.get(id);
+      if (packEntry && (playScopeGlobal || statusFilter !== 'saved')) {
+        return packToActive(packEntry.puzzle, packEntry.catalogNumber);
+      }
+      const savedItem = savedById.get(id);
+      if (savedItem) {
+        const linkedId = savedItem.id.startsWith('pack-') ? savedItem.id.slice(5) : null;
+        const linkedNum = linkedId ? entryById.get(linkedId)?.catalogNumber : undefined;
+        return savedToActive(savedItem, linkedNum);
+      }
+      if (packEntry) {
+        return packToActive(packEntry.puzzle, packEntry.catalogNumber);
+      }
+      return null;
+    },
+    [entryById, playScopeGlobal, savedById, statusFilter],
+  );
+
   // Mount any puzzle into the interactive board with animated opponent blunder intro!
   const loadActivePuzzle = useCallback(
-    (puzzle: ActivePuzzle | null) => {
+    (puzzle: ActivePuzzle | null, solvedSnapshot?: ReadonlySet<string>) => {
       epochRef.current += 1;
       const epoch = epochRef.current;
       clearTimers();
       stockfish.stop();
 
+      const solvedRef = solvedSnapshot ?? solvedIds;
+      const alreadySolved = puzzle
+        ? puzzle.isSavedCollectionItem
+          ? Boolean(savedById.get(puzzle.id)?.solvedCount)
+          : solvedRef.has(puzzle.id)
+        : false;
+
       setCurrent(puzzle);
+      setWasAlreadySolvedOnLoad(alreadySolved);
+      setQueueCompleted(false);
       setOverrideFen(null);
       setMoveStep(0);
       setHintLevel(0);
@@ -271,7 +407,6 @@ export function PuzzlesPage() {
       }
 
       if (puzzle.setupFen && puzzle.blunderUci && puzzle.blunderUci.length >= 4) {
-        // Show pre-blunder position, then smoothly animate opponent's mistake!
         const startEntry: PuzzleHistoryEntry = { fen: puzzle.setupFen, san: null, lastMove: null };
         setBoardFen(puzzle.setupFen);
         setLastMove(null);
@@ -301,54 +436,264 @@ export function PuzzlesPage() {
         setStatus('solving');
       }
     },
-    [clearTimers, schedule],
+    [clearTimers, savedById, schedule, solvedIds],
   );
 
-  // Pick next adaptive puzzle for 'rated' tab
-  const pickNextRated = useCallback(
-    (ratingOverride?: number, solvedOverride?: Set<string>) => {
-      const next = pickAdaptivePuzzle({
-        pool: pack,
-        targetRating: ratingOverride ?? userRating,
-        solvedIds: solvedOverride ?? solvedIds,
-        recentIds: recentIdsRef.current,
-        familyFilter,
-        themeFilter,
-        sideFilter: fromCourse ? courseSide : null,
-        fallbackToOpeningPool: fromCourse || familyFilter !== 'all',
-      });
-      if (next) {
-        recentIdsRef.current.add(next.id);
-        if (recentIdsRef.current.size > 30) {
-          recentIdsRef.current.clear();
-          recentIdsRef.current.add(next.id);
-        }
-        loadActivePuzzle(packToActive(next));
-      } else {
-        loadActivePuzzle(null);
-      }
-    },
-    [courseSide, familyFilter, fromCourse, loadActivePuzzle, pack, solvedIds, themeFilter, userRating],
-  );
-
-  // Initial load for rated & saved tabs when filters/pack change
+  // Sync URL (?play=<id>&mode=...) with active solver state + reload resilience!
   useEffect(() => {
     if (packLoading) return;
-    if (tab === 'rated') {
-      pickNextRated();
-    } else if (tab === 'saved') {
-      const filteredSaved =
-        familyFilter === 'all' ? savedPuzzles : savedPuzzles.filter((p) => p.familyId === familyFilter);
-      const item = filteredSaved[savedIdx % Math.max(1, filteredSaved.length)] ?? null;
-      loadActivePuzzle(item ? savedToActive(item) : null);
-    }
-    // Intentionally scoped to filter/tab/packLoading transitions so solving doesn't auto-jump
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, familyFilter, themeFilter, packLoading, savedIdx]);
 
-  // Puzzle Rush countdown timer
+    if (!playMode) {
+      // Returned to Hub: clear timers & active rush
+      clearTimers();
+      stockfish.stop();
+      setRushPhase('idle');
+      setRushConfirmExit(false);
+      setQueueCompleted(false);
+      return;
+    }
+
+    if (playMode === 'rush') {
+      // Rush always starts in idle Ready screen (never auto-drains clock on mount!)
+      setRushConfirmExit(false);
+      if (rushPhase === 'idle') {
+        setCurrent(null);
+      }
+      return;
+    }
+
+    if (!playId) return;
+
+    const resolved = resolveActiveById(playId);
+    if (!resolved) {
+      // Truly unknown ?play= ID -> cleanly return to Hub
+      updateUrlParams(
+        (next) => {
+          next.delete('play');
+          next.delete('mode');
+          next.delete('scope');
+        },
+        { replace: true },
+      );
+      return;
+    }
+
+    // Reconstruct snapshot queue on reload if queueIdsRef is empty or doesn't include playId
+    if (queueIdsRef.current.length === 0 || !queueIdsRef.current.includes(playId)) {
+      let ids: string[];
+      if (playScopeGlobal) {
+        ids = catalogEntries.map((e) => e.puzzle.id);
+      } else if (statusFilter === 'saved') {
+        ids = filterSavedPuzzles(savedPuzzles, { opening: openingFilter, sort: sortOrder }).map((p) => p.id);
+      } else {
+        ids = filterPackEntries(catalogEntries, {
+          status: statusFilter,
+          diff: diffFilter,
+          opening: openingFilter,
+          theme: themeFilter,
+          sort: sortOrder,
+          solvedIds,
+          failedIds,
+        }).map((e) => e.puzzle.id);
+      }
+      if (!ids.includes(playId)) {
+        // Keep the requested puzzle at the front on mid-session reload even if just solved under status=unsolved!
+        ids = [playId, ...ids];
+      }
+      queueIdsRef.current = ids;
+    }
+
+    const idx = Math.max(0, queueIdsRef.current.indexOf(playId));
+    setQueueMeta({ index: idx, total: queueIdsRef.current.length });
+
+    if (current?.id !== resolved.id) {
+      loadActivePuzzle(resolved);
+    }
+    // Intentionally scoped to URL/loading transitions so solving doesn't reload the active puzzle
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packLoading, playId, playMode, playScopeGlobal]);
+
+  // === HUB LAUNCH HANDLERS ===
+  const handleChangeFilter = useCallback(
+    (patch: {
+      status?: PuzzleStatusFilter;
+      diff?: DifficultyBucket;
+      opening?: string;
+      theme?: PuzzleTheme | 'all';
+      sort?: PuzzleSortOrder;
+      page?: number;
+    }) => {
+      updateUrlParams(
+        (next) => {
+          if (patch.status !== undefined) next.set('status', patch.status);
+          if (patch.diff !== undefined) next.set('diff', patch.diff);
+          if (patch.opening !== undefined) next.set('opening', patch.opening);
+          if (patch.theme !== undefined) next.set('theme', patch.theme);
+          if (patch.sort !== undefined) next.set('sort', patch.sort);
+          if (patch.page !== undefined) next.set('page', String(patch.page));
+        },
+        { replace: true },
+      );
+    },
+    [updateUrlParams],
+  );
+
+  const handleResetFilters = useCallback(() => {
+    updateUrlParams(
+      (next) => {
+        next.delete('status');
+        next.delete('diff');
+        next.delete('opening');
+        next.delete('theme');
+        next.delete('sort');
+        next.delete('page');
+      },
+      { replace: true },
+    );
+  }, [updateUrlParams]);
+
+  const handleLaunchGlobalSequential = useCallback(
+    (entry: CatalogPackEntry) => {
+      const ids = catalogEntries.map((e) => e.puzzle.id);
+      queueIdsRef.current = ids;
+      recentIdsRef.current.add(entry.puzzle.id);
+      updateUrlParams(
+        (next) => {
+          next.set('play', entry.puzzle.id);
+          next.set('mode', 'sequential');
+          next.set('scope', 'global');
+        },
+        { replace: false },
+      );
+    },
+    [catalogEntries, updateUrlParams],
+  );
+
+  const handleLaunchGlobalRandom = useCallback(() => {
+    const picked = pickAdaptivePuzzle({
+      pool: pack,
+      targetRating: userRating,
+      solvedIds,
+      recentIds: recentIdsRef.current,
+      familyFilter: 'all',
+      themeFilter: 'all',
+    });
+    if (!picked) return;
+    queueIdsRef.current = catalogEntries.map((e) => e.puzzle.id);
+    recentIdsRef.current.add(picked.id);
+    updateUrlParams(
+      (next) => {
+        next.set('play', picked.id);
+        next.set('mode', 'random');
+        next.set('scope', 'global');
+      },
+      { replace: false },
+    );
+  }, [catalogEntries, pack, solvedIds, updateUrlParams, userRating]);
+
+  const handleLaunchRush = useCallback(() => {
+    setRushPhase('idle');
+    setRushConfirmExit(false);
+    updateUrlParams(
+      (next) => {
+        next.delete('play');
+        next.delete('scope');
+        next.set('mode', 'rush');
+      },
+      { replace: false },
+    );
+  }, [updateUrlParams]);
+
+  const handleLaunchFilteredQueue = useCallback(
+    (mode: 'sequential' | 'random', startId?: string) => {
+      let ids: string[];
+      if (statusFilter === 'saved') {
+        ids = filterSavedPuzzles(savedPuzzles, { opening: openingFilter, sort: sortOrder }).map((p) => p.id);
+      } else {
+        ids = filterPackEntries(catalogEntries, {
+          status: statusFilter,
+          diff: diffFilter,
+          opening: openingFilter,
+          theme: themeFilter,
+          sort: sortOrder,
+          solvedIds,
+          failedIds,
+        }).map((e) => e.puzzle.id);
+      }
+      if (ids.length === 0) return;
+
+      queueIdsRef.current = ids;
+      let targetId = startId && ids.includes(startId) ? startId : ids[0];
+
+      if (mode === 'random' && !startId) {
+        const poolItems = ids
+          .map((id) => entryById.get(id)?.puzzle)
+          .filter((p): p is PuzzlePackItem => Boolean(p));
+        if (poolItems.length > 0) {
+          const picked = pickAdaptivePuzzle({
+            pool: poolItems,
+            targetRating: userRating,
+            solvedIds: statusFilter === 'solved' ? new Set() : solvedIds,
+            recentIds: recentIdsRef.current,
+            familyFilter: 'all',
+            themeFilter: 'all',
+          });
+          targetId = picked?.id ?? ids[Math.floor(Math.random() * ids.length)];
+        } else {
+          targetId = ids[Math.floor(Math.random() * ids.length)];
+        }
+      }
+
+      recentIdsRef.current.add(targetId);
+      updateUrlParams(
+        (next) => {
+          next.set('play', targetId);
+          next.set('mode', mode);
+          next.delete('scope');
+        },
+        { replace: false },
+      );
+    },
+    [
+      catalogEntries,
+      diffFilter,
+      entryById,
+      failedIds,
+      openingFilter,
+      savedPuzzles,
+      solvedIds,
+      sortOrder,
+      statusFilter,
+      themeFilter,
+      updateUrlParams,
+      userRating,
+    ],
+  );
+
+  const handleBackToHub = useCallback(() => {
+    if (playMode === 'rush' && rushPhase === 'playing' && !rushConfirmExit) {
+      setRushConfirmExit(true);
+      return;
+    }
+    clearTimers();
+    stockfish.stop();
+    setRushPhase('idle');
+    setRushConfirmExit(false);
+    setQueueCompleted(false);
+    queueIdsRef.current = [];
+    updateUrlParams(
+      (next) => {
+        next.delete('play');
+        next.delete('mode');
+        next.delete('scope');
+      },
+      { replace: true },
+    );
+  }, [clearTimers, playMode, rushConfirmExit, rushPhase, updateUrlParams]);
+
+  // === PUZZLE RUSH TIMER & FLOW ===
   useEffect(() => {
-    if (tab !== 'rush' || rushPhase !== 'playing') return;
+    if (playMode !== 'rush' || rushPhase !== 'playing') return;
     const interval = window.setInterval(() => {
       setRushTimeLeft((prev) => {
         if (prev <= 1) {
@@ -360,9 +705,8 @@ export function PuzzlesPage() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [rushPhase, tab]);
+  }, [playMode, rushPhase]);
 
-  // Save best Rush score on gameover
   useEffect(() => {
     if (rushPhase === 'gameover') {
       void saveRushBestScore(rushScore).then(setBestRushScore);
@@ -375,47 +719,33 @@ export function PuzzlesPage() {
     setRushLives(RUSH_MAX_LIVES);
     setRushScore(0);
     setRushHistory([]);
+    setRushConfirmExit(false);
     setRushPhase('playing');
 
     const first = pickRushPuzzle(pack, 0, rushUsedIdsRef.current);
     if (first) {
       rushUsedIdsRef.current.add(first.id);
-      loadActivePuzzle(packToActive(first));
+      loadActivePuzzle(packToActive(first, entryById.get(first.id)?.catalogNumber));
     }
-  }, [loadActivePuzzle, pack]);
+  }, [entryById, loadActivePuzzle, pack]);
 
   const advanceRushNext = useCallback(
     (nextScore: number) => {
       const next = pickRushPuzzle(pack, nextScore, rushUsedIdsRef.current);
       if (next) {
         rushUsedIdsRef.current.add(next.id);
-        loadActivePuzzle(packToActive(next));
+        loadActivePuzzle(packToActive(next, entryById.get(next.id)?.catalogNumber));
       } else {
         setRushPhase('gameover');
       }
     },
-    [loadActivePuzzle, pack],
+    [entryById, loadActivePuzzle, pack],
   );
 
-  // Unique opening families available for the filter dropdown
-  const availableFamilies = useMemo(() => {
-    const map = new Map<string, string>();
-    const source = tab === 'saved' ? savedPuzzles : pack;
-    for (const p of source) {
-      if (!map.has(p.familyId)) {
-        map.set(p.familyId, p.familyName);
-      }
-    }
-    return Array.from(map.entries()).sort((a, b) =>
-      localizeOpeningName(a[0], a[1], lang).localeCompare(localizeOpeningName(b[0], b[1], lang)),
-    );
-  }, [lang, pack, savedPuzzles, tab]);
-
+  // === SOLVER LOGIC ===
   const expectedUci = current?.solutionMoves[moveStep] ?? '';
-  const totalPlayerMoves = current ? Math.ceil(current.solutionMoves.length / 2) : 1;
-  const currentPlayerMoveNumber = Math.min(totalPlayerMoves, Math.floor(moveStep / 2) + 1);
+  const currentPlayerMoveNumber = Math.floor(moveStep / 2) + 1;
 
-  // Conceptual non-spoiler hint for current puzzle step
   const ideaHint = useMemo(() => {
     if (!current || !expectedUci || !boardFen || status !== 'solving') return null;
     return buildMoveIdeaHint(boardFen, expectedUci, lang);
@@ -431,7 +761,7 @@ export function PuzzlesPage() {
       if (altVerdict) setVerdict(altVerdict);
       void recordActivity('puzzle');
 
-      if (tab === 'rush' && rushPhase === 'playing') {
+      if (playMode === 'rush' && rushPhase === 'playing') {
         const packItem = pack.find((p) => p.id === puzzle.id);
         const nextScore = rushScore + 1;
         setRushScore(nextScore);
@@ -446,19 +776,17 @@ export function PuzzlesPage() {
         return;
       }
 
-      if (tab === 'saved') {
+      if (puzzle.isSavedCollectionItem) {
         const rec = savedPuzzles.find((s) => s.id === puzzle.id);
         if (rec) {
           const nextSolved = rec.solvedCount + 1;
           const nextAttempts = rec.attempts + 1;
-          void db.puzzles.update(rec.id, {
-            solvedCount: nextSolved,
-            attempts: nextAttempts,
-          });
+          void db.puzzles.update(rec.id, { solvedCount: nextSolved, attempts: nextAttempts });
           setSavedPuzzles((prev) =>
             prev.map((p) => (p.id === rec.id ? { ...p, solvedCount: nextSolved, attempts: nextAttempts } : p)),
           );
         }
+        return;
       }
 
       if (fromCourse && courseOpeningId && courseVariationId && courseSide && solvedCleanly) {
@@ -470,7 +798,8 @@ export function PuzzlesPage() {
         });
       }
 
-      if (tab === 'rated' && !eloRecordedForCurrent) {
+      // Fair Elo & Streak rule: re-solving an already-solved puzzle NEVER alters Elo or farms Streak!
+      if (!wasAlreadySolvedOnLoad && !eloRecordedForCurrent) {
         setEloRecordedForCurrent(true);
         if (solvedCleanly) {
           const { newRating, delta } = computePuzzleElo(userRating, puzzle.rating, true);
@@ -479,6 +808,7 @@ export function PuzzlesPage() {
             setUserRating(st.rating);
             setPuzzleStreak(st.streak);
             setSolvedIds(new Set(st.solvedIds));
+            setFailedIds(new Set(st.failedIds));
           });
         } else {
           setRatingDelta(0);
@@ -493,28 +823,33 @@ export function PuzzlesPage() {
       eloRecordedForCurrent,
       fromCourse,
       pack,
+      playMode,
       rushPhase,
       rushScore,
       savedPuzzles,
       schedule,
-      tab,
       userRating,
+      wasAlreadySolvedOnLoad,
     ],
   );
 
-  // Record a rated Elo penalty at most once per puzzle
+  // Record a rated Elo penalty + failed status at most once per unsolved puzzle
   const recordRatedMissOnce = useCallback(
     (puzzle: ActivePuzzle) => {
-      if (tab !== 'rated' || eloRecordedForCurrent) return;
+      if (playMode === 'rush' || puzzle.isSavedCollectionItem || wasAlreadySolvedOnLoad || eloRecordedForCurrent) {
+        return;
+      }
       setEloRecordedForCurrent(true);
       const { newRating, delta } = computePuzzleElo(userRating, puzzle.rating, false);
       setRatingDelta(delta);
       void savePuzzleOutcome({ puzzleId: puzzle.id, solvedCleanly: false, newRating }).then((st) => {
         setUserRating(st.rating);
         setPuzzleStreak(st.streak);
+        setSolvedIds(new Set(st.solvedIds));
+        setFailedIds(new Set(st.failedIds));
       });
     },
-    [eloRecordedForCurrent, tab, userRating],
+    [eloRecordedForCurrent, playMode, userRating, wasAlreadySolvedOnLoad],
   );
 
   // Handle user move on board
@@ -553,10 +888,7 @@ export function PuzzlesPage() {
         });
 
         if (nextStep >= current.solutionMoves.length) {
-          setRatingBadge({
-            square: to,
-            rating: playerMoveRating,
-          });
+          setRatingBadge({ square: to, rating: playerMoveRating });
           finishPuzzleSuccess(current, !hadMistakeOrFullHint);
           return true;
         }
@@ -596,8 +928,8 @@ export function PuzzlesPage() {
         return true;
       }
 
-      // 2. Rush mode: fast check (instant mate wins, otherwise -1 heart & next!)
-      if (tab === 'rush' && rushPhase === 'playing') {
+      // 2. Rush mode: fast check
+      if (playMode === 'rush' && rushPhase === 'playing') {
         if (chess.isCheckmate()) {
           const rushRating: MoveRating = detectTruePieceSacrifice(boardFen, playedUci)
             ? 'brilliant'
@@ -642,7 +974,7 @@ export function PuzzlesPage() {
         return true;
       }
 
-      // 3. Rated / Saved mode: animate move & run Stockfish 19 judge (accepts alt wins, refutes mistakes!)
+      // 3. Standard mode: animate move & run Stockfish 19 judge
       playMoveSound(Boolean(move.captured));
       const epoch = ++epochRef.current;
       setOverrideFen(fenAfter);
@@ -680,7 +1012,6 @@ export function PuzzlesPage() {
             return;
           }
 
-          // Genuine failed attempt -> explain WHY + animate opponent's refutation!
           playErrorSound();
           setHadMistakeOrFullHint(true);
           recordRatedMissOnce(current);
@@ -726,13 +1057,13 @@ export function PuzzlesPage() {
       lang,
       moveStep,
       pack,
+      playMode,
       recordRatedMissOnce,
       rushLives,
       rushPhase,
       rushScore,
       schedule,
       status,
-      tab,
     ],
   );
 
@@ -752,11 +1083,9 @@ export function PuzzlesPage() {
     setStatus('solving');
   }, [clearTimers, history]);
 
-  // Step backward / forward through played puzzle moves (including pre-blunder setup!)
   const handleStepHistory = useCallback(
     (delta: number) => {
       if (status === 'intro' || status === 'checking' || status === 'showing_solution') return;
-      // Pressing Back while reviewing a wrong move acts as instant "Undo wrong move"!
       if (delta < 0 && status === 'reviewing_wrong') {
         handleRetryWrong();
         playMoveSound(false);
@@ -771,9 +1100,9 @@ export function PuzzlesPage() {
     [handleRetryWrong, history, status, viewIdx],
   );
 
-  // Keyboard ArrowLeft / ArrowRight scrubbing through puzzle moves
+  // Keyboard ArrowLeft / ArrowRight scrubbing inside Solver
   useEffect(() => {
-    if (tab === 'rush' && rushPhase === 'playing') return;
+    if (!isSolverView || (playMode === 'rush' && rushPhase === 'playing')) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -787,9 +1116,8 @@ export function PuzzlesPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleStepHistory, rushPhase, tab]);
+  }, [handleStepHistory, isSolverView, playMode, rushPhase]);
 
-  // Play out the remaining solution moves step-by-step with smooth animations!
   const handleShowSolution = () => {
     if (!current || !boardFen) return;
     epochRef.current += 1;
@@ -846,29 +1174,93 @@ export function PuzzlesPage() {
     });
   };
 
-  const handleNext = () => {
-    if (tab === 'saved') {
-      setSavedIdx((prev) => prev + 1);
-    } else if (tab === 'rated') {
-      pickNextRated();
-    }
-  };
+  // Advance to next puzzle inside Solver using `replace: true` (1 Browser Back ALWAYS returns to Hub!)
+  const handleNextInSolver = useCallback(() => {
+    const queue = queueIdsRef.current;
+    if (playMode === 'random') {
+      const poolItems = queue
+        .map((id) => entryById.get(id)?.puzzle)
+        .filter((p): p is PuzzlePackItem => Boolean(p));
 
-  const handleDeleteSaved = async (id: string) => {
-    await db.puzzles.delete(id);
-    setSavedPuzzles((prev) => prev.filter((p) => p.id !== id));
-    setSavedIdx(0);
-  };
+      let nextId: string | null = null;
+      if (poolItems.length > 0) {
+        const picked = pickAdaptivePuzzle({
+          pool: poolItems,
+          targetRating: userRating,
+          solvedIds: statusFilter === 'solved' ? new Set() : solvedIds,
+          recentIds: recentIdsRef.current,
+          familyFilter: 'all',
+          themeFilter: 'all',
+        });
+        nextId = picked?.id ?? null;
+      } else if (queue.length > 1) {
+        const others = queue.filter((id) => id !== current?.id);
+        nextId = others[Math.floor(Math.random() * others.length)] ?? queue[0];
+      }
+
+      if (!nextId) {
+        setQueueCompleted(true);
+        return;
+      }
+      recentIdsRef.current.add(nextId);
+      if (recentIdsRef.current.size > 30) {
+        recentIdsRef.current.clear();
+        recentIdsRef.current.add(nextId);
+      }
+      updateUrlParams(
+        (next) => {
+          next.set('play', nextId!);
+          next.set('mode', 'random');
+        },
+        { replace: true },
+      );
+      return;
+    }
+
+    // Sequential mode over snapshotted queueIdsRef
+    const curIdx = current ? queue.indexOf(current.id) : -1;
+    const nextIdx = curIdx + 1;
+    if (nextIdx >= queue.length) {
+      setQueueCompleted(true);
+      return;
+    }
+    const nextId = queue[nextIdx];
+    recentIdsRef.current.add(nextId);
+    updateUrlParams(
+      (next) => {
+        next.set('play', nextId);
+        next.set('mode', 'sequential');
+      },
+      { replace: true },
+    );
+  }, [current, entryById, playMode, solvedIds, statusFilter, updateUrlParams, userRating]);
+
+  const handleDeleteSaved = useCallback(
+    async (id: string) => {
+      await db.puzzles.delete(id);
+      setSavedPuzzles((prev) => prev.filter((p) => p.id !== id));
+      if (current?.id === id) {
+        const remaining = queueIdsRef.current.filter((qid) => qid !== id);
+        queueIdsRef.current = remaining;
+        if (remaining.length > 0) {
+          updateUrlParams((next) => next.set('play', remaining[0]), { replace: true });
+        } else {
+          handleBackToHub();
+        }
+      }
+    },
+    [current?.id, handleBackToHub, updateUrlParams],
+  );
 
   const isCurrentBookmarked = useMemo(() => {
     if (savedCurrent) return true;
-    if (!current || tab !== 'rated') return false;
+    if (!current || current.isSavedCollectionItem) return false;
     const savedId = `pack-${current.id}`;
     return savedPuzzles.some((p) => p.id === savedId || p.fen === current.fen);
-  }, [current, savedCurrent, savedPuzzles, tab]);
+  }, [current, savedCurrent, savedPuzzles]);
 
   const handleSaveCurrentToMyPuzzles = useCallback(async () => {
-    if (!current || tab !== 'rated') return;
+    if (!current || current.isSavedCollectionItem) return;
     const savedId = `pack-${current.id}`;
     const famDisplay = localizeOpeningName(current.familyId, current.familyName, lang);
     const firstUci = current.solutionMoves[0] ?? '';
@@ -888,34 +1280,36 @@ export function PuzzlesPage() {
       rating: current.rating,
       themes: current.themes,
       source: 'explorer',
-      solvedCount: 0,
+      solvedCount: solvedIds.has(current.id) ? 1 : 0,
       attempts: 0,
       createdAt: Date.now(),
     };
     await db.puzzles.put(record);
     setSavedPuzzles((prev) => [record, ...prev.filter((p) => p.id !== savedId)]);
     setSavedCurrent(true);
-  }, [current, lang, tab]);
+  }, [current, lang, solvedIds]);
 
   const handleReviewMissedFromRush = (item: PuzzlePackItem) => {
-    setTab('rated');
     setRushPhase('idle');
-    loadActivePuzzle(packToActive(item));
+    setRushConfirmExit(false);
+    queueIdsRef.current = catalogEntries.map((e) => e.puzzle.id);
+    updateUrlParams(
+      (next) => {
+        next.set('play', item.id);
+        next.set('mode', 'sequential');
+        next.set('scope', 'global');
+      },
+      { replace: true },
+    );
   };
 
+  // === BOARD COMPUTED VISUALS ===
   const isReviewingPast = history.length > 0 && viewIdx < history.length - 1;
   const viewedEntry = isReviewingPast ? history[viewIdx] : null;
 
-  // Board arrows & hint square (hidden while scrubbing historical moves so old hints don't misalign)
   const arrows: BoardArrow[] = useMemo(() => {
     if (hoverMoveRef) {
-      return [
-        {
-          from: hoverMoveRef.from,
-          to: hoverMoveRef.to,
-          color: getMovePreviewArrowColor(hoverMoveRef),
-        },
-      ];
+      return [{ from: hoverMoveRef.from, to: hoverMoveRef.to, color: getMovePreviewArrowColor(hoverMoveRef) }];
     }
     if (isReviewingPast) return [];
     if (hoverArrow) return [hoverArrow];
@@ -936,6 +1330,7 @@ export function PuzzlesPage() {
     !isReviewingPast && status === 'solving' && hintLevel === 1 && expectedUci.length >= 2
       ? expectedUci.slice(0, 2)
       : null;
+
   const stableBoardFen = viewedEntry ? viewedEntry.fen : (overrideFen ?? boardFen);
   const displayedFen = hoverMoveRef?.fen ?? stableBoardFen;
   const displayedLastMove = hoverMoveRef
@@ -982,10 +1377,89 @@ export function PuzzlesPage() {
     }
     return list;
   }, [current?.side, verdict]);
+
   const missedInRush = useMemo(() => rushHistory.filter((h) => !h.ok), [rushHistory]);
 
+  const solverCoachMood: CoachMood =
+    status === 'solved'
+      ? 'happy'
+      : status === 'reviewing_wrong' || status === 'checking' || hintLevel > 0
+        ? 'thinking'
+        : 'neutral';
+
+  // === LEVEL 1: PUZZLES HUB ===
+  if (!isSolverView) {
+    return (
+      <PuzzleHubView
+        lang={lang}
+        loading={packLoading}
+        entries={catalogEntries}
+        savedPuzzles={savedPuzzles}
+        solvedIds={solvedIds}
+        failedIds={failedIds}
+        userRating={userRating}
+        puzzleStreak={puzzleStreak}
+        bestRushScore={bestRushScore}
+        status={statusFilter}
+        diff={diffFilter}
+        opening={openingFilter}
+        theme={themeFilter}
+        sort={sortOrder}
+        page={pageNum}
+        onChangeFilter={handleChangeFilter}
+        onResetFilters={handleResetFilters}
+        onLaunchGlobalSequential={handleLaunchGlobalSequential}
+        onLaunchGlobalRandom={handleLaunchGlobalRandom}
+        onLaunchRush={handleLaunchRush}
+        onLaunchFilteredQueue={handleLaunchFilteredQueue}
+        onDeleteSaved={(id) => void handleDeleteSaved(id)}
+      />
+    );
+  }
+
+  // === LEVEL 2: FOCUSED PUZZLE SOLVER / RUSH ===
+  const queueLabel =
+    playMode === 'rush'
+      ? `${t.puzzles.rush} · 3 ${lang === 'en' ? 'min' : lang === 'uk' ? 'хв' : 'мин'}`
+      : playMode === 'random'
+        ? current?.catalogNumber
+          ? `${lang === 'ru' ? 'Случайная' : lang === 'uk' ? 'Випадкова' : 'Random'} · #${current.catalogNumber}`
+          : lang === 'ru'
+            ? 'Случайная'
+            : lang === 'uk'
+              ? 'Випадкова'
+              : 'Random'
+        : current?.catalogNumber
+          ? `#${current.catalogNumber} · ${queueMeta.index + 1} / ${Math.max(1, queueMeta.total)}`
+          : `${queueMeta.index + 1} / ${Math.max(1, queueMeta.total)}`;
+
   return (
-    <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
+    <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-3.5 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
+      {/* Compact Mobile Top Bar (< lg) so board sits high above the fold */}
+      <div className="flex items-center justify-between gap-2 lg:hidden">
+        <button
+          type="button"
+          onClick={handleBackToHub}
+          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#242934] px-3 text-xs font-black text-[#dce4f0]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 text-[#4aa3ff]" />
+          <span>{lang === 'ru' ? 'Список' : lang === 'uk' ? 'Список' : 'Puzzles'}</span>
+        </button>
+
+        <span className="truncate font-mono text-xs font-black text-[#cbd5e1]">{queueLabel}</span>
+
+        <div className="flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-xl bg-[#242934] px-2.5 py-1.5 font-mono text-xs font-black text-[#4aa3ff]">
+            <Trophy className="h-3.5 w-3.5" />
+            <span>{userRating}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-xl bg-[#242934] px-2 py-1.5 font-mono text-xs font-black text-[#ffa459]">
+            <Flame className="h-3.5 w-3.5 fill-current" />
+            <span>{puzzleStreak}</span>
+          </span>
+        </div>
+      </div>
+
       {/* LEFT: Full-Scale Chess.com Animated Board */}
       <div className="flex w-full shrink-0 justify-center lg:w-auto">
         <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-92px),calc(100vw-650px),740px)] lg:max-w-none">
@@ -994,9 +1468,10 @@ export function PuzzlesPage() {
             orientation={current?.side ?? 'white'}
             interactive={
               Boolean(current) &&
+              !queueCompleted &&
               status === 'solving' &&
               !isReviewingPast &&
-              (tab !== 'rush' || rushPhase === 'playing')
+              (playMode !== 'rush' || rushPhase === 'playing')
             }
             lastMove={displayedLastMove}
             moveRating={displayedRatingBadge}
@@ -1007,36 +1482,25 @@ export function PuzzlesPage() {
         </div>
       </div>
 
-      {/* RIGHT: Tall Puzzle Inspector Panel */}
-      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),780px)] lg:min-w-[390px] lg:max-w-[530px]">
-        {/* Header + Adaptive Elo Rating & Streak */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4aa3ff] shadow-[0_3px_0_#2573c4]">
-              <Puzzle className="h-5 w-5 text-white" strokeWidth={2.5} />
-            </span>
-            <h1 className="text-xl font-black tracking-tight text-white">{t.puzzles.title}</h1>
+      {/* RIGHT: Clean, Focused Solver Panel (Zero embedded tabs/filter clutter!) */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-4 shadow-[0_8px_24px_rgba(0,0,0,0.35)] sm:p-5 lg:h-[min(calc(100vh-36px),780px)] lg:min-w-[390px] lg:max-w-[530px]">
+        {/* Desktop Header: Back to Hub + Queue Context + Elo & Streak */}
+        <div className="hidden items-center justify-between gap-2 border-b border-white/8 pb-3 lg:flex">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleBackToHub}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-[#4aa3ff]" />
+              <span>{lang === 'ru' ? 'К списку' : lang === 'uk' ? 'До списку' : 'All Puzzles'}</span>
+            </button>
+            <span className="truncate font-mono text-xs font-black text-[#98a4b8]">{queueLabel}</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {fromCourse && courseOpeningId && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    `/opening/${encodeURIComponent(courseOpeningId)}?side=${courseSide || 'white'}${
-                      courseVariationId ? `&variation=${encodeURIComponent(courseVariationId)}` : ''
-                    }`,
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
-              >
-                <BookOpen className="h-4 w-4 text-[#81b64c]" />
-                <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
-              </button>
-            )}
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-1.5 font-mono text-sm font-black text-[#4aa3ff]">
-              <Trophy className="h-4 w-4" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 font-mono text-sm font-black text-[#4aa3ff]">
+              <Trophy className="h-3.5 w-3.5" />
               <span>{userRating}</span>
               {ratingDelta !== null && ratingDelta !== 0 && (
                 <span className={ratingDelta > 0 ? 'text-[#81b64c]' : 'text-[#fa412d]'}>
@@ -1044,51 +1508,52 @@ export function PuzzlesPage() {
                 </span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-sm font-black text-[#ffa459]">
-              <Flame className="h-4 w-4 fill-current" />
+            <span className="inline-flex items-center gap-1 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 font-mono text-sm font-black text-[#ffa459]">
+              <Flame className="h-3.5 w-3.5 fill-current" />
               <span>{puzzleStreak}</span>
             </span>
           </div>
         </div>
 
-        {/* 3-Mode Tab Switcher: Puzzles | Rush | Saved */}
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#181b22] p-1">
-          {(
-            [
-              { id: 'rated', label: `${t.puzzles.curated} (${pack.length})`, activeBg: 'bg-[#4aa3ff]' },
-              { id: 'rush', label: t.puzzles.rush, activeBg: 'bg-[#ffa459]' },
-              { id: 'saved', label: `${t.puzzles.saved} (${savedPuzzles.length})`, activeBg: 'bg-[#26c2a3]' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                clearTimers();
-                setTab(item.id);
-                if (item.id === 'rush') {
-                  setRushPhase('idle');
-                }
-              }}
-              className={`rounded-lg py-2 text-[13px] font-black transition ${
-                tab === item.id ? `${item.activeBg} text-white` : 'text-[#98a4b8] hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        {/* Rush Mid-Run Exit Confirmation Guard */}
+        {playMode === 'rush' && rushConfirmExit && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#362226] px-3.5 py-2.5 text-xs font-bold text-[#ffd2cc]">
+            <span>
+              {lang === 'ru'
+                ? 'Завершить текущий Штурм и выйти?'
+                : lang === 'uk'
+                  ? 'Завершити поточний Штурм і вийти?'
+                  : 'Exit current Puzzle Rush?'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRushConfirmExit(false)}
+                className="rounded-lg bg-[#242934] px-2.5 py-1 text-xs font-black text-white hover:bg-[#2e3442]"
+              >
+                {lang === 'ru' ? 'Остаться' : lang === 'uk' ? 'Залишитись' : 'Stay'}
+              </button>
+              <button
+                type="button"
+                onClick={handleBackToHub}
+                className="rounded-lg bg-[#fa412d] px-2.5 py-1 text-xs font-black text-white hover:bg-[#e53724]"
+              >
+                {lang === 'ru' ? 'Выйти' : lang === 'uk' ? 'Вийти' : 'Exit'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* === MODE: PUZZLE RUSH === */}
-        {tab === 'rush' ? (
+        {playMode === 'rush' ? (
           rushPhase === 'idle' ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-5 rounded-2xl bg-[#1b1f27] p-6 text-center">
-              <span className="flex h-20 w-20 items-center justify-center rounded-3xl bg-[#ffa459] shadow-[0_5px_0_#c46c22]">
-                <Zap className="h-10 w-10 fill-white text-white" />
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#ffa459] shadow-[0_4px_0_#c46c22]">
+                <Zap className="h-8 w-8 fill-white text-white" />
               </span>
               <div>
                 <h2 className="text-2xl font-black text-white">{t.puzzles.rushTitle}</h2>
-                <p className="mt-2 max-w-xs text-sm font-bold text-[#98a4b8]">{t.puzzles.rushDesc}</p>
+                <p className="mt-2 max-w-xs text-sm font-medium text-[#98a4b8]">{t.puzzles.rushDesc}</p>
               </div>
               {bestRushScore > 0 && (
                 <span className="inline-flex items-center gap-2 rounded-xl bg-[#242934] px-4 py-2 text-sm font-black text-[#f7c631]">
@@ -1153,14 +1618,23 @@ export function PuzzlesPage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={startRush}
-                className="btn-tactile btn-green mt-auto flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
-              >
-                <Zap className="h-5 w-5 fill-current" />
-                <span>{t.puzzles.rushPlayAgain}</span>
-              </button>
+              <div className="mt-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleBackToHub}
+                  className="btn-tactile btn-slate rounded-xl px-4 py-3.5 text-sm font-black"
+                >
+                  {lang === 'ru' ? 'К списку' : lang === 'uk' ? 'До списку' : 'Catalog'}
+                </button>
+                <button
+                  type="button"
+                  onClick={startRush}
+                  className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
+                >
+                  <Zap className="h-5 w-5 fill-current" />
+                  <span>{t.puzzles.rushPlayAgain}</span>
+                </button>
+              </div>
             </div>
           ) : (
             /* RUSH PLAYING HUD */
@@ -1200,7 +1674,7 @@ export function PuzzlesPage() {
                       {localizeOpeningName(current.familyId, current.familyName, lang)}
                     </span>
                     <span className="rounded-lg bg-[#242934] px-2 py-0.5 font-mono text-xs font-black text-[#98a4b8]">
-                      {current.rating}
+                      ★ {current.rating}
                     </span>
                   </div>
 
@@ -1208,9 +1682,16 @@ export function PuzzlesPage() {
                     {current.side === 'white' ? t.puzzles.solvePromptWhite : t.puzzles.solvePromptBlack}
                   </p>
 
-                  {totalPlayerMoves > 1 && (
-                    <span className="rounded-lg bg-[#242934] px-3 py-1 text-xs font-black text-[#98a4b8]">
-                      {t.puzzles.stepLabel} {currentPlayerMoveNumber} / {totalPlayerMoves}
+                  {moveStep >= 2 && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#223225] px-3 py-1 text-xs font-black text-[#b0ec74]">
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      <span>
+                        {lang === 'ru'
+                          ? `Продолжай (ход ${currentPlayerMoveNumber})`
+                          : lang === 'uk'
+                            ? `Продовжуй (хід ${currentPlayerMoveNumber})`
+                            : `Keep going (move ${currentPlayerMoveNumber})`}
+                      </span>
                     </span>
                   )}
 
@@ -1229,336 +1710,141 @@ export function PuzzlesPage() {
               )}
             </div>
           )
-        ) : (
-          /* === MODES: RATED ADAPTIVE PUZZLES & SAVED PUZZLES === */
-          <>
-            {/* Mobile Compact Filter Toggle Bar (< lg) */}
-            {(tab === 'rated' || savedPuzzles.length > 0) && (
+        ) : queueCompleted ? (
+          /* === QUEUE COMPLETED CELEBRATION PANEL === */
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl bg-[#1b1f27] p-6 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
+              <Trophy className="h-8 w-8 text-white" />
+            </span>
+            <div>
+              <h2 className="text-2xl font-black text-white">
+                {lang === 'ru'
+                  ? 'Подборка завершена!'
+                  : lang === 'uk'
+                    ? 'Добірку завершено!'
+                    : 'Set Completed!'}
+              </h2>
+              <p className="mt-1 text-sm font-medium text-[#98a4b8]">
+                {lang === 'ru'
+                  ? `Пройдено задач в этой очереди: ${queueMeta.total}`
+                  : lang === 'uk'
+                    ? `Пройдено задач у цій черзі: ${queueMeta.total}`
+                    : `Finished all ${queueMeta.total} puzzles in this queue`}
+              </p>
+            </div>
+            <div className="mt-2 flex w-full flex-col gap-2.5 sm:flex-row">
               <button
                 type="button"
-                onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[#181b22] px-3 py-2 text-left text-xs font-extrabold text-[#cbd5e1] lg:hidden"
+                onClick={handleBackToHub}
+                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
               >
-                <span className="min-w-0 truncate">
-                  {familyFilter === 'all'
-                    ? t.puzzles.filterAll
-                    : localizeOpeningName(
-                        familyFilter,
-                        availableFamilies.find(([id]) => id === familyFilter)?.[1] ?? familyFilter,
-                        lang,
-                      )}
-                  {tab === 'rated' && (
-                    <span className="text-[#8d99ae]">
-                      {' · '}
-                      {themeFilter === 'all' ? t.puzzles.filterAllThemes : t.puzzles.themes[themeFilter]}
-                    </span>
-                  )}
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#262c38] px-2 py-1 text-[11px] font-black text-white">
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>
-                    {mobileFiltersOpen
-                      ? lang === 'ru'
-                        ? 'Скрыть'
-                        : lang === 'uk'
-                          ? 'Сховати'
-                          : 'Hide'
-                      : lang === 'ru'
-                        ? 'Фильтры'
-                        : lang === 'uk'
-                          ? 'Фільтри'
-                          : 'Filters'}
+                <ArrowLeft className="h-4 w-4" />
+                <span>{lang === 'ru' ? 'К списку задач' : lang === 'uk' ? 'До списку задач' : 'Back to Catalog'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLaunchGlobalRandom}
+                className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black"
+              >
+                <Shuffle className="h-4 w-4 text-[#4aa3ff]" />
+                <span>{lang === 'ru' ? 'Случайная' : lang === 'uk' ? 'Випадкова' : 'Random'}</span>
+              </button>
+            </div>
+          </div>
+        ) : !current ? (
+          <div className="flex flex-1 items-center justify-center rounded-2xl bg-[#1b1f27]">
+            <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#4aa3ff]/25 border-t-[#4aa3ff]" />
+          </div>
+        ) : (
+          /* === FOCUSED PUZZLE SOLVER BODY === */
+          <>
+            {/* Zero-Spoiler Metadata Bar */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0]">
+                  <SideIcon side={current.side} size="sm" />
+                  <span className="truncate">
+                    {localizeOpeningName(current.familyId, current.familyName, lang)}
                   </span>
                 </span>
-              </button>
-            )}
-
-            {/* Opening & Theme Filters (collapsible on mobile, always shown on desktop) */}
-            {(tab === 'rated' || savedPuzzles.length > 0) && (
-              <div
-                className={`${mobileFiltersOpen ? 'grid' : 'hidden'} gap-2 lg:grid ${
-                  tab === 'rated' ? 'grid-cols-2' : 'grid-cols-1'
-                }`}
-              >
-                <CustomSelect
-                  value={familyFilter}
-                  onChange={(val) => {
-                    setFamilyFilter(val);
-                    setSavedIdx(0);
-                  }}
-                  ariaLabel={t.puzzles.filterAll}
-                  accent="blue"
-                  searchable={availableFamilies.length > 8}
-                  searchPlaceholder={t.library.searchPlaceholder}
-                  options={[
-                    { value: 'all', label: t.puzzles.filterAll },
-                    ...availableFamilies.map(([id, name]) => ({
-                      value: id,
-                      label: localizeOpeningName(id, name, lang),
-                      searchText: getAllOpeningNameAliases(id, name),
-                    })),
-                  ]}
-                />
-
-                {tab === 'rated' && (
-                  <CustomSelect
-                    value={themeFilter}
-                    onChange={(val) => setThemeFilter(val as PuzzleTheme | 'all')}
-                    ariaLabel={t.puzzles.filterAllThemes}
-                    accent="blue"
-                    searchable={false}
-                    options={[
-                      { value: 'all', label: t.puzzles.filterAllThemes },
-                      ...ALL_THEMES.map((th) => ({
-                        value: th,
-                        label: t.puzzles.themes[th],
-                      })),
-                    ]}
-                  />
+                <span className="rounded-lg bg-[#1b1f27] px-2 py-1.5 font-mono text-xs font-black text-[#98a4b8]">
+                  ★ {current.rating}
+                </span>
+                {wasAlreadySolvedOnLoad && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#223225] px-2 py-1.5 text-[11px] font-black text-[#b0ec74]"
+                    title={
+                      lang === 'ru'
+                        ? 'Повторное решение не меняет рейтинг и серию'
+                        : lang === 'uk'
+                          ? 'Повторне розв’язання не змінює рейтинг і серію'
+                          : 'Re-solving does not alter Elo or streak'
+                    }
+                  >
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                    <span>{lang === 'ru' ? 'Повтор' : lang === 'uk' ? 'Повтор' : 'Review'}</span>
+                  </span>
                 )}
               </div>
-            )}
 
-            {packLoading ? (
-              <div className="flex flex-1 items-center justify-center rounded-2xl bg-[#1b1f27]">
-                <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#4aa3ff]/25 border-t-[#4aa3ff]" />
-              </div>
-            ) : !current ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl bg-[#1b1f27] p-6 text-center">
-                {tab === 'saved' ? (
-                  <>
-                    <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#2e261f] text-[#ffa459]">
-                      <BookmarkPlus className="h-7 w-7" strokeWidth={2.4} />
-                    </span>
-                    <div className="max-w-xs space-y-1.5">
-                      <h2 className="text-lg font-black text-white">
-                        {lang === 'ru'
-                          ? 'Личная коллекция пуста'
-                          : lang === 'uk'
-                            ? 'Особиста колекція порожня'
-                            : 'No saved puzzles yet'}
-                      </h2>
-                      <p className="text-[13.5px] font-bold leading-snug text-[#98a4b8]">
-                        {lang === 'ru'
-                          ? 'Нажимай оранжевую кнопку закладки «В мои» в Задачках, Дереве или после ошибки в Тренировке — позиция сохранится сюда.'
-                          : lang === 'uk'
-                            ? 'Натискай помаранчеву кнопку закладки «У мої» у Задачах, Дереві або після помилки у Тренуванні — позиція збережеться сюди.'
-                            : 'Tap the orange Bookmark button in Puzzles, Tree, or after a mistake in Trainer to save positions here for review.'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setTab('rated')}
-                        className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
-                      >
-                        <Puzzle className="h-4 w-4" />
-                        <span>
-                          {t.puzzles.curated} ({pack.length})
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/explore/start')}
-                        className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-black"
-                      >
-                        <GitBranch className="h-4 w-4 text-[#26c2a3]" />
-                        <span>{t.nav.explorer}</span>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <Puzzle className="h-12 w-12 text-[#4aa3ff]/50" />
-                    <p className="max-w-xs text-sm font-extrabold text-[#98a4b8]">{t.puzzles.emptyFilter}</p>
-                    {(familyFilter !== 'all' || themeFilter !== 'all') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFamilyFilter('all');
-                          setThemeFilter('all');
-                        }}
-                        className="btn-tactile btn-green rounded-xl px-4 py-2 text-sm font-black"
-                      >
-                        {t.library.clearFilters}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : (
-              <>
-                {/* Puzzle Metadata Header (NO spoilers in title!) */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b1f27] px-3 py-1.5 text-xs font-black text-[#dce4f0]">
-                      <SideIcon side={current.side} size="sm" />
-                      <span>{localizeOpeningName(current.familyId, current.familyName, lang)}</span>
-                    </span>
-                    <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1.5 font-mono text-xs font-black text-[#98a4b8]">
-                      ★ {current.rating}
-                    </span>
-                    {totalPlayerMoves > 1 && (
-                      <span className="rounded-lg bg-[#4aa3ff]/18 px-2.5 py-1.5 text-xs font-black text-[#8dc7ff]">
-                        {t.puzzles.stepLabel} {currentPlayerMoveNumber} / {totalPlayerMoves}
-                      </span>
-                    )}
-                  </div>
-
-                  {tab === 'rated' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveCurrentToMyPuzzles()}
-                      disabled={isCurrentBookmarked}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
-                        isCurrentBookmarked
-                          ? 'bg-[#223225] text-[#b0ec74]'
-                          : 'bg-[#2e3442] text-[#dce4f0] hover:bg-[#384052] hover:text-white'
-                      }`}
-                      title={isCurrentBookmarked ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
-                    >
-                      {isCurrentBookmarked ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />
-                      ) : (
-                        <BookmarkPlus className="h-3.5 w-3.5 shrink-0 text-[#ffa459]" strokeWidth={2.5} />
-                      )}
-                      <span className="whitespace-nowrap">
-                        {isCurrentBookmarked
-                          ? lang === 'ru'
-                            ? 'В моих'
-                            : lang === 'uk'
-                              ? 'У моїх'
-                              : 'Saved'
-                          : lang === 'ru'
-                            ? 'В мои'
-                            : lang === 'uk'
-                              ? 'У мої'
-                              : 'Save'}
-                      </span>
-                    </button>
+              {!current.isSavedCollectionItem ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveCurrentToMyPuzzles()}
+                  disabled={isCurrentBookmarked}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-black transition ${
+                    isCurrentBookmarked
+                      ? 'bg-[#223225] text-[#b0ec74]'
+                      : 'bg-[#2e3442] text-[#dce4f0] hover:bg-[#384052] hover:text-white'
+                  }`}
+                  title={isCurrentBookmarked ? t.explorer.savedPuzzle : t.explorer.savePuzzle}
+                >
+                  {isCurrentBookmarked ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />
+                  ) : (
+                    <BookmarkPlus className="h-3.5 w-3.5 shrink-0 text-[#ffa459]" strokeWidth={2.5} />
                   )}
+                  <span className="whitespace-nowrap">
+                    {isCurrentBookmarked
+                      ? lang === 'ru'
+                        ? 'В моих'
+                        : lang === 'uk'
+                          ? 'У моїх'
+                          : 'Saved'
+                      : lang === 'ru'
+                        ? 'В мои'
+                        : lang === 'uk'
+                          ? 'У мої'
+                          : 'Save'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteSaved(current.id)}
+                  className="rounded-xl bg-[#2e3442] p-2 text-[#98a4b8] hover:bg-[#fa412d]/20 hover:text-[#fa412d]"
+                  title={t.puzzles.deletePuzzle}
+                  aria-label={t.puzzles.deletePuzzle}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
 
-                  {tab === 'saved' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteSaved(current.id)}
-                      className="rounded-xl bg-[#2e3442] p-2 text-[#98a4b8] hover:bg-[#fa412d]/20 hover:text-[#fa412d]"
-                      title={t.puzzles.deletePuzzle}
-                      aria-label={t.puzzles.deletePuzzle}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
+            {/* Warm Coach Solving / Feedback Card (Replaces empty dark void!) */}
+            <div className="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-4 sm:p-5">
+              {status === 'checking' ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
+                  <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#4aa3ff]/25 border-t-[#4aa3ff]" />
+                  <p className="text-sm font-black text-[#c8d2e3]">{t.puzzles.checkingMove}</p>
                 </div>
-
-                {/* Main Feedback / Solving Card */}
-                <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl bg-[#1b1f27] p-5">
-                  {status === 'checking' ? (
-                    <div className="flex flex-col items-center gap-3 text-center">
-                      <span className="h-10 w-10 animate-spin rounded-full border-4 border-[#4aa3ff]/25 border-t-[#4aa3ff]" />
-                      <p className="text-base font-black text-[#c8d2e3]">{t.puzzles.checkingMove}</p>
-                    </div>
-                  ) : status === 'reviewing_wrong' && verdict?.kind === 'wrong_refuted' ? (
-                    /* CHESS.COM WRONG MOVE + ANIMATED REFUTATION CARD */
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-start gap-3">
-                        <MoveRatingBadge rating={verdict.rating} size="lg" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="truncate text-[16px] font-black text-white">
-                              <RichChessText
-                                text={verdict.headline}
-                                theme="dark"
-                                boardFen={boardFen}
-                                interactiveMoves={puzzleInteractiveMoves}
-                                onHoverMove={setHoverMoveRef}
-                              />
-                            </h3>
-                            <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
-                              {verdict.evalText}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-[14px] font-bold leading-snug text-[#cbd5e1]">
-                            <RichChessText
-                              text={verdict.message}
-                              theme="dark"
-                              boardFen={boardFen}
-                              interactiveMoves={puzzleInteractiveMoves}
-                              onHoverMove={setHoverMoveRef}
-                            />
-                          </p>
-                        </div>
-                      </div>
-
-                      {verdict.refutationUci && (
-                        <div
-                          className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-black transition ${
-                            refutationShown ? 'bg-[#362226] text-[#ffb3aa]' : 'bg-[#242934] text-[#98a4b8]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 shrink-0 text-[#fa412d]" />
-                            <span>{t.puzzles.opponentReplies}:</span>
-                          </span>
-                          <InlineMovePill
-                            fen={verdict.fenAfter}
-                            uci={verdict.refutationUci}
-                            lang={lang}
-                            tone="danger"
-                            pinned={
-                              refutationArrow?.from === verdict.refutationUci.slice(0, 2) &&
-                              refutationArrow?.to === verdict.refutationUci.slice(2, 4)
-                            }
-                            onHoverMove={(m) => {
-                              if (!m) {
-                                suppressHoverRef.current = false;
-                                setHoverArrow(null);
-                                return;
-                              }
-                              if (suppressHoverRef.current) return;
-                              setHoverArrow({ from: m.from, to: m.to, color: 'rgba(250, 65, 45, 0.92)' });
-                            }}
-                            onTogglePin={(from, to) =>
-                              setRefutationArrow((prev) => {
-                                if (prev && prev.from === from && prev.to === to) {
-                                  suppressHoverRef.current = true;
-                                  setHoverArrow(null);
-                                  return null;
-                                }
-                                suppressHoverRef.current = false;
-                                return { from, to, color: 'rgba(250, 65, 45, 0.92)' };
-                              })
-                            }
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={handleRetryWrong}
-                          className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
-                        >
-                          <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.6} />
-                          <span>{t.puzzles.retryMove}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleShowSolution}
-                          className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-black"
-                        >
-                          <Eye className="h-4 w-4 shrink-0 text-[#f7c631]" />
-                          <span>{t.puzzles.showSolution}</span>
-                        </button>
-                      </div>
-                    </div>
-                  ) : status === 'solved' ? (
-                    <div className="flex flex-col items-center gap-3 text-center">
-                      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#26c2a3] shadow-[0_4px_0_#188c75]">
-                        <CheckCircle2 className="h-9 w-9 text-white" />
-                      </span>
-                      <p className="text-2xl font-black text-[#58ebd0]">
-                        {verdict?.kind === 'alternative_winning' ? (
+              ) : status === 'reviewing_wrong' && verdict?.kind === 'wrong_refuted' ? (
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-start gap-3">
+                    <MoveRatingBadge rating={verdict.rating} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="truncate text-[16px] font-black text-white">
                           <RichChessText
                             text={verdict.headline}
                             theme="dark"
@@ -1566,227 +1852,344 @@ export function PuzzlesPage() {
                             interactiveMoves={puzzleInteractiveMoves}
                             onHoverMove={setHoverMoveRef}
                           />
-                        ) : (
-                          t.puzzles.solved
-                        )}
+                        </h3>
+                        <span className="shrink-0 rounded-md bg-[#2e3442] px-2 py-0.5 font-mono text-xs font-black text-white">
+                          {verdict.evalText}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[14px] font-medium leading-snug text-[#cbd5e1]">
+                        <RichChessText
+                          text={verdict.message}
+                          theme="dark"
+                          boardFen={boardFen}
+                          interactiveMoves={puzzleInteractiveMoves}
+                          onHoverMove={setHoverMoveRef}
+                        />
                       </p>
-                      {verdict?.kind === 'alternative_winning' && (
-                        <p className="max-w-xs text-sm font-bold text-[#c8d2e3]">
-                          <RichChessText
-                            text={verdict.message}
-                            theme="dark"
-                            boardFen={boardFen}
-                            interactiveMoves={puzzleInteractiveMoves}
-                            onHoverMove={setHoverMoveRef}
-                          />
-                        </p>
-                      )}
-                      {/* Reveal theme tags ONLY after solving (no spoilers before!) */}
-                      {current.themes.length > 0 && (
-                        <div className="flex flex-wrap justify-center gap-1.5">
-                          {current.themes.map((th) => (
-                            <span
-                              key={th}
-                              className="rounded-lg bg-[#242934] px-2.5 py-1 text-xs font-extrabold text-[#c8d2e3]"
-                            >
-                              {t.puzzles.themes[th]}
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
-                  ) : (
-                    /* SOLVING PROMPT (No title spoilers!) */
-                    <div className="flex flex-col items-center gap-3 text-center">
-                      {isReviewingPast ? (
-                        <>
-                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#242934] px-3 py-1 text-xs font-black text-[#dce4f0]">
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                            <span>
-                              {lang === 'ru'
-                                ? 'Просмотр хода'
-                                : lang === 'uk'
-                                  ? 'Перегляд ходу'
-                                  : 'Viewing earlier move'}
-                            </span>
-                          </span>
-                          <p className="text-base font-extrabold text-[#cbd5e1]">
-                            {lang === 'ru'
-                              ? 'Вернись к текущей позиции, чтобы сделать ход.'
-                              : lang === 'uk'
-                                ? 'Повернись до поточної позиції, щоб зробити хід.'
-                                : 'Return to the current position to play your move.'}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setViewIdx(history.length - 1)}
-                            className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black"
-                          >
-                            <span>
-                              {lang === 'ru'
-                                ? 'К текущей позиции'
-                                : lang === 'uk'
-                                  ? 'До поточної позиції'
-                                  : 'Jump to live'}
-                            </span>
-                            <ChevronRight className="h-4 w-4" strokeWidth={2.8} />
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#4aa3ff] shadow-[0_4px_0_#2573c4]">
-                            <Puzzle className="h-7 w-7 text-white" />
-                          </span>
-                          {moveStep >= 2 && (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-[#223225] px-2.5 py-1 text-xs font-black text-[#b0ec74]">
-                              <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                              <span>
-                                {lang === 'ru'
-                                  ? 'Отлично! Продолжай'
-                                  : lang === 'uk'
-                                    ? 'Чудово! Продовжуй'
-                                    : 'Nice! Keep going'}
-                              </span>
-                            </span>
-                          )}
-                          <p className="text-xl font-black text-white">
-                            {current.side === 'white' ? t.puzzles.solvePromptWhite : t.puzzles.solvePromptBlack}
-                          </p>
-                          {tab === 'saved' && current.title && (
-                            <p className="text-xs font-extrabold text-[#98a4b8]">
-                              {localizePuzzleTitle(current.id, current.title, lang)}
-                            </p>
-                          )}
-                          {hintLevel >= 1 && ideaHint && (
-                            <div className="mt-1 rounded-xl bg-[#332d1e] px-4 py-2.5 text-sm font-bold text-[#f7d875]">
-                              {hintLevel === 1 ? ideaHint.idea : ideaHint.pieceNudge}
-                            </div>
-                          )}
-                        </>
-                      )}
+                  </div>
+
+                  {verdict.refutationUci && (
+                    <div
+                      className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-black transition ${
+                        refutationShown ? 'bg-[#362226] text-[#ffb3aa]' : 'bg-[#242934] text-[#98a4b8]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-[#fa412d]" />
+                        <span>{t.puzzles.opponentReplies}:</span>
+                      </span>
+                      <InlineMovePill
+                        fen={verdict.fenAfter}
+                        uci={verdict.refutationUci}
+                        lang={lang}
+                        tone="danger"
+                        pinned={
+                          refutationArrow?.from === verdict.refutationUci.slice(0, 2) &&
+                          refutationArrow?.to === verdict.refutationUci.slice(2, 4)
+                        }
+                        onHoverMove={(m) => {
+                          if (!m) {
+                            suppressHoverRef.current = false;
+                            setHoverArrow(null);
+                            return;
+                          }
+                          if (suppressHoverRef.current) return;
+                          setHoverArrow({ from: m.from, to: m.to, color: 'rgba(250, 65, 45, 0.92)' });
+                        }}
+                        onTogglePin={(from, to) =>
+                          setRefutationArrow((prev) => {
+                            if (prev && prev.from === from && prev.to === to) {
+                              suppressHoverRef.current = true;
+                              setHoverArrow(null);
+                              return null;
+                            }
+                            suppressHoverRef.current = false;
+                            return { from, to, color: 'rgba(250, 65, 45, 0.92)' };
+                          })
+                        }
+                      />
                     </div>
                   )}
-                </div>
 
-                {/* Interactive Move History Tape & Step Back/Forward Controls */}
-                {history.length > 0 && (
-                  <div className="flex items-center gap-1.5 rounded-xl bg-[#181b22] p-1.5">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => handleStepHistory(-1)}
-                      disabled={viewIdx <= 0 && status !== 'reviewing_wrong'}
-                      title={`${t.explorer.prev} (←)`}
-                      aria-label={t.explorer.prev}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#262c38] text-[#dce4f0] transition hover:bg-[#323949] hover:text-white disabled:opacity-35"
+                      onClick={handleRetryWrong}
+                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-black"
                     >
-                      <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.8} />
+                      <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.6} />
+                      <span>{t.puzzles.retryMove}</span>
                     </button>
-
-                    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
-                      {history.map((entry, idx) => {
-                        const isSelected = idx === viewIdx && status !== 'reviewing_wrong';
-                        return (
-                          <button
-                            key={`${idx}-${entry.san ?? 'start'}`}
-                            type="button"
-                            onClick={() => {
-                              if (status === 'reviewing_wrong') handleRetryWrong();
-                              setViewIdx(idx);
-                              playMoveSound(Boolean(entry.san?.includes('x')));
-                            }}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold transition ${
-                              isSelected
-                                ? 'bg-[#3c4557] text-white ring-2 ring-white/75'
-                                : entry.isBlunderIntro
-                                  ? 'bg-[#2a2730] text-[#e2d4c8] hover:bg-[#36313d]'
-                                  : 'bg-[#262c38] text-[#cbd5e1] hover:bg-[#323949]'
-                            }`}
-                          >
-                            <span>
-                              {entry.san ??
-                                (lang === 'ru' ? 'До' : lang === 'uk' ? 'До' : 'Start')}
-                            </span>
-                            {entry.rating && <MoveRatingBadge rating={entry.rating} size="xs" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-
                     <button
                       type="button"
-                      onClick={() => handleStepHistory(1)}
-                      disabled={viewIdx >= history.length - 1 || status === 'reviewing_wrong'}
-                      title={`${t.explorer.next} (→)`}
-                      aria-label={t.explorer.next}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#262c38] text-[#dce4f0] transition hover:bg-[#323949] hover:text-white disabled:opacity-35"
+                      onClick={handleShowSolution}
+                      className="btn-tactile btn-slate flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-black"
                     >
-                      <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                      <Eye className="h-4 w-4 shrink-0 text-[#f7c631]" />
+                      <span>{t.puzzles.showSolution}</span>
                     </button>
                   </div>
-                )}
-
-                {/* Bottom Controls */}
-                <div className="flex gap-2.5">
-                  {status === 'solved' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/explore/${current.familyId}`)}
-                        className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
-                      >
-                        <GitBranch className="h-4.5 w-4.5 text-[#26c2a3]" />
-                        <span>{t.puzzles.openInExplorer}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
-                      >
-                        <span>{t.puzzles.nextPuzzle}</span>
-                        <ArrowRight className="h-5 w-5" strokeWidth={2.8} />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={status !== 'solving' || hintLevel === 2 || isReviewingPast}
-                        onClick={handleProgressiveHint}
-                        className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black disabled:opacity-45"
-                      >
-                        <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
-                        <span>
-                          {hintLevel === 0
-                            ? t.puzzles.hintPiece
-                            : hintLevel === 1
-                              ? t.puzzles.hintMove
-                              : t.puzzles.showHint}
-                        </span>
-                      </button>
-                      {status !== 'reviewing_wrong' && (
-                        <button
-                          type="button"
-                          disabled={status === 'showing_solution'}
-                          onClick={handleShowSolution}
-                          className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-3 text-sm font-black disabled:opacity-45"
-                          title={t.puzzles.showSolution}
+                </div>
+              ) : status === 'solved' ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4 text-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#81b64c] shadow-[0_4px_0_#5c8a31]">
+                    <CheckCircle2 className="h-8 w-8 text-white" />
+                  </span>
+                  <p className="text-xl font-black text-[#b0ec74]">
+                    {verdict?.kind === 'alternative_winning' ? (
+                      <RichChessText
+                        text={verdict.headline}
+                        theme="dark"
+                        boardFen={boardFen}
+                        interactiveMoves={puzzleInteractiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                      />
+                    ) : (
+                      t.puzzles.solved
+                    )}
+                  </p>
+                  {verdict?.kind === 'alternative_winning' && (
+                    <p className="max-w-xs text-sm font-medium text-[#c8d2e3]">
+                      <RichChessText
+                        text={verdict.message}
+                        theme="dark"
+                        boardFen={boardFen}
+                        interactiveMoves={puzzleInteractiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                      />
+                    </p>
+                  )}
+                  {wasAlreadySolvedOnLoad && (
+                    <p className="text-xs font-bold text-[#8d99ae]">
+                      {lang === 'ru'
+                        ? 'Тренировочный повтор — рейтинг не изменился'
+                        : lang === 'uk'
+                          ? 'Тренувальний повтор — рейтинг не змінився'
+                          : 'Practice review — rating unchanged'}
+                    </p>
+                  )}
+                  {/* Reveal theme tags ONLY after solving (zero spoilers before!) */}
+                  {current.themes.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {current.themes.map((th) => (
+                        <span
+                          key={th}
+                          className="rounded-lg bg-[#242934] px-2.5 py-1 text-xs font-extrabold text-[#c8d2e3]"
                         >
-                          <Eye className="h-4.5 w-4.5 text-[#98a4b8]" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-4 py-3 text-sm font-black"
-                        title={t.puzzles.nextPuzzle}
-                      >
-                        <ArrowRight className="h-5 w-5" />
-                      </button>
-                    </>
+                          {t.puzzles.themes[th]}
+                        </span>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </>
-            )}
+              ) : isReviewingPast ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#242934] px-3 py-1 text-xs font-black text-[#dce4f0]">
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>
+                      {lang === 'ru'
+                        ? 'Просмотр хода'
+                        : lang === 'uk'
+                          ? 'Перегляд ходу'
+                          : 'Viewing earlier move'}
+                    </span>
+                  </span>
+                  <p className="text-sm font-bold text-[#cbd5e1]">
+                    {lang === 'ru'
+                      ? 'Вернись к текущей позиции, чтобы сделать ход.'
+                      : lang === 'uk'
+                        ? 'Повернись до поточної позиції, щоб зробити хід.'
+                        : 'Return to the live position to make your move.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setViewIdx(history.length - 1)}
+                    className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black"
+                  >
+                    <span>
+                      {lang === 'ru'
+                        ? 'К текущей позиции'
+                        : lang === 'uk'
+                          ? 'До поточної позиції'
+                          : 'Jump to live'}
+                    </span>
+                    <ChevronRight className="h-4 w-4" strokeWidth={2.8} />
+                  </button>
+                </div>
+              ) : (
+                /* WARM COACH SOLVING PROMPT (Zero spoilers!) */
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-start gap-3">
+                    <CoachAvatar mood={solverCoachMood} size="md" alt={coachName} interactive />
+                    <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_3px_0_rgba(0,0,0,0.22)]">
+                      <span
+                        className="pointer-events-none absolute top-5 -left-1.5 h-3 w-3 rotate-45 rounded-[2px] bg-white"
+                        aria-hidden="true"
+                      />
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#4b5669]">{coachName}</span>
+                        {moveStep >= 2 && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-[#e8f5df] px-2 py-0.5 text-[11px] font-extrabold text-[#2f6e1c]">
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                            <span>
+                              {lang === 'ru'
+                                ? `Ход ${currentPlayerMoveNumber}`
+                                : lang === 'uk'
+                                  ? `Хід ${currentPlayerMoveNumber}`
+                                  : `Move ${currentPlayerMoveNumber}`}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[15px] font-extrabold leading-snug text-[#151a22]">
+                        {moveStep >= 2
+                          ? lang === 'ru'
+                            ? 'Отлично! Доведи комбинацию до конца.'
+                            : lang === 'uk'
+                              ? 'Чудово! Доведи комбінацію до кінця.'
+                              : 'Nice! Finish the combination on the board.'
+                          : current.side === 'white'
+                            ? t.puzzles.solvePromptWhite
+                            : t.puzzles.solvePromptBlack}
+                      </p>
+                    </div>
+                  </div>
+
+                  {hintLevel >= 1 && ideaHint && (
+                    <div className="rounded-xl bg-[#332d1e] px-3.5 py-2.5 text-sm font-bold text-[#f7d875]">
+                      {hintLevel === 1 ? ideaHint.idea : ideaHint.pieceNudge}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Subtle Move History Tape pinned at bottom of card */}
+              {history.length > 0 && (
+                <div className="mt-auto flex items-center gap-1.5 rounded-xl bg-[#242934] p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleStepHistory(-1)}
+                    disabled={viewIdx <= 0 && status !== 'reviewing_wrong'}
+                    title={`${t.explorer.prev} (←)`}
+                    aria-label={t.explorer.prev}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1b1f27] text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-4.5 w-4.5" strokeWidth={2.8} />
+                  </button>
+
+                  <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
+                    {history.map((entry, idx) => {
+                      const isSelected = idx === viewIdx && status !== 'reviewing_wrong';
+                      return (
+                        <button
+                          key={`${idx}-${entry.san ?? 'start'}`}
+                          type="button"
+                          onClick={() => {
+                            if (status === 'reviewing_wrong') handleRetryWrong();
+                            setViewIdx(idx);
+                            playMoveSound(Boolean(entry.san?.includes('x')));
+                          }}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-extrabold transition ${
+                            isSelected
+                              ? 'bg-[#3c4557] text-white ring-2 ring-white/75'
+                              : entry.isBlunderIntro
+                                ? 'bg-[#2a2730] text-[#e2d4c8] hover:bg-[#36313d]'
+                                : 'bg-[#1b1f27] text-[#cbd5e1] hover:bg-[#2e3442]'
+                          }`}
+                        >
+                          <span>
+                            {entry.san ??
+                              (lang === 'ru' ? 'До' : lang === 'uk' ? 'До' : 'Start')}
+                          </span>
+                          {entry.rating && <MoveRatingBadge rating={entry.rating} size="xs" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleStepHistory(1)}
+                    disabled={viewIdx >= history.length - 1 || status === 'reviewing_wrong'}
+                    title={`${t.explorer.next} (→)`}
+                    aria-label={t.explorer.next}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1b1f27] text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.8} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Controls */}
+            <div className="flex gap-2">
+              {status === 'solved' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/explore/${current.familyId}`)}
+                    className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black"
+                  >
+                    <GitBranch className="h-4.5 w-4.5 text-[#26c2a3]" />
+                    <span>{t.puzzles.openInExplorer}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextInSolver}
+                    className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black"
+                  >
+                    <span>{t.puzzles.nextPuzzle}</span>
+                    <ArrowRight className="h-5 w-5" strokeWidth={2.8} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={status !== 'solving' || hintLevel === 2 || isReviewingPast}
+                    onClick={handleProgressiveHint}
+                    className="btn-tactile btn-slate flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-black disabled:opacity-45"
+                  >
+                    <Lightbulb className="h-4.5 w-4.5 text-[#f7c631]" />
+                    <span>
+                      {hintLevel === 0
+                        ? t.puzzles.hintPiece
+                        : hintLevel === 1
+                          ? t.puzzles.hintMove
+                          : t.puzzles.showHint}
+                    </span>
+                  </button>
+                  {status !== 'reviewing_wrong' && (
+                    <button
+                      type="button"
+                      disabled={status === 'showing_solution'}
+                      onClick={handleShowSolution}
+                      className="btn-tactile btn-slate flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-3 text-sm font-black disabled:opacity-45"
+                      title={t.puzzles.showSolution}
+                      aria-label={t.puzzles.showSolution}
+                    >
+                      <Eye className="h-4.5 w-4.5 text-[#98a4b8]" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleNextInSolver}
+                    className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-4 py-3 text-sm font-black"
+                    title={
+                      lang === 'ru'
+                        ? 'Пропустить (без потери рейтинга)'
+                        : lang === 'uk'
+                          ? 'Пропустити (без втрати рейтингу)'
+                          : 'Skip (no Elo penalty)'
+                    }
+                    aria-label="Skip puzzle"
+                  >
+                    <ArrowRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
+            </div>
           </>
         )}
       </div>

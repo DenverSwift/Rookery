@@ -6,6 +6,7 @@ export interface CustomSelectOption {
   label: string;
   badge?: string;
   searchText?: string;
+  disabled?: boolean;
 }
 
 interface CustomSelectProps {
@@ -93,6 +94,7 @@ export function CustomSelect({
   }, [open, options, showSearch, value]);
 
   const handleSelect = (opt: CustomSelectOption) => {
+    if (opt.disabled) return;
     onChange(opt.value);
     setOpen(false);
   };
@@ -201,16 +203,21 @@ export function CustomSelect({
                     key={opt.value}
                     type="button"
                     role="option"
+                    disabled={opt.disabled}
                     aria-selected={isSelected}
                     data-selected={isSelected ? 'true' : undefined}
-                    onMouseEnter={() => setHighlightedIdx(idx)}
+                    onMouseEnter={() => {
+                      if (!opt.disabled) setHighlightedIdx(idx);
+                    }}
                     onClick={() => handleSelect(opt)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14.5px] font-extrabold transition ${
-                      isSelected
-                        ? accentSelectedBg
-                        : isHighlighted
-                          ? 'bg-[#2e3442] text-white'
-                          : 'text-[#d3dce9] hover:bg-[#2e3442] hover:text-white'
+                    className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14.5px] font-extrabold transition ${
+                      opt.disabled
+                        ? 'cursor-not-allowed text-[#606b7f] opacity-55'
+                        : isSelected
+                          ? `${accentSelectedBg} cursor-pointer`
+                          : isHighlighted
+                            ? 'cursor-pointer bg-[#2e3442] text-white'
+                            : 'cursor-pointer text-[#d3dce9] hover:bg-[#2e3442] hover:text-white'
                     }`}
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-2">

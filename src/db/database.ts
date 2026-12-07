@@ -30,6 +30,7 @@ export interface UserStatsRecord {
   puzzleStreak?: number;
   bestRushScore?: number;
   solvedPuzzleIds?: string[];
+  failedPuzzleIds?: string[];
 }
 
 class RookeryDatabase extends Dexie {
@@ -120,6 +121,7 @@ export async function getPuzzleStats(): Promise<{
   streak: number;
   bestRushScore: number;
   solvedIds: string[];
+  failedIds: string[];
 }> {
   const rec = await db.userStats.get('global');
   return {
@@ -127,6 +129,7 @@ export async function getPuzzleStats(): Promise<{
     streak: rec?.puzzleStreak ?? 0,
     bestRushScore: rec?.bestRushScore ?? 0,
     solvedIds: rec?.solvedPuzzleIds ?? [],
+    failedIds: rec?.failedPuzzleIds ?? [],
   };
 }
 
@@ -134,14 +137,25 @@ export async function savePuzzleOutcome(params: {
   puzzleId: string;
   solvedCleanly: boolean;
   newRating: number;
-}): Promise<{ rating: number; streak: number; bestRushScore: number; solvedIds: string[] }> {
+}): Promise<{
+  rating: number;
+  streak: number;
+  bestRushScore: number;
+  solvedIds: string[];
+  failedIds: string[];
+}> {
   const today = new Date().toISOString().slice(0, 10);
   const existing = await db.userStats.get('global');
   const prevSolved = new Set(existing?.solvedPuzzleIds ?? []);
+  const prevFailed = new Set(existing?.failedPuzzleIds ?? []);
   if (params.solvedCleanly) {
     prevSolved.add(params.puzzleId);
+    prevFailed.delete(params.puzzleId);
+  } else if (!prevSolved.has(params.puzzleId)) {
+    prevFailed.add(params.puzzleId);
   }
   const solvedIds = Array.from(prevSolved);
+  const failedIds = Array.from(prevFailed);
   const nextStreak = params.solvedCleanly ? (existing?.puzzleStreak ?? 0) + 1 : 0;
 
   const updated: UserStatsRecord = {
@@ -154,6 +168,7 @@ export async function savePuzzleOutcome(params: {
     puzzleStreak: nextStreak,
     bestRushScore: existing?.bestRushScore ?? 0,
     solvedPuzzleIds: solvedIds,
+    failedPuzzleIds: failedIds,
   };
   await db.userStats.put(updated);
   return {
@@ -161,6 +176,7 @@ export async function savePuzzleOutcome(params: {
     streak: nextStreak,
     bestRushScore: updated.bestRushScore ?? 0,
     solvedIds,
+    failedIds,
   };
 }
 
@@ -178,6 +194,7 @@ export async function saveRushBestScore(score: number): Promise<number> {
     puzzleStreak: existing?.puzzleStreak ?? 0,
     bestRushScore: best,
     solvedPuzzleIds: existing?.solvedPuzzleIds ?? [],
+    failedPuzzleIds: existing?.failedPuzzleIds ?? [],
   };
   await db.userStats.put(updated);
   return best;
