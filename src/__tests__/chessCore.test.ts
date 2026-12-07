@@ -1770,4 +1770,95 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
     expect(londonPuzzle).not.toBeNull();
     expect(londonPuzzle?.side).toBe('white');
   }, 60_000);
+
+  it('builds coach-guided 5-chapter Stage 3 Traps & Tactics lessons for ALL 108 openings (both sides) with 100% legal moves', () => {
+    const idxPath = path.resolve(process.cwd(), 'public/data/openings-index.json');
+    const index = JSON.parse(fs.readFileSync(idxPath, 'utf8')) as OpeningsIndexPayload;
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const pack = JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload;
+
+    let verifiedTrapLessons = 0;
+    for (const fam of index.families) {
+      const treePath = path.resolve(process.cwd(), `public/data/trees/${fam.id}.json`);
+      const tree = JSON.parse(fs.readFileSync(treePath, 'utf8')) as OpeningFamilyTree;
+      const primaryVar = tree.variations[0];
+      expect(primaryVar).toBeDefined();
+
+      for (const side of ['white', 'black'] as const) {
+        const ids = getTrapLessonIds(tree.id, primaryVar.id, side, {
+          puzzlePack: pack.puzzles,
+          family: tree,
+        });
+        expect(ids.length, `Expected 5 Stage 3 trap IDs for ${tree.id}::${side}`).toBe(5);
+
+        const lesson = buildOpeningTrapLesson(tree.id, primaryVar.id, side, 'ru', {
+          puzzlePack: pack.puzzles,
+          family: tree,
+        });
+        expect(lesson, `Stage 3 lesson missing for ${tree.id}::${side}`).not.toBeNull();
+
+        const chapters = new Set(lesson!.steps.map((s) => s.chapter).filter(Boolean));
+        expect(chapters.size, `Expected 5 trap/tactic chapters for ${tree.id}::${side}`).toBe(5);
+
+        for (let idx = 0; idx < lesson!.steps.length; idx++) {
+          const step = lesson!.steps[idx];
+          expect(step.kind).toBe('move_challenge');
+          expect(step.acceptedUcis?.length).toBe(1);
+
+          const board = new Chess(step.fen);
+          expect(board.turn() === 'w' ? 'white' : 'black').toBe(side);
+          const uci = step.acceptedUcis![0];
+          const mv = board.move({
+            from: uci.slice(0, 2),
+            to: uci.slice(2, 4),
+            promotion: uci.length >= 5 ? uci[4] : undefined,
+          });
+          expect(mv, `Illegal Stage 3 move ${uci} in ${tree.id}::${side}`).not.toBeNull();
+          let fenAfterChain = board.fen();
+
+          if (step.afterSolveMoves?.length) {
+            expect(step.afterSolveMoves.length).toBe(1);
+            const am = step.afterSolveMoves[0];
+            const amSide = am.ply % 2 === 1 ? 'white' : 'black';
+            expect(amSide, `afterSolveMove must belong to opponent in ${tree.id}::${side}`).not.toBe(side);
+            const oppMv = board.move({ from: am.from, to: am.to });
+            expect(oppMv, `Illegal Stage 3 opponent reply ${am.san} in ${tree.id}::${side}`).not.toBeNull();
+            expect(board.fen()).toBe(am.fen);
+            fenAfterChain = board.fen();
+          }
+
+          if (step.animMoves?.length && step.animStartFen) {
+            const ac = new Chess(step.animStartFen);
+            for (const am of step.animMoves) {
+              const amv = ac.move({ from: am.from, to: am.to });
+              expect(amv, `Illegal Stage 3 animMove ${am.san} in ${tree.id}::${side}`).not.toBeNull();
+              expect(ac.fen()).toBe(am.fen);
+            }
+          }
+
+          const next = lesson!.steps[idx + 1];
+          if (next && next.chapter && next.chapter === step.chapter) {
+            expect(
+              next.fen,
+              `Seamless FEN mismatch inside "${step.chapter}" (${tree.id}::${side})`,
+            ).toBe(fenAfterChain);
+          }
+
+          if (step.proofDemo) {
+            const pc = new Chess(step.proofDemo.startFen);
+            for (const pm of step.proofDemo.moves) {
+              expect(
+                pc.move({ from: pm.from, to: pm.to }),
+                `Illegal proof move ${pm.san} in ${tree.id}::${side}`,
+              ).not.toBeNull();
+            }
+          }
+        }
+        verifiedTrapLessons += 1;
+      }
+    }
+
+    // All 108 openings x 2 sides = 216 full Stage 3 coach-guided trap & tactics lessons verified!
+    expect(verifiedTrapLessons).toBe(index.families.length * 2);
+  }, 60_000);
 });

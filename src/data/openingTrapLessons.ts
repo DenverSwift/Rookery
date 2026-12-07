@@ -9,7 +9,16 @@ import type {
   ResolvedProofDemo,
   TriText,
 } from './openingBriefings';
-import type { CoachId, Lang, Side } from '../types/chess';
+import { FAMILY_CLASSIC_TRAPS, type ClassicTrapChapterSpec } from './classicOpeningTraps';
+import { localizeOpeningName } from '../i18n/openingNames';
+import type {
+  CoachId,
+  FirstMoveBucket,
+  Lang,
+  OpeningFamilyTree,
+  PuzzlePackItem,
+  Side,
+} from '../types/chess';
 
 interface TrapLessonSpec {
   idPrefix: string;
@@ -1100,11 +1109,686 @@ export const HANDCRAFTED_TRAP_LESSONS: Record<string, TrapLessonSpec> = {
   },
 };
 
-export function getTrapLessonIds(familyId: string, variationId: string, side: Side): string[] {
-  const key = `${familyId}::${variationId}::${side}`;
-  const spec = HANDCRAFTED_TRAP_LESSONS[key];
-  if (!spec) return [];
-  return Array.from({ length: spec.trapCount }, (_, idx) => `${spec.idPrefix}::${idx + 1}`);
+const TOTAL_TRAP_CHAPTERS = 5;
+
+const PACK_FAMILY_FIRST_MOVE: Record<string, FirstMoveBucket> = {
+  'sicilian-defense': 'e4',
+  'french-defense': 'e4',
+  'caro-kann-defense': 'e4',
+  'italian-game': 'e4',
+  'ruy-lopez': 'e4',
+  'scotch-game': 'e4',
+  'scandinavian-defense': 'e4',
+  'philidor-defense': 'e4',
+  'petrovs-defense': 'e4',
+  'kings-gambit': 'e4',
+  'vienna-game': 'e4',
+  'bishops-opening': 'e4',
+  'pirc-defense': 'e4',
+  'alekhine-defense': 'e4',
+  'four-knights-game': 'e4',
+  'queens-gambit': 'd4',
+  'slav-defense': 'd4',
+  'kings-indian-defense': 'd4',
+  'dutch-defense': 'd4',
+  'catalan-opening': 'd4',
+  'grunfeld-defense': 'd4',
+  'nimzo-indian-defense': 'd4',
+  'english-opening': 'c4',
+};
+
+const PIECE_VALUES: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+export interface TrapLessonBuildOptions {
+  puzzlePack?: PuzzlePackItem[];
+  family?: OpeningFamilyTree;
+}
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function getFenPly(fen: string): number {
+  const parts = fen.split(' ');
+  const turn = parts[1] === 'b' ? 'black' : 'white';
+  const fullmove = Math.max(1, Number(parts[5]) || 1);
+  return turn === 'white' ? (fullmove - 1) * 2 + 1 : fullmove * 2;
+}
+
+function formatPlyMove(ply: number, san: string): string {
+  const moveNum = Math.ceil(ply / 2);
+  return ply % 2 === 1 ? `${moveNum}. ${san}` : `${moveNum}...${san}`;
+}
+
+function computeMaterialBalance(chess: Chess, side: Side): number {
+  const targetColor = side === 'white' ? 'w' : 'b';
+  let score = 0;
+  for (const row of chess.board()) {
+    for (const sq of row) {
+      if (!sq) continue;
+      const val = PIECE_VALUES[sq.type] ?? 0;
+      score += sq.color === targetColor ? val : -val;
+    }
+  }
+  return score;
+}
+
+function resolveClassicTrapStep(
+  trap: BriefingMoveChallengeStep,
+  chapterLabel: string,
+  keyLabel: string,
+  lang: Lang,
+): ResolvedBriefingStep {
+  const timelineMoves = trap.moves.length > 0 ? buildAnimSegment(trap.moves, 0).steps : [];
+  const anim = buildAnimSegment(trap.moves, trap.animateFromPly ?? Math.max(0, trap.moves.length - 2));
+  const ucis: string[] = [];
+  let canonicalSan = trap.acceptedSans[0] ?? '';
+  for (let i = 0; i < trap.acceptedSans.length; i++) {
+    const c = new Chess(anim.endFen);
+    const m = c.move(trap.acceptedSans[i]);
+    if (!m) throw new Error(`Invalid trap solution "${trap.acceptedSans[i]}" in ${keyLabel}`);
+    if (i === 0) canonicalSan = m.san;
+    ucis.push(`${m.from}${m.to}${m.promotion ?? ''}`);
+  }
+
+  let afterSolveMoves: LessonAnimStep[] | undefined;
+  if (trap.afterSolveSans && trap.afterSolveSans.length > 0) {
+    const fullAfter = [...trap.moves, trap.acceptedSans[0], ...trap.afterSolveSans];
+    afterSolveMoves = buildAnimSegment(fullAfter, trap.moves.length + 1).steps;
+  }
+
+  const solvedArrows: BoardArrow[] = (trap.solvedArrows ?? []).map((a) => ({
+    from: a.from,
+    to: a.to,
+    color: toneToColor(a.tone),
+  }));
+
+  return {
+    kind: 'move_challenge',
+    chapter: chapterLabel,
+    title: trap.title[lang],
+    voiceByCoach: resolveVoice(trap.voiceByCoach, lang),
+    solvedVoiceByCoach: resolveVoice(trap.solvedVoiceByCoach, lang),
+    ctaLabel: trap.ctaLabel?.[lang],
+    takeaway: trap.takeaway?.[lang],
+    fen: anim.endFen,
+    lastMove: anim.endLastMove,
+    timelineMoves,
+    animStartFen: anim.startFen,
+    animStartLastMove: anim.startLastMove,
+    animMoves: anim.steps,
+    afterSolveMoves,
+    solvedRating: trap.solvedRating ?? 'best',
+    proofDemo: resolveProof(trap.proof, lang),
+    arrows: [],
+    solvedArrows,
+    prompt: trap.prompt[lang],
+    acceptedUcis: ucis,
+    canonicalSan,
+    explanation: trap.explanation[lang],
+  };
+}
+
+function selectThematicPuzzlesForTrack(
+  familyId: string,
+  variationId: string,
+  side: Side,
+  puzzlePack: PuzzlePackItem[],
+  count: number,
+  familyFirstMove?: FirstMoveBucket,
+): PuzzlePackItem[] {
+  if (count <= 0 || puzzlePack.length === 0) return [];
+
+  const picked: PuzzlePackItem[] = [];
+  const usedIds = new Set<string>();
+  const hash = hashString(`${familyId}::${variationId}::${side}`);
+
+  const takeFromPool = (pool: PuzzlePackItem[]) => {
+    const remaining = count - picked.length;
+    if (remaining <= 0 || pool.length === 0) return;
+
+    const fresh = pool.filter((p) => !usedIds.has(p.id));
+    if (fresh.length === 0) return;
+
+    // Prefer approachable tactical rating range first (800..1700), then fill from remaining
+    const approachable = fresh.filter((p) => p.rating <= 1700).sort((a, b) => a.rating - b.rating);
+    const harder = fresh.filter((p) => p.rating > 1700).sort((a, b) => a.rating - b.rating);
+    const ordered = [...approachable, ...harder];
+
+    // If pool has plenty of puzzles, deterministically offset the selection window by variationId
+    // so different variations of the same opening show varied tactics while staying balanced
+    const maxOffset = Math.max(0, Math.min(ordered.length - remaining, 6));
+    const startOffset = maxOffset > 0 ? hash % (maxOffset + 1) : 0;
+
+    for (let i = 0; i < ordered.length && picked.length < count; i++) {
+      const cand = ordered[(startOffset + i) % ordered.length];
+      if (!usedIds.has(cand.id)) {
+        usedIds.add(cand.id);
+        picked.push(cand);
+      }
+    }
+  };
+
+  // Tier 1: Exact opening family + exact side
+  takeFromPool(puzzlePack.filter((p) => p.familyId === familyId && p.side === side));
+
+  // Tier 2: Same first-move pawn structure (e4 / d4 / c4) + exact side
+  if (picked.length < count && familyFirstMove) {
+    takeFromPool(
+      puzzlePack.filter(
+        (p) => p.side === side && PACK_FAMILY_FIRST_MOVE[p.familyId] === familyFirstMove,
+      ),
+    );
+  }
+
+  // Tier 3: Opening-themed tactics for the exact side
+  if (picked.length < count) {
+    takeFromPool(
+      puzzlePack.filter((p) => p.side === side && p.themes.includes('opening')),
+    );
+  }
+
+  // Tier 4: Any verified tactics for the exact side
+  if (picked.length < count) {
+    takeFromPool(puzzlePack.filter((p) => p.side === side));
+  }
+
+  // Order smoothly from easiest to sharpest
+  return picked.sort((a, b) => a.rating - b.rating);
+}
+
+type TacticMotif =
+  | 'mate1'
+  | 'mate2'
+  | 'mateN'
+  | 'fork'
+  | 'pin'
+  | 'promotion'
+  | 'queen_win'
+  | 'rook_win'
+  | 'piece_win'
+  | 'tactic';
+
+interface ReplayedChainMove {
+  ply: number;
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  side: Side;
+  captured?: string;
+  promotion?: string;
+  isCheck: boolean;
+  isMate: boolean;
+}
+
+function getMotifChapterTitle(motif: TacticMotif, lang: Lang): string {
+  switch (motif) {
+    case 'mate1':
+      return lang === 'ru' ? 'Мат в один ход' : lang === 'uk' ? 'Мат в один хід' : 'Checkmate in One';
+    case 'mate2':
+      return lang === 'ru' ? 'Матовая атака в 2 хода' : lang === 'uk' ? 'Матова атака у 2 ходи' : 'Checkmate in Two';
+    case 'mateN':
+      return lang === 'ru' ? 'Форсированный мат' : lang === 'uk' ? 'Форсований мат' : 'Forced Checkmate';
+    case 'fork':
+      return lang === 'ru' ? 'Двойной удар (вилка)' : lang === 'uk' ? 'Подвійний удар (вилка)' : 'Tactical Fork';
+    case 'pin':
+      return lang === 'ru' ? 'Связка и тактический удар' : lang === 'uk' ? 'Зв’язка і тактичний удар' : 'Pin & Tactics';
+    case 'promotion':
+      return lang === 'ru' ? 'Прорыв пешки' : lang === 'uk' ? 'Прорив пішака' : 'Pawn Promotion';
+    case 'queen_win':
+      return lang === 'ru' ? 'Охота на ферзя' : lang === 'uk' ? 'Полювання на ферзя' : 'Winning the Queen';
+    case 'rook_win':
+      return lang === 'ru' ? 'Выигрыш ладьи' : lang === 'uk' ? 'Виграш тури' : 'Winning the Rook';
+    case 'piece_win':
+      return lang === 'ru' ? 'Выигрыш фигуры' : lang === 'uk' ? 'Виграш фігури' : 'Winning a Piece';
+    default:
+      return lang === 'ru' ? 'Тактический удар' : lang === 'uk' ? 'Тактичний удар' : 'Tactical Strike';
+  }
+}
+
+function buildDynamicPuzzleChapterSteps(params: {
+  puzzle: PuzzlePackItem;
+  chapterIndex: number; // 1..5
+  totalChapters: number;
+  side: Side;
+  lang: Lang;
+  isLastChapter: boolean;
+}): ResolvedBriefingStep[] {
+  const { puzzle, chapterIndex, totalChapters, side, lang, isLastChapter } = params;
+
+  // 1. Replay opponent's blunder from setupFen
+  const setupChess = new Chess(puzzle.setupFen);
+  const blunderPly = getFenPly(puzzle.setupFen);
+  const blunderMv = setupChess.move({
+    from: puzzle.blunderUci.slice(0, 2),
+    to: puzzle.blunderUci.slice(2, 4),
+    promotion: puzzle.blunderUci.length >= 5 ? puzzle.blunderUci[4] : undefined,
+  });
+  if (!blunderMv) return [];
+  const afterBlunderFen = setupChess.fen();
+  const blunderStep: LessonAnimStep = {
+    ply: blunderPly,
+    san: blunderMv.san,
+    from: blunderMv.from,
+    to: blunderMv.to,
+    fen: afterBlunderFen,
+  };
+  const blunderNotation = formatPlyMove(blunderPly, blunderMv.san);
+
+  // 2. Replay the complete solution chain cleanly
+  const startMaterial = computeMaterialBalance(setupChess, side);
+  const chain: ReplayedChainMove[] = [];
+  for (const rawUci of puzzle.solutionMoves) {
+    if (!rawUci || rawUci.length < 4) break;
+    const fenBefore = setupChess.fen();
+    const ply = getFenPly(fenBefore);
+    const mv = setupChess.move({
+      from: rawUci.slice(0, 2),
+      to: rawUci.slice(2, 4),
+      promotion: rawUci.length >= 5 ? rawUci[4] : undefined,
+    });
+    if (!mv) break;
+    const uci = `${mv.from}${mv.to}${mv.promotion ?? ''}`;
+    chain.push({
+      ply,
+      san: mv.san,
+      uci,
+      from: mv.from,
+      to: mv.to,
+      fenBefore,
+      fenAfter: setupChess.fen(),
+      side: mv.color === 'w' ? 'white' : 'black',
+      captured: mv.captured,
+      promotion: mv.promotion,
+      isCheck: setupChess.isCheck(),
+      isMate: setupChess.isCheckmate(),
+    });
+  }
+  if (chain.length === 0) return [];
+
+  const endMaterial = computeMaterialBalance(setupChess, side);
+  const materialGain = endMaterial - startMaterial;
+  const endsInMate = chain[chain.length - 1].isMate;
+  const playerMovesCount = Math.ceil(chain.length / 2);
+  const hasPromotion = chain.some((m, i) => i % 2 === 0 && Boolean(m.promotion));
+
+  let motif: TacticMotif = 'tactic';
+  if (endsInMate) {
+    motif = playerMovesCount === 1 ? 'mate1' : playerMovesCount === 2 ? 'mate2' : 'mateN';
+  } else if (puzzle.themes.includes('fork')) {
+    motif = 'fork';
+  } else if (puzzle.themes.includes('pin')) {
+    motif = 'pin';
+  } else if (hasPromotion) {
+    motif = 'promotion';
+  } else if (materialGain >= 7) {
+    motif = 'queen_win';
+  } else if (materialGain >= 4) {
+    motif = 'rook_win';
+  } else if (materialGain >= 2) {
+    motif = 'piece_win';
+  }
+
+  const chapterLabel =
+    lang === 'ru'
+      ? `Тактика ${chapterIndex} из ${totalChapters} · ${getMotifChapterTitle(motif, lang)}`
+      : lang === 'uk'
+        ? `Тактика ${chapterIndex} з ${totalChapters} · ${getMotifChapterTitle(motif, lang)}`
+        : `Tactic ${chapterIndex} of ${totalChapters} · ${getMotifChapterTitle(motif, lang)}`;
+
+  const fullChainNotation = chain.map((m) => formatPlyMove(m.ply, m.san)).join(' → ');
+  const steps: ResolvedBriefingStep[] = [];
+
+  for (let cIdx = 0; cIdx < chain.length; cIdx += 2) {
+    const playerMove = chain[cIdx];
+    if (playerMove.side !== side) break;
+
+    const stepNum = Math.floor(cIdx / 2) + 1;
+    const oppReply = cIdx + 1 < chain.length ? chain[cIdx + 1] : null;
+    const isFinalMoveOfTactic = !oppReply || cIdx + 2 >= chain.length;
+    const prevOppMove = cIdx > 0 ? chain[cIdx - 1] : null;
+    const prevOppNotation = prevOppMove ? formatPlyMove(prevOppMove.ply, prevOppMove.san) : blunderNotation;
+    const playerNotation = formatPlyMove(playerMove.ply, playerMove.san);
+
+    // Full timeline from blunder through all preceding moves of this tactic so every badge is hoverable
+    const timelineMoves: LessonAnimStep[] = [
+      blunderStep,
+      ...chain.slice(0, cIdx).map((m) => ({
+        ply: m.ply,
+        san: m.san,
+        from: m.from,
+        to: m.to,
+        fen: m.fenAfter,
+      })),
+    ];
+
+    // Human step title (zero raw move notation!)
+    let title: string;
+    if (cIdx === 0) {
+      if (motif === 'mate1') {
+        title =
+          lang === 'ru'
+            ? 'Шаг 1: Поставь мат в один ход'
+            : lang === 'uk'
+              ? 'Крок 1: Постав мат в один хід'
+              : 'Step 1: Deliver Checkmate in One';
+      } else if (motif === 'mate2' || motif === 'mateN') {
+        title =
+          lang === 'ru'
+            ? 'Шаг 1: Начни матовую атаку'
+            : lang === 'uk'
+              ? 'Крок 1: Почни матову атаку'
+              : 'Step 1: Launch the Mating Attack';
+      } else if (motif === 'fork') {
+        title =
+          lang === 'ru'
+            ? 'Шаг 1: Найди двойной удар'
+            : lang === 'uk'
+              ? 'Крок 1: Знайди подвійний удар'
+              : 'Step 1: Spot the Tactical Fork';
+      } else if (motif === 'pin') {
+        title =
+          lang === 'ru'
+            ? 'Шаг 1: Используй связку'
+            : lang === 'uk'
+              ? 'Крок 1: Використай зв’язку'
+              : 'Step 1: Exploit the Pin';
+      } else {
+        title =
+          lang === 'ru'
+            ? 'Шаг 1: Накажи ошибку соперника'
+            : lang === 'uk'
+              ? 'Крок 1: Покарай помилку суперника'
+              : 'Step 1: Punish the Blunder';
+      }
+    } else if (playerMove.isMate) {
+      title =
+        lang === 'ru'
+          ? `Шаг ${stepNum}: Поставь мат`
+          : lang === 'uk'
+            ? `Крок ${stepNum}: Постав мат`
+            : `Step ${stepNum}: Deliver Checkmate`;
+    } else if (isFinalMoveOfTactic) {
+      title =
+        lang === 'ru'
+          ? `Шаг ${stepNum}: Заверши комбинацию`
+          : lang === 'uk'
+            ? `Крок ${stepNum}: Заверши комбінацію`
+            : `Step ${stepNum}: Finish the Combination`;
+    } else {
+      title =
+        lang === 'ru'
+          ? `Шаг ${stepNum}: Развей атаку`
+          : lang === 'uk'
+            ? `Крок ${stepNum}: Продовжуй атаку`
+            : `Step ${stepNum}: Keep the Pressure On`;
+    }
+
+    // Non-spoiler prompt & coach personas
+    let prompt: string;
+    let voiceByCoach: Partial<Record<CoachId, string>> | undefined;
+
+    if (cIdx === 0) {
+      if (motif === 'mate1') {
+        prompt =
+          lang === 'ru'
+            ? `Соперник только что грубо ошибся ходом ${blunderNotation} и оставил короля без защиты. Поставь мат в один ход!`
+            : lang === 'uk'
+              ? `Суперник щойно грубо помилився ходом ${blunderNotation} і залишив короля без захисту. Постав мат в один хід!`
+              : `Your opponent just blundered with ${blunderNotation}, leaving their king defenseless. Deliver checkmate in one!`;
+      } else if (motif === 'mate2' || motif === 'mateN') {
+        prompt =
+          lang === 'ru'
+            ? `Соперник ошибся ходом ${blunderNotation} — его король в смертельной опасности. Найди первый форсирующий удар, который ведёт к мату!`
+            : lang === 'uk'
+              ? `Суперник помилився ходом ${blunderNotation} — його король у смертельній небезпеці. Знайди перший форсуючий удар до мату!`
+              : `After ${blunderNotation}, the enemy king is exposed! Find the forcing first blow that starts a mating attack.`;
+      } else if (motif === 'fork') {
+        prompt =
+          lang === 'ru'
+            ? `После ошибки ${blunderNotation} фигуры соперника встали неудачно. Найди двойной удар, который выигрывает материал!`
+            : lang === 'uk'
+              ? `Після помилки ${blunderNotation} фігури суперника стоять невдало. Знайди подвійний удар із виграшем матеріалу!`
+              : `After ${blunderNotation}, your opponent’s pieces are lined up for trouble. Find the fork that wins material!`;
+      } else if (motif === 'pin') {
+        prompt =
+          lang === 'ru'
+            ? `Соперник зевнул ходом ${blunderNotation} и попал под связку. Найди точный удар, чтобы выиграть материал!`
+            : lang === 'uk'
+              ? `Суперник зівнув ходом ${blunderNotation} і потрапив під зв’язку. Знайди точний удар, щоб виграти матеріал!`
+              : `Your opponent slipped with ${blunderNotation} and walked into a pin. Find the tactical blow to cash in!`;
+      } else if (motif === 'queen_win') {
+        prompt =
+          lang === 'ru'
+            ? `Соперник только что сыграл ${blunderNotation} — присмотрись к их ферзю и королю! Найди тактический удар, выигрывающий ферзя.`
+            : lang === 'uk'
+              ? `Суперник щойно зіграв ${blunderNotation} — придивись до їхнього ферзя й короля! Знайди удар, що виграє ферзя.`
+              : `Your opponent just played ${blunderNotation} — look closely at their queen and king! Find the tactic that wins the queen.`;
+      } else if (playerMove.isCheck) {
+        prompt =
+          lang === 'ru'
+            ? `Соперник поторопился ходом ${blunderNotation}. Поищи резкий ход с шахом — он сразу перехватывает инициативу и выигрывает материал!`
+            : lang === 'uk'
+              ? `Суперник поквапився ходом ${blunderNotation}. Пошукай різкий хід із шахом — він одразу виграє матеріал!`
+              : `Your opponent slipped with ${blunderNotation}. Look for a sharp forcing check that wins material on the spot!`;
+      } else {
+        prompt =
+          lang === 'ru'
+            ? `Соперник ошибся ходом ${blunderNotation}. Найди сильнейший тактический ответ прямо на доске!`
+            : lang === 'uk'
+              ? `Суперник помилився ходом ${blunderNotation}. Знайди найсильнішу тактичну відповідь просто на дошці!`
+              : `Your opponent just blundered with ${blunderNotation}. Find the winning tactical punishment right on the board!`;
+      }
+
+      voiceByCoach = {
+        borg:
+          lang === 'ru'
+            ? `ОГО! Соперник зевнул ${blunderNotation}! Не спи — бей в слабое место прямо сейчас!`
+            : lang === 'uk'
+              ? `ОГО! Суперник зівнув ${blunderNotation}! Не спи — бий у слабке місце просто зараз!`
+              : `WHOA! Opponent blundered ${blunderNotation}! Smash the weak spot right now!`,
+        lera:
+          lang === 'ru'
+            ? `Смотри на ${blunderNotation} — соперник сам подставился! Поищи самый форсирующий удар на доске.`
+            : lang === 'uk'
+              ? `Дивись на ${blunderNotation} — суперник сам підставився! Пошукай найрізкіший удар на дошці.`
+              : `Look at ${blunderNotation} — they left a tactical opening! Spot the sharpest forcing move.`,
+        flencher:
+          lang === 'ru'
+            ? `${blunderNotation} — грубый зевок. Считай шахи, взятия и нападения, и наказывай без пощады.`
+            : lang === 'uk'
+              ? `${blunderNotation} — грубий зівок. Рахуй шахи, взяття й напади — карай без жалю.`
+              : `${blunderNotation} is a blunder. Check forcing checks, captures, and threats — punish it cleanly.`,
+      };
+    } else if (playerMove.isMate) {
+      prompt =
+        lang === 'ru'
+          ? `После ${prevOppNotation} королю соперника больше некуда бежать. Заверши атаку матом!`
+          : lang === 'uk'
+            ? `Після ${prevOppNotation} королю суперника нікуди тікати. Заверши атаку матом!`
+            : `After ${prevOppNotation}, the enemy king has no escape. Deliver checkmate!`;
+    } else if (isFinalMoveOfTactic) {
+      prompt =
+        lang === 'ru'
+          ? `Соперник ответил ${prevOppNotation}. Сделай добивающий ход и забери заслуженную награду!`
+          : lang === 'uk'
+            ? `Суперник відповів ${prevOppNotation}. Зроби вирішальний хід і закріпи виграш!`
+            : `Your opponent answered ${prevOppNotation}. Play the finishing blow to seal the material win!`;
+    } else {
+      prompt =
+        lang === 'ru'
+          ? `Соперник ответил ${prevOppNotation}. Не отпускай хватку — найди следующий точный форсирующий ход!`
+          : lang === 'uk'
+            ? `Суперник відповів ${prevOppNotation}. Не відпускай ініціативу — знайди наступний точний хід!`
+            : `After ${prevOppNotation}, keep the forcing sequence rolling — find the next precise blow!`;
+    }
+
+    // Explanation after user solves this step
+    let explanation: string;
+    let takeaway: string | undefined;
+    if (oppReply && !isFinalMoveOfTactic) {
+      const oppNotation = formatPlyMove(oppReply.ply, oppReply.san);
+      explanation =
+        lang === 'ru'
+          ? `Точно! ${playerNotation} разрушает защиту соперника. После вынужденного ответа ${oppNotation} добей позицию на доске!`
+          : lang === 'uk'
+            ? `Точно! ${playerNotation} руйнує захист суперника. Після відповіді ${oppNotation} добий позицію на дошці!`
+            : `Spot on! ${playerNotation} breaks through. After ${oppNotation}, finish the tactic right on the board!`;
+    } else if (playerMove.isMate) {
+      explanation =
+        lang === 'ru'
+          ? `${playerNotation} — чистый мат! Ошибка соперника наказана безупречно.`
+          : lang === 'uk'
+            ? `${playerNotation} — чистий мат! Помилка суперника покарана бездоганно.`
+            : `${playerNotation} — checkmate! Clean tactical punishment from start to finish.`;
+      takeaway =
+        lang === 'ru'
+          ? `Запомни матовую схему после ${blunderNotation}: ${fullChainNotation}.`
+          : lang === 'uk'
+            ? `Запам’ятай матову схему після ${blunderNotation}: ${fullChainNotation}.`
+            : `Remember this mating pattern after ${blunderNotation}: ${fullChainNotation}.`;
+    } else {
+      const prizeRu =
+        materialGain >= 7
+          ? 'выигрывает ферзя'
+          : materialGain >= 4
+            ? 'выигрывает ладью'
+            : materialGain >= 2
+              ? 'выигрывает фигуру'
+              : 'даёт решающий перевес';
+      const prizeUk =
+        materialGain >= 7
+          ? 'виграє ферзя'
+          : materialGain >= 4
+            ? 'виграє туру'
+            : materialGain >= 2
+              ? 'виграє фігуру'
+              : 'дає вирішальну перевагу';
+      const prizeEn =
+        materialGain >= 7
+          ? 'wins the queen'
+          : materialGain >= 4
+            ? 'wins a rook'
+            : materialGain >= 2
+              ? 'wins a clean piece'
+              : 'seals a decisive advantage';
+
+      explanation =
+        lang === 'ru'
+          ? `Отлично! ${playerNotation} завершает комбинацию и ${prizeRu}.`
+          : lang === 'uk'
+            ? `Чудово! ${playerNotation} завершує комбінацію і ${prizeUk}.`
+            : `Well played! ${playerNotation} completes the tactic and ${prizeEn}.`;
+      takeaway =
+        lang === 'ru'
+          ? `Тактическая цепочка после ${blunderNotation}: ${fullChainNotation}.`
+          : lang === 'uk'
+            ? `Тактичний ланцюжок після ${blunderNotation}: ${fullChainNotation}.`
+            : `Winning sequence after ${blunderNotation}: ${fullChainNotation}.`;
+    }
+
+    const afterSolveMoves: LessonAnimStep[] | undefined =
+      oppReply && !isFinalMoveOfTactic
+        ? [
+            {
+              ply: oppReply.ply,
+              san: oppReply.san,
+              from: oppReply.from,
+              to: oppReply.to,
+              fen: oppReply.fenAfter,
+            },
+          ]
+        : undefined;
+
+    steps.push({
+      kind: 'move_challenge',
+      chapter: chapterLabel,
+      title,
+      voiceByCoach,
+      fen: playerMove.fenBefore,
+      lastMove: prevOppMove
+        ? { from: prevOppMove.from, to: prevOppMove.to }
+        : { from: blunderStep.from, to: blunderStep.to },
+      timelineMoves,
+      animStartFen: cIdx === 0 ? puzzle.setupFen : undefined,
+      animStartLastMove: null,
+      animMoves: cIdx === 0 ? [blunderStep] : undefined,
+      afterSolveMoves,
+      solvedRating: cIdx === 0 || isFinalMoveOfTactic ? 'great' : 'best',
+      arrows: [],
+      solvedArrows: [{ from: playerMove.from, to: playerMove.to, color: toneToColor('green') }],
+      prompt,
+      acceptedUcis: [playerMove.uci],
+      canonicalSan: playerMove.san,
+      explanation,
+      takeaway,
+      ctaLabel:
+        isLastChapter && isFinalMoveOfTactic
+          ? lang === 'ru'
+            ? 'К ответам соперника'
+            : lang === 'uk'
+              ? 'До відповідей суперника'
+              : 'Next: Opponent Deviations'
+          : undefined,
+    });
+  }
+
+  return steps;
+}
+
+export function getTrapLessonIds(
+  familyId: string,
+  variationId: string,
+  side: Side,
+  options?: TrapLessonBuildOptions,
+): string[] {
+  const exactKey = `${familyId}::${variationId}::${side}`;
+  const spec = HANDCRAFTED_TRAP_LESSONS[exactKey];
+  if (spec) {
+    return Array.from({ length: spec.trapCount }, (_, idx) => `${spec.idPrefix}::${idx + 1}`);
+  }
+
+  const classicTraps: ClassicTrapChapterSpec[] = FAMILY_CLASSIC_TRAPS[`${familyId}::${side}`] ?? [];
+  const ids: string[] = classicTraps.slice(0, TOTAL_TRAP_CHAPTERS).map((t) => t.id);
+
+  const remaining = TOTAL_TRAP_CHAPTERS - ids.length;
+  if (remaining > 0 && options?.puzzlePack?.length) {
+    const firstMove = options.family?.firstMove ?? PACK_FAMILY_FIRST_MOVE[familyId];
+    const puzzles = selectThematicPuzzlesForTrack(
+      familyId,
+      variationId,
+      side,
+      options.puzzlePack,
+      remaining,
+      firstMove,
+    );
+    for (const p of puzzles) {
+      ids.push(p.id);
+    }
+  }
+
+  // Always return 5 stable IDs when options were passed or classic traps exist so Stage 3 completes cleanly (5/5)
+  if (ids.length > 0 || options?.puzzlePack) {
+    while (ids.length < TOTAL_TRAP_CHAPTERS) {
+      ids.push(`${familyId}::${variationId}::${side}::trap::${ids.length + 1}`);
+    }
+  }
+  return ids;
 }
 
 export function buildOpeningTrapLesson(
@@ -1112,67 +1796,99 @@ export function buildOpeningTrapLesson(
   variationId: string,
   side: Side,
   lang: Lang,
+  options?: TrapLessonBuildOptions,
 ): ResolvedOpeningBriefing | null {
-  const key = `${familyId}::${variationId}::${side}`;
-  const spec = HANDCRAFTED_TRAP_LESSONS[key];
-  if (!spec) return null;
-
-  const steps: ResolvedBriefingStep[] = spec.traps.map((trap) => {
-    const timelineMoves = trap.moves.length > 0 ? buildAnimSegment(trap.moves, 0).steps : [];
-    const anim = buildAnimSegment(trap.moves, trap.animateFromPly ?? Math.max(0, trap.moves.length - 2));
-    const ucis: string[] = [];
-    let canonicalSan = trap.acceptedSans[0] ?? '';
-    for (let i = 0; i < trap.acceptedSans.length; i++) {
-      const c = new Chess(anim.endFen);
-      const m = c.move(trap.acceptedSans[i]);
-      if (!m) throw new Error(`Invalid trap solution "${trap.acceptedSans[i]}" in ${key}`);
-      if (i === 0) canonicalSan = m.san;
-      ucis.push(`${m.from}${m.to}${m.promotion ?? ''}`);
-    }
-
-    let afterSolveMoves: LessonAnimStep[] | undefined;
-    if (trap.afterSolveSans && trap.afterSolveSans.length > 0) {
-      const fullAfter = [...trap.moves, trap.acceptedSans[0], ...trap.afterSolveSans];
-      afterSolveMoves = buildAnimSegment(fullAfter, trap.moves.length + 1).steps;
-    }
-
-    const solvedArrows: BoardArrow[] = (trap.solvedArrows ?? []).map((a) => ({
-      from: a.from,
-      to: a.to,
-      color: toneToColor(a.tone),
-    }));
-
+  const exactKey = `${familyId}::${variationId}::${side}`;
+  const spec = HANDCRAFTED_TRAP_LESSONS[exactKey];
+  if (spec) {
+    const steps: ResolvedBriefingStep[] = spec.traps.map((trap) =>
+      resolveClassicTrapStep(trap, trap.chapter?.[lang] ?? '', exactKey, lang),
+    );
     return {
-      kind: 'move_challenge',
-      chapter: trap.chapter?.[lang],
-      title: trap.title[lang],
-      voiceByCoach: resolveVoice(trap.voiceByCoach, lang),
-      solvedVoiceByCoach: resolveVoice(trap.solvedVoiceByCoach, lang),
-      ctaLabel: trap.ctaLabel?.[lang],
-      takeaway: trap.takeaway?.[lang],
-      fen: anim.endFen,
-      lastMove: anim.endLastMove,
-      timelineMoves,
-      animStartFen: anim.startFen,
-      animStartLastMove: anim.startLastMove,
-      animMoves: anim.steps,
-      afterSolveMoves,
-      solvedRating: trap.solvedRating ?? 'best',
-      proofDemo: resolveProof(trap.proof, lang),
-      arrows: [],
-      solvedArrows,
-      prompt: trap.prompt[lang],
-      acceptedUcis: ucis,
-      canonicalSan,
-      explanation: trap.explanation[lang],
+      familyId: spec.familyId,
+      side: spec.side,
+      handcrafted: true,
+      tagline: spec.tagline[lang],
+      steps,
     };
-  });
+  }
+
+  const classicTraps: ClassicTrapChapterSpec[] = (FAMILY_CLASSIC_TRAPS[`${familyId}::${side}`] ?? []).slice(
+    0,
+    TOTAL_TRAP_CHAPTERS,
+  );
+  const puzzlePack = options?.puzzlePack ?? [];
+  const remaining = TOTAL_TRAP_CHAPTERS - classicTraps.length;
+  const firstMove = options?.family?.firstMove ?? PACK_FAMILY_FIRST_MOVE[familyId];
+  const selectedPuzzles =
+    remaining > 0 && puzzlePack.length > 0
+      ? selectThematicPuzzlesForTrack(familyId, variationId, side, puzzlePack, remaining, firstMove)
+      : [];
+
+  const totalChapters = classicTraps.length + selectedPuzzles.length;
+  if (totalChapters === 0) return null;
+
+  const steps: ResolvedBriefingStep[] = [];
+  let chapterNum = 0;
+
+  // 1. Add handcrafted classical opening traps for this family & side (if available)
+  for (let tIdx = 0; tIdx < classicTraps.length; tIdx++) {
+    const classic = classicTraps[tIdx];
+    chapterNum += 1;
+    const isLastChapter = chapterNum === totalChapters;
+    const chapterLabel =
+      lang === 'ru'
+        ? `Ловушка ${chapterNum} из ${totalChapters} · ${classic.name[lang]}`
+        : lang === 'uk'
+          ? `Пастка ${chapterNum} з ${totalChapters} · ${classic.name[lang]}`
+          : `Trap ${chapterNum} of ${totalChapters} · ${classic.name[lang]}`;
+
+    const resolved = classic.steps.map((st, stIdx) => {
+      const step = resolveClassicTrapStep(st, chapterLabel, classic.id, lang);
+      if (isLastChapter && stIdx === classic.steps.length - 1 && !step.ctaLabel) {
+        step.ctaLabel =
+          lang === 'ru'
+            ? 'К ответам соперника'
+            : lang === 'uk'
+              ? 'До відповідей суперника'
+              : 'Next: Opponent Deviations';
+      }
+      return step;
+    });
+    steps.push(...resolved);
+  }
+
+  // 2. Fill remaining chapters up to 5 with live coach-guided tactics from Lichess CC0
+  for (const puzzle of selectedPuzzles) {
+    chapterNum += 1;
+    const isLastChapter = chapterNum === totalChapters;
+    const puzzleSteps = buildDynamicPuzzleChapterSteps({
+      puzzle,
+      chapterIndex: chapterNum,
+      totalChapters,
+      side,
+      lang,
+      isLastChapter,
+    });
+    steps.push(...puzzleSteps);
+  }
+
+  if (steps.length === 0) return null;
+
+  const openingName = options?.family
+    ? localizeOpeningName(options.family.id, options.family.name, lang)
+    : familyId;
 
   return {
-    familyId: spec.familyId,
-    side: spec.side,
-    handcrafted: true,
-    tagline: spec.tagline[lang],
+    familyId,
+    side,
+    handcrafted: classicTraps.length > 0,
+    tagline:
+      lang === 'ru'
+        ? `${totalChapters} ловушек и тактических ударов в «${openingName}» — каждый ход комбинации делаешь сам`
+        : lang === 'uk'
+          ? `${totalChapters} пасток і тактичних ударів у «${openingName}» — кожен хід комбінації робиш сам`
+          : `${totalChapters} traps & tactical blows in ${openingName} — play every winning move yourself`,
     steps,
   };
 }

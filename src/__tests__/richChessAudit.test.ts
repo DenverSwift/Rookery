@@ -9,6 +9,8 @@ import {
   type LessonAnimStep,
 } from '../data/openingBriefings';
 import { buildOpeningTrapLesson, HANDCRAFTED_TRAP_LESSONS } from '../data/openingTrapLessons';
+import { FAMILY_CLASSIC_TRAPS } from '../data/classicOpeningTraps';
+import type { PuzzlePackPayload } from '../types/chess';
 import { getAllCuratedRepertoireKeys, getCuratedRepertoireLines } from '../data/repertoireLines';
 import { CURATED_OPENING_PUZZLES } from '../data/curatedPuzzles';
 import {
@@ -230,6 +232,74 @@ describe('Exhaustive Full-Corpus Move Badge Validation (Zero Invalid or Unhovera
             const proofFen =
               step.proofDemo.moves[step.proofDemo.moves.length - 1]?.fen ?? step.proofDemo.startFen;
             auditProse(failures, `${key}/${lang}/trap${sIdx}/proofCaption`, step.proofDemo.caption, proofFen, [
+              ...stepsToRefs(step.proofDemo.moves),
+              ...solvedInteractive,
+            ]);
+          }
+        }
+      }
+    }
+
+    // 2b. All Classic Family Traps + Dynamic Hybrid Stage 3 Trap Lessons (RU/UK/EN)
+    const packPath = path.resolve(process.cwd(), 'public/data/puzzles-pack.json');
+    const puzzlePack = (JSON.parse(fs.readFileSync(packPath, 'utf8')) as PuzzlePackPayload).puzzles;
+    const sampleStage3Tracks: Array<{ familyId: string; variationId: string; side: 'white' | 'black' }> = [
+      ...Object.keys(FAMILY_CLASSIC_TRAPS).map((k) => {
+        const [f, s] = k.split('::');
+        return { familyId: f, variationId: 'main', side: s as 'white' | 'black' };
+      }),
+      { familyId: 'london-system', variationId: 'main', side: 'white' },
+      { familyId: 'slav-defense', variationId: 'main', side: 'black' },
+      { familyId: 'kings-gambit', variationId: 'accepted', side: 'white' },
+    ];
+    for (const track of sampleStage3Tracks) {
+      for (const lang of ['ru', 'uk', 'en'] as const) {
+        const lesson = buildOpeningTrapLesson(track.familyId, track.variationId, track.side, lang, { puzzlePack });
+        expect(lesson, `Missing Stage 3 lesson for ${track.familyId}::${track.side}`).not.toBeNull();
+        for (let sIdx = 0; sIdx < lesson!.steps.length; sIdx++) {
+          const step = lesson!.steps[sIdx];
+          const baseInteractive: InteractiveMoveRef[] = [
+            ...stepsToRefs(step.proofDemo?.moves),
+            ...stepsToRefs(step.timelineMoves),
+            ...stepsToRefs(step.animMoves),
+          ];
+          for (let prev = sIdx - 1; prev >= 0; prev--) {
+            baseInteractive.push(...stepsToRefs(lesson!.steps[prev]?.timelineMoves));
+          }
+          const ctxKey = `s3:${track.familyId}:${track.side}/${lang}/step${sIdx}`;
+          auditProse(failures, `${ctxKey}/title`, step.title, step.fen, baseInteractive);
+          auditProse(failures, `${ctxKey}/prompt`, step.prompt, step.fen, baseInteractive);
+          for (const [coach, line] of Object.entries(step.voiceByCoach ?? {})) {
+            auditProse(failures, `${ctxKey}/voice/${coach}`, line, step.fen, baseInteractive);
+          }
+
+          const solvedInteractive = [...baseInteractive];
+          let postSolveFen = step.fen;
+          if (step.acceptedUcis?.[0]) {
+            const c = new Chess(step.fen);
+            const uci = step.acceptedUcis[0];
+            const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+            if (m) {
+              solvedInteractive.unshift({
+                san: m.san,
+                from: m.from,
+                to: m.to,
+                fen: c.fen(),
+                side: m.color === 'w' ? 'white' : 'black',
+              });
+              postSolveFen = c.fen();
+            }
+          }
+          if (step.afterSolveMoves?.length) {
+            solvedInteractive.unshift(...stepsToRefs(step.afterSolveMoves));
+            postSolveFen = step.afterSolveMoves[step.afterSolveMoves.length - 1].fen;
+          }
+          auditProse(failures, `${ctxKey}/explanation`, step.explanation, postSolveFen, solvedInteractive);
+          auditProse(failures, `${ctxKey}/takeaway`, step.takeaway, postSolveFen, solvedInteractive);
+          if (step.proofDemo) {
+            const proofFen =
+              step.proofDemo.moves[step.proofDemo.moves.length - 1]?.fen ?? step.proofDemo.startFen;
+            auditProse(failures, `${ctxKey}/proofCaption`, step.proofDemo.caption, proofFen, [
               ...stepsToRefs(step.proofDemo.moves),
               ...solvedInteractive,
             ]);

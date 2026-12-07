@@ -209,8 +209,11 @@ export function OpeningHubPage() {
 
   const trapLesson = useMemo(() => {
     if (!family || !activeVariation) return null;
-    return buildOpeningTrapLesson(family.id, activeVariation.id, selectedSide, lang);
-  }, [activeVariation, family, lang, selectedSide]);
+    return buildOpeningTrapLesson(family.id, activeVariation.id, selectedSide, lang, {
+      puzzlePack,
+      family,
+    });
+  }, [activeVariation, family, lang, puzzlePack, selectedSide]);
 
   const trackMastery = useMemo(() => {
     if (!family || !activeVariation) return null;
@@ -380,7 +383,10 @@ export function OpeningHubPage() {
 
   const handleCompleteTrapLesson = async (goToDeviations?: boolean) => {
     if (!family || !activeVariation || !trackMastery) return;
-    const trapIds = getTrapLessonIds(family.id, activeVariation.id, selectedSide);
+    const trapIds = getTrapLessonIds(family.id, activeVariation.id, selectedSide, {
+      puzzlePack,
+      family,
+    });
     const saved = await saveTrackTrapsCompleted({
       familyId: family.id,
       side: selectedSide,

@@ -221,7 +221,7 @@ export function computeTrackMastery(params: {
     TACTICS_TRACK_TARGET,
     Math.max(solvedFromTrack, solvedFromPack + solvedFromSaved),
   );
-  const s3Target = relevantPack.length > 0 ? Math.min(TACTICS_TRACK_TARGET, relevantPack.length) : 3;
+  const s3Target = TACTICS_TRACK_TARGET;
   const s3Points = Math.round(clamp(tacticsCurrent / Math.max(1, s3Target), 0, 1) * 15);
   const stage3: CourseStageItem = {
     id: 'tactics',
