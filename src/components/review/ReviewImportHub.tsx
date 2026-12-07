@@ -736,7 +736,7 @@ export function ReviewImportHub({
   };
 
   return (
-    <div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-7">
+    <div className="mx-auto flex min-h-[calc(100dvh-136px)] max-w-[1480px] flex-col px-4 py-6 sm:px-7 md:min-h-screen">
       {/* Hidden .pgn file input */}
       <input
         ref={fileInputRef}
@@ -1104,14 +1104,14 @@ export function ReviewImportHub({
 
       {/* === 3. MAIN CONTENT: Honest Variant 3 Empty State | Mini-Board Cards Grid | Chess.com Clean Rows === */}
       {allItems.length === 0 ? (
-        <div className="relative flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl bg-[#1f242e] p-6">
+        <div className="relative flex min-h-[420px] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-[#1f242e] p-6 sm:p-8">
           {/* Calm ghost silhouettes of Variant 3 Mini-Board cards (zero fake games!) */}
           <div
-            className="pointer-events-none grid w-full max-w-[960px] grid-cols-1 gap-3.5 opacity-40 md:grid-cols-2"
+            className="pointer-events-none grid w-full max-w-[1060px] grid-cols-1 gap-4 opacity-40 md:grid-cols-2"
             aria-hidden="true"
           >
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="flex items-center gap-3.5 rounded-2xl bg-[#282e3b] p-3.5">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="flex items-center gap-3.5 rounded-2xl bg-[#282e3b] p-4">
                 <div className="h-[82px] w-[82px] shrink-0 rounded-xl bg-[#343c4e]" />
                 <div className="flex flex-1 flex-col gap-2.5">
                   <div className="h-3 w-3/4 rounded-md bg-[#3c4559]" />
@@ -1183,7 +1183,7 @@ export function ReviewImportHub({
           </div>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-[#242934] px-6 py-14 text-center">
+        <div className="flex min-h-[360px] flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-[#242934] px-6 py-14 text-center">
           <p className="text-base font-black text-white">
             {lang === 'ru'
               ? 'По выбранным фильтрам партий не найдено'
