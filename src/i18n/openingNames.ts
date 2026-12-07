@@ -79,6 +79,7 @@ export const OPENING_FAMILY_NAMES: Record<string, BiText> = {
   'ware-opening': { ru: 'Дебют Уэра', uk: 'Дебют Вера' },
   'barnes-opening': { ru: 'Дебют Барнса', uk: 'Дебют Барнса' },
   'benko-gambit-declined': { ru: 'Волжский гамбит (отказанный)', uk: 'Волзький гамбіт (відхилений)' },
+  'danish-gambit': { ru: 'Северный гамбит', uk: 'Північний гамбіт' },
   'danish-gambit-accepted': { ru: 'Северный гамбит (принятый)', uk: 'Північний гамбіт (прийнятий)' },
   'lion-defense': { ru: 'Защита льва', uk: 'Захист лева' },
   'rubinstein-opening': { ru: 'Дебют Рубинштейна', uk: 'Дебют Рубінштейна' },
@@ -263,6 +264,11 @@ const VARIATION_EXACT: Record<string, BiText> = {
   'Ponziani-Steinitz Gambit': { ru: 'Гамбит Понциани–Стейница', uk: 'Гамбіт Понціані–Стейніца' },
   "Bird's Attack": { ru: 'Атака Бёрда', uk: 'Атака Берда' },
   'Scotch Invitation': { ru: 'Шотландский переход', uk: 'Шотландський перехід' },
+  'With Be2': { ru: 'Вариант с Be2', uk: 'Варіант з Be2' },
+  'With Bf5': { ru: 'Вариант с Bf5', uk: 'Варіант з Bf5' },
+  'With e6': { ru: 'Вариант с e6', uk: 'Варіант з e6' },
+  'With e3': { ru: 'Вариант с e3', uk: 'Варіант з e3' },
+  'With d5': { ru: 'Вариант с d5', uk: 'Варіант з d5' },
 };
 
 /**

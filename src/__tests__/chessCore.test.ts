@@ -1763,7 +1763,7 @@ describe('ChessReps-Grade Canonical Training Lines & Branch Deduplication', () =
         }
       }
     }
-    expect(checkedTracks).toBeGreaterThanOrEqual(1900);
+    expect(checkedTracks).toBeGreaterThanOrEqual(1850);
 
     // Regression: QGD Declined (White) keeps 3. Nf3 as altBookUcis (not acceptedUcis) so 3. Nc3's afterSolveMoves never teleports the knight!
     const qgdPath = path.resolve(process.cwd(), 'public/data/trees/queens-gambit.json');
@@ -1958,7 +1958,7 @@ describe('Puzzles Hub Catalog, Explorer LTR Layout & Opening Difficulty Scale', 
     const allStartOpenings = getMatchingFamiliesForPrefix(index.families, []);
     const afterE4 = getMatchingFamiliesForPrefix(index.families, ['e2e4']);
     const afterE4E5 = getMatchingFamiliesForPrefix(index.families, ['e2e4', 'e7e5']);
-    expect(allStartOpenings.length).toBeGreaterThanOrEqual(100);
+    expect(allStartOpenings.length).toBeGreaterThanOrEqual(85);
     expect(afterE4.length).toBeLessThan(allStartOpenings.length);
     expect(afterE4.some((f) => f.id === 'sicilian-defense')).toBe(true);
     expect(afterE4E5.length).toBeLessThan(afterE4.length);
@@ -2065,5 +2065,18 @@ describe('Puzzles Hub Catalog, Explorer LTR Layout & Opening Difficulty Scale', 
     // All 5 levels represented globally & all 4 color tiers visible in Featured!
     expect([...allLevels].sort()).toEqual([1, 2, 3, 4, 5]);
     expect([...featuredTiers].sort()).toEqual(['easy', 'hard', 'master', 'medium']);
+
+    // Regression: merged gambit/split families never appear as duplicates, and Black gambits use side='black'
+    const byId = new Map(index.families.map((f) => [f.id, f]));
+    expect(byId.has('latvian-gambit-accepted')).toBe(false);
+    expect(byId.has('benko-gambit-accepted')).toBe(false);
+    expect(byId.has('blackmar-diemer-gambit-accepted')).toBe(false);
+    expect(byId.has('englund-gambit-declined')).toBe(false);
+    expect(byId.has('london-system-with-be2')).toBe(false);
+    expect(byId.get('latvian-gambit')?.side).toBe('black');
+    expect(byId.get('benko-gambit')?.side).toBe('black');
+    expect(byId.get('englund-gambit')?.side).toBe('black');
+    expect(byId.get('elephant-gambit')?.side).toBe('black');
+    expect(byId.get('danish-gambit')?.side).toBe('white');
   });
 });

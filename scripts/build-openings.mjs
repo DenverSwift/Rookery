@@ -50,7 +50,32 @@ const FAMILY_MERGES = [
   { prefix: 'Smith-Morra Gambit Declined', family: 'Sicilian Defense', varPrefix: 'Smith-Morra Gambit' },
   { prefix: "Queen's Pawn Game: London System", family: 'London System', varPrefix: 'Classical' },
   { prefix: "Queen's Pawn Game: Accelerated London System", family: 'London System', varPrefix: 'Accelerated London' },
+  { prefix: 'London System, with Be2', family: 'London System', varPrefix: 'With Be2' },
+  { prefix: 'Latvian Gambit Accepted', family: 'Latvian Gambit', varPrefix: 'Accepted' },
+  { prefix: 'Latvian Gambit Declined', family: 'Latvian Gambit', varPrefix: 'Declined' },
+  { prefix: 'Blackmar-Diemer Gambit Accepted', family: 'Blackmar-Diemer Gambit', varPrefix: 'Accepted' },
+  { prefix: 'Blackmar-Diemer Gambit Declined', family: 'Blackmar-Diemer Gambit', varPrefix: 'Declined' },
+  { prefix: 'Benko Gambit Accepted', family: 'Benko Gambit', varPrefix: 'Accepted' },
+  { prefix: 'Benko Gambit Declined', family: 'Benko Gambit', varPrefix: 'Declined' },
+  { prefix: 'Englund Gambit Accepted', family: 'Englund Gambit', varPrefix: 'Accepted' },
+  { prefix: 'Englund Gambit Declined', family: 'Englund Gambit', varPrefix: 'Declined' },
+  { prefix: 'Danish Gambit Accepted', family: 'Danish Gambit', varPrefix: 'Accepted' },
+  { prefix: 'Danish Gambit Declined', family: 'Danish Gambit', varPrefix: 'Declined' },
+  { prefix: 'Vienna Gambit, with Max Lange Defense', family: 'Vienna Game', varPrefix: 'Vienna Gambit' },
+  { prefix: "King's Indian Attack, with Bf5", family: "King's Indian Attack", varPrefix: 'With Bf5' },
+  { prefix: "King's Indian Attack, with e6", family: "King's Indian Attack", varPrefix: 'With e6' },
+  { prefix: "Queen's Indian Defense, with e3", family: "Queen's Indian Defense", varPrefix: 'With e3' },
+  { prefix: 'Polish Opening, with d5', family: 'Polish Opening', varPrefix: 'With d5' },
 ];
+
+const SIDE_OVERRIDES = {
+  'latvian-gambit': 'black',
+  'benko-gambit': 'black',
+  'englund-gambit': 'black',
+  'elephant-gambit': 'black',
+  'slav-indian': 'black',
+  'english-orangutan': 'white',
+};
 
 function slugify(str) {
   return str
@@ -386,7 +411,7 @@ async function main() {
 
     const allEcos = Array.from(new Set(fam.entries.map((e) => e.eco))).sort();
     const ecoRange = allEcos.length > 1 ? `${allEcos[0]}–${allEcos[allEcos.length - 1]}` : allEcos[0];
-    const side = featured?.side ?? inferSide(fam.name, rootMoves);
+    const side = SIDE_OVERRIDES[fam.id] ?? featured?.side ?? inferSide(fam.name, rootMoves);
     const popularity =
       featured?.popularity ??
       (fam.entries.length >= 60 ? 5 : fam.entries.length >= 25 ? 4 : fam.entries.length >= 10 ? 3 : fam.entries.length >= 4 ? 2 : 1);
