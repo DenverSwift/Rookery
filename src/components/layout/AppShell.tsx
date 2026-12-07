@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookOpen, ChevronRight, Flame, GitBranch, History, Lock, Puzzle, Sparkles } from 'lucide-react';
+import { BookOpen, ChevronRight, Flame, GitBranch, Lock, Puzzle, Sparkles } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n/useT';
 import { getCoachName } from '../../data/coaches';
@@ -36,6 +36,38 @@ function RookeryLogoMark({ size = 40 }: { size?: number }) {
       <path
         d="M17 48h30v-6H17v6zm4-9h22l-2-15H23l-2 15zm-2-18h26v-9h-6v4h-4v-4h-6v4h-4v-4h-6v9z"
         fill="#ffffff"
+      />
+    </svg>
+  );
+}
+
+function AnalysisStarGlassIcon({
+  className,
+  style,
+  strokeWidth = 2.4,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  strokeWidth?: number;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+      <path
+        d="M11 6.7 12.2 9.2l2.7.4-2 1.9.5 2.7L11 12.9l-2.4 1.3.5-2.7-2-1.9 2.7-.4Z"
+        fill="currentColor"
+        stroke="none"
       />
     </svg>
   );
@@ -84,7 +116,7 @@ export function AppShell() {
     { to: '/explore/start', label: t.nav.explorer, icon: GitBranch, color: '#26c2a3', end: false, matchKind: 'explorer' as const, locked: false },
     { to: '/train', label: t.nav.trainer, icon: Flame, color: '#ffa459', end: false, matchKind: 'train' as const, locked: true },
     { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle, color: '#4aa3ff', end: false, matchKind: 'default' as const, locked: false },
-    { to: '/review', label: t.nav.review, icon: History, color: '#c9965b', end: false, matchKind: 'default' as const, locked: false },
+    { to: '/review', label: t.nav.review, icon: AnalysisStarGlassIcon, color: '#e5a952', end: false, matchKind: 'default' as const, locked: false },
   ];
 
   return (
