@@ -10,7 +10,6 @@ import type { Lang, MoveTreeNode, OpeningVariation, Side } from '../../types/che
 interface ExplorerVariationAccordionProps {
   variations: OpeningVariation[];
   workingTrees: Record<string, MoveTreeNode[]>;
-  totalLineCount: number;
   expandedVarIds: Set<string>;
   activeVarId: string | null;
   activeNodeId: string | null;
@@ -34,7 +33,6 @@ const GREEN_ENGINE_ARROW = 'rgba(129, 182, 76, 0.92)';
 export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordion({
   variations,
   workingTrees,
-  totalLineCount,
   expandedVarIds,
   activeVarId,
   activeNodeId,
@@ -129,18 +127,8 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                     </span>
                   </div>
 
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181c24]">
-                      <div
-                        className="h-full rounded-full bg-[#81b64c]"
-                        style={{
-                          width: `${Math.min(100, Math.max(10, Math.round((v.lineCount / Math.max(1, totalLineCount)) * 100)))}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="shrink-0 font-mono text-[11px] font-extrabold text-[#98a4b8]">
-                      {formatCountWord(lang, v.lineCount, 'lines')}
-                    </span>
+                  <div className="mt-1.5 font-mono text-[11.5px] font-extrabold text-[#8d99ae]">
+                    {formatCountWord(lang, v.lineCount, 'lines')}
                   </div>
                 </div>
 

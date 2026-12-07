@@ -2331,7 +2331,6 @@ export function ExplorerPage() {
               <ExplorerVariationAccordion
                 variations={loadedFamily.variations}
                 workingTrees={workingTrees}
-                totalLineCount={loadedFamily.lineCount}
                 expandedVarIds={expandedVarIds}
                 activeVarId={activeVariation?.id ?? null}
                 activeNodeId={activeNodeId}
