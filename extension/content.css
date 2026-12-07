@@ -1,0 +1,87 @@
+/* Rookery Extension — Tactile Button & Toast Styles (Zero 1px AI-slop borders) */
+
+.rookery-ext-wrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 8px 0;
+  box-sizing: border-box;
+}
+
+.rookery-ext-wrap--floating {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 99999;
+  width: auto;
+  margin: 0;
+}
+
+.rookery-ext-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: none;
+  border-radius: 12px;
+  background: #81b64c;
+  color: #ffffff !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Nunito', 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-decoration: none !important;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #5c8a31, 0 8px 20px rgba(0, 0, 0, 0.28);
+  transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.1s ease;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.rookery-ext-wrap--floating .rookery-ext-btn {
+  width: auto;
+  padding: 10px 16px;
+  border-radius: 14px;
+}
+
+.rookery-ext-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.rookery-ext-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #5c8a31, 0 3px 10px rgba(0, 0, 0, 0.25);
+}
+
+.rookery-ext-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.rookery-ext-icon {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  color: #ffffff;
+}
+
+.rookery-ext-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 72px;
+  z-index: 100000;
+  max-width: 340px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #362226;
+  color: #ffb3aa;
+  font-family: -apple-system, BlinkMacSystemFont, 'Nunito', 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}

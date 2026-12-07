@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build:openings": "node scripts/build-openings.mjs",
-    "build:puzzles": "node scripts/build-puzzles.mjs"
+    "build:puzzles": "node scripts/build-puzzles.mjs",
+    "build:extension": "node scripts/build-extension.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

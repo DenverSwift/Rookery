@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import {
   ChevronRight,
   Clock,
+  ExternalLink,
   FileUp,
   History,
   Play,
+  Plug,
   Puzzle,
   Search,
   Sparkles,
@@ -580,6 +582,47 @@ export function ReviewImportHub({
                   ? 'Після розбору натисни «Забрати помилки в Мої задачі» — кожен зівок і упущений шанс автоматично стане задачею в розділі «Задачі».'
                   : 'After every review, click "Send mistakes to My Puzzles" to convert your real blunders and misses into playable drills.'}
             </p>
+          </div>
+
+          {/* 1-Click Chess.com & Lichess Browser Extension Card */}
+          <div className="rounded-2xl bg-[#242934] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-black text-white">
+                <Plug className="h-4 w-4 shrink-0 text-[#81b64c]" />
+                <span>
+                  {lang === 'ru'
+                    ? 'Расширение для браузера'
+                    : lang === 'uk'
+                      ? 'Розширення для браузера'
+                      : 'Browser Extension'}
+                </span>
+              </div>
+              <span className="rounded-md bg-[#1b1f27] px-2 py-0.5 font-mono text-[10.5px] font-black text-[#a6dc6e]">
+                Chrome · Edge · Firefox
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#98a4b8]">
+              {lang === 'ru'
+                ? 'Добавляет кнопку «Разобрать в Rookery» прямо на страницы партий Chess.com и Lichess — бесплатный разбор в 1 клик без копирования PGN.'
+                : lang === 'uk'
+                  ? 'Додає кнопку «Розібрати в Rookery» просто на сторінки партій Chess.com і Lichess — безкоштовний розбір в 1 клік без копіювання PGN.'
+                  : 'Adds a 1-click "Review in Rookery" button directly onto Chess.com and Lichess game pages — no manual PGN copy needed.'}
+            </p>
+            <a
+              href="https://github.com/DenverSwift/Rookery/tree/main/extension#readme"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 py-2 text-xs font-black text-[#a6dc6e] transition hover:bg-[#2e3442]"
+            >
+              <span>
+                {lang === 'ru'
+                  ? 'Установить расширение (30 сек)'
+                  : lang === 'uk'
+                    ? 'Встановити розширення (30 сек)'
+                    : 'Install extension (30s setup)'}
+              </span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
           </div>
         </div>
       </div>
