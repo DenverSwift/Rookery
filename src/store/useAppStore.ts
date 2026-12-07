@@ -6,7 +6,7 @@ const COACH_ID_KEY = 'rookery_coach_id';
 const COACH_MODE_KEY = 'rookery_coach_mode';
 const BYOK_PROVIDER_KEY = 'rookery_byok_provider';
 const BYOK_KEY_STORAGE = 'rookery_byok_key';
-const TREE_MODE_KEY = 'rookery_tree_mode_v3';
+const TREE_MODE_KEY = 'rookery_tree_mode_v4';
 const ACTIVE_TRACK_KEY = 'rookery_active_track_v1';
 
 function readTrackStorage(): ActiveCourseTrack | null {
@@ -84,7 +84,7 @@ export const useAppStore = create<AppState>((set) => ({
   coachMode: readStorage<CoachMode>(COACH_MODE_KEY, 'builtin', ['builtin', 'byok', 'chat']),
   byokProvider: readStorage<ByokProvider>(BYOK_PROVIDER_KEY, 'gemini', ['gemini', 'openai', 'claude', 'ollama']),
   byokKey: readStorage<string>(BYOK_KEY_STORAGE, ''),
-  treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'moves', ['moves', 'cards', 'graph']),
+  treeViewMode: readStorage<TreeViewMode>(TREE_MODE_KEY, 'list', ['list', 'graph']),
   coachModalOpen: false,
   coachPickerOpen: false,
   lastFamilyId: readStorage<string>('rookery_last_family', 'sicilian-defense'),

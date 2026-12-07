@@ -315,6 +315,33 @@ export function getRootPrefixSummary(
 }
 
 /**
+ * Returns all opening families reachable from `uciPrefix` (sorted by featured & popularity),
+ * excluding generic umbrella wrappers when concrete openings exist under that prefix.
+ */
+export function getMatchingFamiliesForPrefix(
+  families: OpeningFamilySummary[],
+  uciPrefix: string[],
+): OpeningFamilySummary[] {
+  const { parsed } = getRootOpeningData(families);
+  const matched: OpeningFamilySummary[] = [];
+
+  for (const p of parsed) {
+    if (p.uciMoves.length < uciPrefix.length) continue;
+    let ok = true;
+    for (let i = 0; i < uciPrefix.length; i++) {
+      if (p.uciMoves[i] !== uciPrefix[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) matched.push(p.family);
+  }
+
+  const concrete = matched.filter((f) => !GENERIC_PREFIX_FAMILIES.has(f.id));
+  return concrete.length > 0 ? concrete : matched;
+}
+
+/**
  * Replays UCI moves from INITIAL_FEN and returns the resulting FEN + SAN list.
  */
 export function replayMovesFromStart(uciMoves: string[]): {

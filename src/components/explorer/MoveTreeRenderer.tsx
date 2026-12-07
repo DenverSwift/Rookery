@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { MoveRatingBadge } from '../chess/MoveRatingBadge';
 import { collectLinearChain, formatPlySan } from '../../utils/treeHelpers';
 import { localizeVariationName } from '../../i18n/openingNames';
@@ -11,6 +11,8 @@ interface MoveTreeRendererProps {
   activeNodeId: string | null;
   activePathIds: Set<string>;
   onSelectNode: (node: MoveTreeNode) => void;
+  onHoverNode?: (node: MoveTreeNode | null) => void;
+  onDeleteTempNode?: (nodeId: string) => void;
   depth?: number;
 }
 
@@ -19,14 +21,14 @@ export function MoveTreeRenderer({
   activeNodeId,
   activePathIds,
   onSelectNode,
+  onHoverNode,
+  onDeleteTempNode,
   depth = 0,
 }: MoveTreeRendererProps) {
   const [expandedOverflow, setExpandedOverflow] = useState(false);
 
   if (!nodes.length) return null;
 
-  // Keep deep/wide trees crisp: show top N sibling branches first, with a "+N" expander,
-  // while ALWAYS surfacing temporary off-book branches & active-path moves right at the top!
   const maxVisible = depth === 0 ? 8 : 5;
   const tempNodes = nodes.filter((n) => n.isTemp);
   const bookNodes = nodes.filter((n) => !n.isTemp);
@@ -42,7 +44,7 @@ export function MoveTreeRenderer({
   const hiddenCount = nodes.length - visibleNodes.length;
 
   return (
-    <div className={`flex flex-col gap-2.5 ${depth > 0 ? 'ml-3.5 border-l-2 border-[#3b4457] pl-4' : ''}`}>
+    <div className={`flex flex-col gap-2 ${depth > 0 ? 'ml-3 border-l-2 border-[#353e50] pl-3' : ''}`}>
       {visibleNodes.map((startNode) => {
         const { chain, tailChildren } = collectLinearChain(startNode);
         const chainHasActive = chain.some((n) => activePathIds.has(n.id));
@@ -58,6 +60,8 @@ export function MoveTreeRenderer({
             activeNodeId={activeNodeId}
             activePathIds={activePathIds}
             onSelectNode={onSelectNode}
+            onHoverNode={onHoverNode}
+            onDeleteTempNode={onDeleteTempNode}
             depth={depth}
           />
         );
@@ -67,7 +71,7 @@ export function MoveTreeRenderer({
         <button
           type="button"
           onClick={() => setExpandedOverflow(true)}
-          className="self-start rounded-lg bg-[#242934] px-3 py-1.5 text-xs font-extrabold text-[#98a4b8] hover:bg-[#2e3442] hover:text-white"
+          className="self-start rounded-lg bg-[#252b37] px-2.5 py-1 text-xs font-extrabold text-[#98a4b8] transition hover:bg-[#313847] hover:text-white"
         >
           + {hiddenCount}
         </button>
@@ -83,6 +87,8 @@ interface BranchRowProps {
   activeNodeId: string | null;
   activePathIds: Set<string>;
   onSelectNode: (node: MoveTreeNode) => void;
+  onHoverNode?: (node: MoveTreeNode | null) => void;
+  onDeleteTempNode?: (nodeId: string) => void;
   depth: number;
 }
 
@@ -93,6 +99,8 @@ function BranchRow({
   activeNodeId,
   activePathIds,
   onSelectNode,
+  onHoverNode,
+  onDeleteTempNode,
   depth,
 }: BranchRowProps) {
   const lang = useAppStore((s) => s.lang);
@@ -101,42 +109,76 @@ function BranchRow({
   const isOpen = manualOpen ?? (defaultExpanded || tailHasActive);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
         {chain.map((node, idx) => {
           const isActive = node.id === activeNodeId;
           const isOnPath = activePathIds.has(node.id);
           const isTempInactive = Boolean(node.isTemp && !isOnPath);
-          const badgeRating = node.rating ?? (node.isTemp ? undefined : 'book');
+          const isWhiteMove = node.ply % 2 === 1;
+          // Show rating badge ONLY for engine-evaluated off-book moves (never spam book icons!)
+          const nonBookRating = node.rating && node.rating !== 'book' ? node.rating : undefined;
 
           return (
-            <div key={node.id} className="flex items-center gap-1.5">
-              {idx > 0 && <ChevronRight className="h-4 w-4 shrink-0 text-[#59647a]" strokeWidth={2.8} />}
-              <button
-                type="button"
-                onClick={() => onSelectNode(node)}
-                className={`group inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-left transition ${
+            <div key={node.id} className="inline-flex items-center gap-1">
+              {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#525d73]" strokeWidth={2.6} />}
+              <div
+                className={`inline-flex items-center rounded-xl border transition ${
                   isActive
-                    ? 'border-[#81b64c] bg-[#33412d] text-white shadow-[0_3px_0_#4c7227]'
+                    ? 'border-[#26c2a3] bg-[#223539] text-white shadow-[0_0_0_2px_rgba(38,194,163,0.18)]'
                     : node.isTemp
-                      ? `border-dashed border-[#ffa459] bg-[#ffa459]/12 text-white ${
-                          isTempInactive ? 'opacity-55 hover:opacity-100' : 'opacity-100'
+                      ? `border-dashed border-[#ffa459]/75 bg-[#2a242d] text-[#ffd8b5] ${
+                          isTempInactive ? 'opacity-65 hover:opacity-100' : 'opacity-100'
                         }`
                       : isOnPath
-                        ? 'border-[#81b64c]/55 bg-[#2e3830] text-white shadow-[0_3px_0_rgba(0,0,0,0.28)]'
-                        : 'border-transparent bg-[#2e3442] text-white shadow-[0_3px_0_rgba(0,0,0,0.28)] hover:border-[#4b5569] hover:bg-[#384052]'
+                        ? 'border-[#4f5d75] bg-[#2c3343] text-white'
+                        : 'border-white/8 bg-[#282e3b] text-[#e2e8f2] hover:border-[#26c2a3]/55 hover:bg-[#323949] hover:text-white'
                 }`}
               >
-                {badgeRating && <MoveRatingBadge rating={badgeRating} size="sm" />}
-                <span className="font-mono text-[15px] font-extrabold tracking-tight">
-                  {formatPlySan(node.ply, node.san)}
-                </span>
-                {node.label && (
-                  <span className="max-w-[200px] truncate rounded-md bg-black/25 px-2 py-0.5 text-xs font-extrabold text-[#c8d2e3]">
-                    {localizeVariationName(node.label, lang)}
+                <button
+                  type="button"
+                  onMouseEnter={() => onHoverNode?.(node)}
+                  onMouseLeave={() => onHoverNode?.(null)}
+                  onClick={() => {
+                    onHoverNode?.(null);
+                    onSelectNode(node);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-left"
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isWhiteMove
+                        ? 'border border-[#cbd5e1] bg-[#f8fafc]'
+                        : 'border-[1.5px] border-[#98a4b8] bg-[#14171f]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="font-mono text-[13px] font-extrabold tracking-tight">
+                    {formatPlySan(node.ply, node.san)}
                   </span>
+                  {nonBookRating && <MoveRatingBadge rating={nonBookRating} size="xs" />}
+                  {node.label && (
+                    <span className="max-w-[180px] truncate rounded-md bg-black/25 px-1.5 py-0.5 text-[11px] font-bold text-[#c2cde0]">
+                      {localizeVariationName(node.label, lang)}
+                    </span>
+                  )}
+                </button>
+
+                {node.isTemp && onDeleteTempNode && idx === 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onHoverNode?.(null);
+                      onDeleteTempNode(node.id);
+                    }}
+                    className="mr-1 flex h-5 w-5 items-center justify-center rounded-md text-[#98a4b8] transition hover:bg-white/10 hover:text-white"
+                    aria-label="Remove branch"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
           );
         })}
@@ -145,11 +187,11 @@ function BranchRow({
           <button
             type="button"
             onClick={() => setManualOpen(true)}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#242934] px-2.5 text-xs font-extrabold text-[#81b64c] hover:bg-[#2e3442]"
+            className="inline-flex h-7 items-center gap-0.5 rounded-lg bg-[#242a36] px-2 text-xs font-extrabold text-[#5ce1c6] transition hover:bg-[#2f3747]"
             title="Expand branch"
           >
             <span>+{tailChildren.length}</span>
-            <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.8} />
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.6} />
           </button>
         )}
       </div>
@@ -160,6 +202,8 @@ function BranchRow({
           activeNodeId={activeNodeId}
           activePathIds={activePathIds}
           onSelectNode={onSelectNode}
+          onHoverNode={onHoverNode}
+          onDeleteTempNode={onDeleteTempNode}
           depth={depth + 1}
         />
       )}

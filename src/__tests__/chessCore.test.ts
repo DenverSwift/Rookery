@@ -38,6 +38,7 @@ import { getCoachTrainerSpeech } from '../data/coaches';
 import { normalizeSanForLookup, parseSingleMoveSan, resolveMovesInText } from '../components/chess/RichChessText';
 import {
   findOpeningFamilyByMoves,
+  getMatchingFamiliesForPrefix,
   getRootOpeningData,
   getRootPrefixSummary,
   resolveCrossFamilyMove,
@@ -1952,6 +1953,17 @@ describe('Puzzles Hub Catalog, Explorer LTR Layout & Opening Difficulty Scale', 
 
     const sicSummary = getRootPrefixSummary(index.families, ['e2e4', 'c7c5']);
     expect(sicSummary.exactFamily?.id).toBe('sicilian-defense');
+
+    // Live-filtered openings list from Move 1 narrows cleanly with each move played
+    const allStartOpenings = getMatchingFamiliesForPrefix(index.families, []);
+    const afterE4 = getMatchingFamiliesForPrefix(index.families, ['e2e4']);
+    const afterE4E5 = getMatchingFamiliesForPrefix(index.families, ['e2e4', 'e7e5']);
+    expect(allStartOpenings.length).toBeGreaterThanOrEqual(100);
+    expect(afterE4.length).toBeLessThan(allStartOpenings.length);
+    expect(afterE4.some((f) => f.id === 'sicilian-defense')).toBe(true);
+    expect(afterE4E5.length).toBeLessThan(afterE4.length);
+    expect(afterE4E5.some((f) => f.id === 'kings-gambit')).toBe(true);
+    expect(afterE4E5.some((f) => f.id === 'sicilian-defense')).toBe(false);
 
     // LTR sidebar layout guarantees zero bounding-box overlaps and strictly left-to-right depth X
     const sicPath = path.resolve(process.cwd(), 'public/data/trees/sicilian-defense.json');
