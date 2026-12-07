@@ -7,7 +7,6 @@ import {
   Clock,
   Copy,
   FileUp,
-  Flame,
   LayoutGrid,
   Link2,
   List as ListIcon,
@@ -24,8 +23,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { MiniBoard } from '../chess/MiniBoard';
-import { PieceGlyph } from '../chess/MoveChipCard';
 import {
+  fetchChessComAvatar,
   fetchChessComGames,
   fetchLichessGames,
   parsePgnGames,
@@ -43,10 +42,12 @@ type TimeFilter = 'all' | 'bullet' | 'blitz' | 'rapid' | 'classical';
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw';
 type SortMode = 'newest' | 'oldest' | 'accuracy' | 'elo';
 type ViewMode = 'grid' | 'list';
+type OpenDropdown = 'result' | 'side' | 'sort' | null;
 
 interface ConnectedAccount {
   provider: AccountProvider;
   username: string;
+  avatarUrl?: string;
   syncedAt: number;
 }
 
@@ -90,7 +91,7 @@ interface ReviewImportHubProps {
 const STORAGE_ACCOUNT = 'rookery.review.account.v1';
 const STORAGE_CACHED_GAMES = 'rookery.review.cachedGames.v1';
 const STORAGE_FAV_IDS = 'rookery.review.favoriteIds.v1';
-const STORAGE_VIEW_MODE = 'rookery.review.viewMode.v1';
+const STORAGE_VIEW_MODE = 'rookery.review.viewMode.v2';
 const LEGACY_CHESSCOM_USER = 'rookery.review.chesscomUser';
 const LEGACY_LICHESS_USER = 'rookery.review.lichessUser';
 
@@ -233,8 +234,29 @@ function resolveResultFromPgn(pgnResult: '1-0' | '0-1' | '1/2-1/2' | '*', side: 
   return 'draw';
 }
 
+function BulletIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9 8h5.2c3.2 0 5.8 1.8 6.8 4-1 2.2-3.6 4-6.8 4H9V8Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M13 8v8" />
+      <path d="M3 10h3" />
+      <path d="M2 12h4" />
+      <path d="M3 14h3" />
+    </svg>
+  );
+}
+
 function TimeClassIcon({ timeClass, className = 'h-4 w-4' }: { timeClass: HistoryGameItem['timeClass']; className?: string }) {
-  if (timeClass === 'bullet') return <Flame className={`${className} text-[#ffa459]`} />;
+  if (timeClass === 'bullet') return <BulletIcon className={`${className} text-[#ffa459]`} />;
   if (timeClass === 'blitz') return <Zap className={`${className} fill-[#f7c631] text-[#f7c631]`} />;
   if (timeClass === 'rapid') return <Timer className={`${className} text-[#81b64c]`} />;
   return <Clock className={`${className} text-[#98a4b8]`} />;
@@ -248,16 +270,17 @@ export function ReviewImportHub({
   onOpenSavedReview,
   onDeleteSavedReview,
 }: ReviewImportHubProps) {
-  // Persistent account, cached fetched games, favorites, view mode
+  // Persistent account, cached fetched games, favorites, view mode (default: list!)
   const [account, setAccount] = useState<ConnectedAccount | null>(() => readJson<ConnectedAccount | null>(STORAGE_ACCOUNT, null));
+  const [avatarBroken, setAvatarBroken] = useState(false);
   const [fetchedGames, setFetchedGames] = useState<ImportedGameRaw[]>(() => readJson<ImportedGameRaw[]>(STORAGE_CACHED_GAMES, []));
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set(readJson<string[]>(STORAGE_FAV_IDS, [])));
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_VIEW_MODE);
-      return saved === 'list' ? 'list' : 'grid';
+      return saved === 'grid' ? 'grid' : 'list';
     } catch {
-      return 'grid';
+      return 'list';
     }
   });
 
@@ -277,8 +300,8 @@ export function ReviewImportHub({
   const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
   const [sideFilter, setSideFilter] = useState<Side | 'all'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('newest');
-  const [sortMenuOpen, setSortMenuOpen] = useState(false);
-  const sortMenuRef = useRef<HTMLDivElement | null>(null);
+  const [openMenu, setOpenMenu] = useState<OpenDropdown>(null);
+  const filterBarRef = useRef<HTMLDivElement | null>(null);
 
   // Modals (Connect Account + Import PGN)
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -352,17 +375,22 @@ export function ReviewImportHub({
       setModalError(null);
 
       try {
-        const games =
+        const [games, avatarUrl] =
           provider === 'chesscom'
-            ? await fetchChessComGames(clean, limit)
-            : await fetchLichessGames(clean, limit);
+            ? await Promise.all([
+                fetchChessComGames(clean, limit),
+                fetchChessComAvatar(clean),
+              ])
+            : [await fetchLichessGames(clean, limit), undefined];
 
         const nextAccount: ConnectedAccount = {
           provider,
           username: clean,
+          avatarUrl,
           syncedAt: Date.now(),
         };
         setAccount(nextAccount);
+        setAvatarBroken(false);
         setFetchedGames(games);
         setFetchLimit(limit);
         setHasMoreRemote(games.length >= limit && limit < 100);
@@ -434,16 +462,35 @@ export function ReviewImportHub({
     return () => window.removeEventListener('keydown', onKey);
   }, [accountModalOpen, pgnModalOpen]);
 
-  // Close sort dropdown on outside click or Escape
+  // Backfill Chess.com player avatar automatically for already-connected accounts
   useEffect(() => {
-    if (!sortMenuOpen) return;
+    if (!account || account.provider !== 'chesscom' || account.avatarUrl) return;
+    let cancelled = false;
+    void fetchChessComAvatar(account.username).then((url) => {
+      if (cancelled || !url) return;
+      setAccount((prev) => {
+        if (!prev || prev.provider !== 'chesscom' || prev.username !== account.username) return prev;
+        const updated: ConnectedAccount = { ...prev, avatarUrl: url };
+        writeJson(STORAGE_ACCOUNT, updated);
+        return updated;
+      });
+      setAvatarBroken(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
+
+  // Close filter/sort dropdowns on outside click or Escape
+  useEffect(() => {
+    if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
-        setSortMenuOpen(false);
+      if (filterBarRef.current && !filterBarRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSortMenuOpen(false);
+      if (e.key === 'Escape') setOpenMenu(null);
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -451,7 +498,7 @@ export function ReviewImportHub({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [sortMenuOpen]);
+  }, [openMenu]);
 
   // Parsed PGN preview inside modal
   const parsedModalPgns = useMemo(() => {
@@ -622,9 +669,6 @@ export function ReviewImportHub({
     return items;
   }, [families, favoriteIds, fetchedGames, lang, savedReviews]);
 
-  const favoritesCount = useMemo(() => allItems.filter((i) => i.isFavorite).length, [allItems]);
-  const analyzedCount = useMemo(() => allItems.filter((i) => Boolean(i.savedReview)).length, [allItems]);
-
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = allItems.filter((item) => {
@@ -690,6 +734,62 @@ export function ReviewImportHub({
     },
   ];
   const activeSortOption = sortOptions.find((o) => o.id === sortMode) ?? sortOptions[0];
+
+  const resultOptions: Array<{
+    id: ResultFilter;
+    label: string;
+    shortLabel: string;
+    dotCls?: string;
+    activeTextCls: string;
+  }> = [
+    {
+      id: 'all',
+      label: lang === 'ru' ? 'Все итоги' : lang === 'uk' ? 'Усі підсумки' : 'All results',
+      shortLabel: lang === 'ru' ? 'Итог' : lang === 'uk' ? 'Підсумок' : 'Result',
+      activeTextCls: 'text-[#dce4f0]',
+    },
+    {
+      id: 'win',
+      label: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins',
+      shortLabel: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins',
+      dotCls: 'bg-[#81b64c]',
+      activeTextCls: 'text-[#b0ec74]',
+    },
+    {
+      id: 'loss',
+      label: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses',
+      shortLabel: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses',
+      dotCls: 'bg-[#e05246]',
+      activeTextCls: 'text-[#ffb3aa]',
+    },
+    {
+      id: 'draw',
+      label: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws',
+      shortLabel: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws',
+      dotCls: 'bg-[#8d99ae]',
+      activeTextCls: 'text-white',
+    },
+  ];
+  const activeResultOption = resultOptions.find((o) => o.id === resultFilter) ?? resultOptions[0];
+
+  const sideOptions: Array<{ id: Side | 'all'; label: string; shortLabel: string }> = [
+    {
+      id: 'all',
+      label: lang === 'ru' ? 'Любой цвет' : lang === 'uk' ? 'Будь-який колір' : 'Any color',
+      shortLabel: lang === 'ru' ? 'Цвет' : lang === 'uk' ? 'Колір' : 'Color',
+    },
+    {
+      id: 'white',
+      label: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White',
+      shortLabel: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White',
+    },
+    {
+      id: 'black',
+      label: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black',
+      shortLabel: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black',
+    },
+  ];
+  const activeSideOption = sideOptions.find((o) => o.id === sideFilter) ?? sideOptions[0];
 
   const handleAnalyzeItem = (item: HistoryGameItem, forceReanalyze = false) => {
     if (item.savedReview && !forceReanalyze) {
@@ -760,11 +860,11 @@ export function ReviewImportHub({
           </h1>
 
           {account && (
-            <div className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#242934] p-1 pl-3">
+            <div className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#242934] p-1 pl-1.5">
               <button
                 type="button"
                 onClick={openAccountModal}
-                className="inline-flex h-8 items-center gap-2 rounded-lg pr-2 text-[13px] font-bold text-[#dce4f0] transition hover:text-white"
+                className="inline-flex h-8 items-center gap-2.5 rounded-lg pr-2 text-[13.5px] font-bold text-[#dce4f0] transition hover:text-white"
                 title={
                   lang === 'ru'
                     ? 'Сменить или отключить аккаунт'
@@ -773,7 +873,21 @@ export function ReviewImportHub({
                       : 'Switch or disconnect account'
                 }
               >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-[#81b64c]" />
+                {account.avatarUrl && !avatarBroken ? (
+                  <img
+                    src={account.avatarUrl}
+                    alt={account.username}
+                    onError={() => setAvatarBroken(true)}
+                    className="h-7 w-7 shrink-0 rounded-lg bg-[#1b1f27] object-cover"
+                  />
+                ) : (
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#323949] text-xs font-black text-white uppercase"
+                    aria-hidden="true"
+                  >
+                    {account.username.slice(0, 1)}
+                  </span>
+                )}
                 <span className="font-black text-white">{account.username}</span>
                 <span className="text-xs font-bold text-[#7c879b]">
                   {account.provider === 'chesscom' ? 'Chess.com' : 'Lichess'}
@@ -866,29 +980,29 @@ export function ReviewImportHub({
         </div>
       )}
 
-      {/* === 2. SINGLE-LINE ICON-FIRST CONTROL BAR (ALL Controls Exact h-9 = 36px, Inner h-7, Icons 16px) === */}
+      {/* === 2. SINGLE-LINE CONTROL BAR (ALL Controls Exact h-9 = 36px, Clean Icons & Dropdowns) === */}
       {allItems.length > 0 && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div
+          ref={filterBarRef}
+          className="mb-5 flex flex-wrap items-center justify-between gap-2"
+        >
           <div className="flex flex-wrap items-center gap-2">
-            {/* Primary Scope Tabs: Все (count) | ★ | Разобранные */}
+            {/* Primary Scope Tabs: Все | ★ | Разобранные (Zero noisy counters!) */}
             <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               <button
                 type="button"
                 onClick={() => setScope('all')}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold transition ${
+                className={`inline-flex h-7 items-center rounded-lg px-3 text-[13px] font-extrabold transition ${
                   scope === 'all' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
                 }`}
               >
-                <span>{lang === 'ru' ? 'Все' : lang === 'uk' ? 'Усі' : 'All'}</span>
-                <span className="font-mono text-[11px] font-black opacity-80">
-                  {hasActiveFilters ? `${filteredItems.length}/${allItems.length}` : allItems.length}
-                </span>
+                {lang === 'ru' ? 'Все' : lang === 'uk' ? 'Усі' : 'All'}
               </button>
 
               <button
                 type="button"
                 onClick={() => setScope((cur) => (cur === 'favorites' ? 'all' : 'favorites'))}
-                className={`inline-flex h-7 min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
+                className={`inline-flex h-7 w-8 items-center justify-center rounded-lg transition ${
                   scope === 'favorites'
                     ? 'bg-[#81b64c] text-white'
                     : 'text-[#98a4b8] hover:text-[#f7c631]'
@@ -896,27 +1010,21 @@ export function ReviewImportHub({
                 title={lang === 'ru' ? 'Избранные' : lang === 'uk' ? 'Улюблені' : 'Favorites'}
                 aria-label="Favorites"
               >
-                <Star className={`h-4 w-4 ${scope === 'favorites' || favoritesCount > 0 ? 'fill-current' : ''}`} />
-                {favoritesCount > 0 && (
-                  <span className="font-mono text-[11px] font-black">{favoritesCount}</span>
-                )}
+                <Star className={`h-4 w-4 ${scope === 'favorites' ? 'fill-current' : ''}`} />
               </button>
 
               <button
                 type="button"
                 onClick={() => setScope((cur) => (cur === 'analyzed' ? 'all' : 'analyzed'))}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold transition ${
+                className={`inline-flex h-7 items-center rounded-lg px-3 text-[13px] font-extrabold transition ${
                   scope === 'analyzed' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
                 }`}
               >
-                <span>{lang === 'ru' ? 'Разобранные' : lang === 'uk' ? 'Розібрані' : 'Reviewed'}</span>
-                {analyzedCount > 0 && (
-                  <span className="font-mono text-[11px] font-black opacity-80">{analyzedCount}</span>
-                )}
+                {lang === 'ru' ? 'Разобранные' : lang === 'uk' ? 'Розібрані' : 'Reviewed'}
               </button>
             </div>
 
-            {/* Time Control Icons (Click to toggle on/off — matches exact card speed icons!) */}
+            {/* Time Control Icons (Real Bullet SVG, Blitz, Rapid, Classical) */}
             <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               {(
                 [
@@ -925,7 +1033,7 @@ export function ReviewImportHub({
                     title: lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet',
                     activeCls: 'bg-[#323949] text-[#ffa459]',
                     idleCls: 'text-[#8d99ae] hover:text-[#ffa459]',
-                    icon: <Flame className="h-4 w-4" />,
+                    icon: <BulletIcon className="h-4 w-4" />,
                   },
                   {
                     id: 'blitz' as const,
@@ -966,90 +1074,136 @@ export function ReviewImportHub({
               ))}
             </div>
 
-            {/* Result Symbol Icons (+ / − / = — identical to game badges below!) */}
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
-              {(
-                [
-                  {
-                    id: 'win' as const,
-                    sym: '+',
-                    title: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins',
-                    activeCls: 'bg-[#223225] text-[#b0ec74]',
-                    idleCls: 'text-[#8d99ae] hover:text-[#b0ec74]',
-                  },
-                  {
-                    id: 'loss' as const,
-                    sym: '−',
-                    title: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses',
-                    activeCls: 'bg-[#362226] text-[#ffb3aa]',
-                    idleCls: 'text-[#8d99ae] hover:text-[#ffb3aa]',
-                  },
-                  {
-                    id: 'draw' as const,
-                    sym: '=',
-                    title: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws',
-                    activeCls: 'bg-[#323949] text-white',
-                    idleCls: 'text-[#8d99ae] hover:text-white',
-                  },
-                ] as const
-              ).map((rf) => (
-                <button
-                  key={rf.id}
-                  type="button"
-                  onClick={() => setResultFilter((cur) => (cur === rf.id ? 'all' : rf.id))}
-                  className={`flex h-7 w-8 items-center justify-center rounded-lg font-mono text-[15px] leading-none font-black transition ${
-                    resultFilter === rf.id ? rf.activeCls : rf.idleCls
+            {/* Result Filter Dropdown (Clean popover — zero ugly ASCII + - =) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === 'result' ? null : 'result'))}
+                className={`inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] font-extrabold transition ${
+                  resultFilter !== 'all'
+                    ? `bg-[#2c3342] ${activeResultOption.activeTextCls}`
+                    : 'bg-[#242934] text-[#cbd5e1] hover:bg-[#2e3442] hover:text-white'
+                }`}
+                aria-haspopup="listbox"
+                aria-expanded={openMenu === 'result'}
+              >
+                {activeResultOption.dotCls && (
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${activeResultOption.dotCls}`} aria-hidden="true" />
+                )}
+                <span>{activeResultOption.shortLabel}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#8d99ae] transition-transform ${
+                    openMenu === 'result' ? 'rotate-180' : ''
                   }`}
-                  title={rf.title}
-                  aria-label={rf.title}
-                  aria-pressed={resultFilter === rf.id}
+                />
+              </button>
+
+              {openMenu === 'result' && (
+                <div
+                  role="listbox"
+                  className="absolute top-[calc(100%+6px)] left-0 z-30 w-44 rounded-xl bg-[#242934] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
                 >
-                  {rf.sym}
-                </button>
-              ))}
+                  {resultOptions.map((opt) => {
+                    const selected = resultFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setResultFilter(opt.id);
+                          setOpenMenu(null);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-extrabold transition ${
+                          selected
+                            ? 'bg-[#323949] text-white'
+                            : 'text-[#aeb9cc] hover:bg-[#2b3140] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${opt.dotCls ?? 'bg-[#4b566d]'}`}
+                            aria-hidden="true"
+                          />
+                          <span>{opt.label}</span>
+                        </span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Side Filter Icons (Exact In-Game Maestro White / Black Kings) */}
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
-              {(
-                [
-                  {
-                    id: 'white' as const,
-                    title: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White',
-                  },
-                  {
-                    id: 'black' as const,
-                    title: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black',
-                  },
-                ] as const
-              ).map((sf) => (
-                <button
-                  key={sf.id}
-                  type="button"
-                  onClick={() => setSideFilter((cur) => (cur === sf.id ? 'all' : sf.id))}
-                  className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
-                    sideFilter === sf.id
-                      ? 'bg-[#323949] opacity-100'
-                      : sf.id === 'black'
-                        ? 'opacity-90 hover:bg-[#2b3140] hover:opacity-100'
-                        : 'opacity-75 hover:bg-[#2b3140] hover:opacity-100'
-                  }`}
-                  title={sf.title}
-                  aria-label={sf.title}
-                  aria-pressed={sideFilter === sf.id}
-                >
-                  <PieceGlyph
-                    piece="k"
-                    side={sf.id}
-                    size={18}
-                    className={
-                      sf.id === 'black'
-                        ? 'brightness-[1.35] drop-shadow-[0_0_1.5px_rgba(255,255,255,0.9)]'
-                        : ''
-                    }
+            {/* Side / Color Filter Dropdown (Clean white/black squares — zero blurry tiny kings!) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === 'side' ? null : 'side'))}
+                className={`inline-flex h-9 items-center gap-2 rounded-xl px-3 text-[13px] font-extrabold transition ${
+                  sideFilter !== 'all'
+                    ? 'bg-[#2c3342] text-white'
+                    : 'bg-[#242934] text-[#cbd5e1] hover:bg-[#2e3442] hover:text-white'
+                }`}
+                aria-haspopup="listbox"
+                aria-expanded={openMenu === 'side'}
+              >
+                {sideFilter !== 'all' && (
+                  <span
+                    className={`h-3 w-3 shrink-0 rounded-[3px] ${
+                      sideFilter === 'white' ? 'bg-[#eef2f7]' : 'bg-[#3c4659] ring-1 ring-white/30'
+                    }`}
+                    aria-hidden="true"
                   />
-                </button>
-              ))}
+                )}
+                <span>{activeSideOption.shortLabel}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#8d99ae] transition-transform ${
+                    openMenu === 'side' ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {openMenu === 'side' && (
+                <div
+                  role="listbox"
+                  className="absolute top-[calc(100%+6px)] left-0 z-30 w-40 rounded-xl bg-[#242934] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                >
+                  {sideOptions.map((opt) => {
+                    const selected = sideFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setSideFilter(opt.id);
+                          setOpenMenu(null);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-extrabold transition ${
+                          selected
+                            ? 'bg-[#323949] text-white'
+                            : 'text-[#aeb9cc] hover:bg-[#2b3140] hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {opt.id === 'white' ? (
+                            <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
+                          ) : opt.id === 'black' ? (
+                            <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#3c4659] ring-1 ring-white/30" aria-hidden="true" />
+                          ) : (
+                            <span className="h-3 w-3 shrink-0 rounded-[3px] bg-gradient-to-br from-[#eef2f7] from-50% to-[#3c4659] to-50%" aria-hidden="true" />
+                          )}
+                          <span>{opt.label}</span>
+                        </span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Reset All Filters Icon Button (Only when active) */}
@@ -1066,26 +1220,26 @@ export function ReviewImportHub({
             )}
           </div>
 
-          {/* Right: Clean Sort Dropdown + Grid / List Switcher (Exact h-9!) */}
+          {/* Right: Clean Sort Dropdown + List (Default!) / Grid Switcher */}
           <div className="ml-auto flex items-center gap-2">
-            <div ref={sortMenuRef} className="relative">
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => setSortMenuOpen((o) => !o)}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#242934] px-3 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+                onClick={() => setOpenMenu((m) => (m === 'sort' ? null : 'sort'))}
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#242934] px-3 text-[13px] font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
                 aria-haspopup="listbox"
-                aria-expanded={sortMenuOpen}
+                aria-expanded={openMenu === 'sort'}
               >
                 <ArrowUpDown className="h-4 w-4 text-[#81b64c]" />
                 <span>{activeSortOption.shortLabel}</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 text-[#8d99ae] transition-transform ${
-                    sortMenuOpen ? 'rotate-180' : ''
+                    openMenu === 'sort' ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
-              {sortMenuOpen && (
+              {openMenu === 'sort' && (
                 <div
                   role="listbox"
                   className="absolute top-[calc(100%+6px)] right-0 z-30 w-44 rounded-xl bg-[#242934] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
@@ -1100,9 +1254,9 @@ export function ReviewImportHub({
                         aria-selected={selected}
                         onClick={() => {
                           setSortMode(opt.id);
-                          setSortMenuOpen(false);
+                          setOpenMenu(null);
                         }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-extrabold transition ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-extrabold transition ${
                           selected
                             ? 'bg-[#323949] text-white'
                             : 'text-[#aeb9cc] hover:bg-[#2b3140] hover:text-white'
@@ -1120,17 +1274,6 @@ export function ReviewImportHub({
             <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               <button
                 type="button"
-                onClick={() => handleSetViewMode('grid')}
-                className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
-                  viewMode === 'grid' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
-                }`}
-                title={lang === 'ru' ? 'Карточки' : lang === 'uk' ? 'Картки' : 'Grid'}
-                aria-label="Grid view"
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
                 onClick={() => handleSetViewMode('list')}
                 className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
                   viewMode === 'list' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
@@ -1139,6 +1282,17 @@ export function ReviewImportHub({
                 aria-label="List view"
               >
                 <ListIcon className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('grid')}
+                className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
+                  viewMode === 'grid' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                }`}
+                title={lang === 'ru' ? 'Карточки' : lang === 'uk' ? 'Картки' : 'Grid'}
+                aria-label="Grid view"
+              >
+                <LayoutGrid className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -1243,8 +1397,8 @@ export function ReviewImportHub({
           </button>
         </div>
       ) : viewMode === 'grid' ? (
-        /* === VARIANT 3: 2-COLUMN MINI-BOARD CARDS GRID === */
-        <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+        /* === SPACIOUS 2-COLUMN MINI-BOARD CARDS GRID (Readable 15px / 13px Typography) === */
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {filteredItems.map((item) => {
             const scores = scoreTexts(item.pgnResult);
             const badge = resultBadge(item.result);
@@ -1255,16 +1409,16 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="group flex cursor-pointer items-center gap-3.5 rounded-2xl bg-[#242934] p-3.5 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303d]"
+                className="group flex cursor-pointer items-center gap-4 rounded-2xl bg-[#242934] p-4 shadow-[0_4px_14px_rgba(0,0,0,0.22)] transition hover:bg-[#2a303e]"
               >
-                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={86} />
+                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={104} />
 
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  {/* Stacked Players + Score + Result Badge (Chess.com clarity, Rookery cleanliness) */}
-                  <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                  {/* Stacked Players + Score + Result Badge */}
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 text-[13px]">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
+                      <div className="flex items-center gap-2 text-[15px] leading-snug">
+                        <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
                         <span
                           className={`truncate ${
                             item.playerSide === 'white' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
@@ -1273,14 +1427,14 @@ export function ReviewImportHub({
                           {item.whiteName}
                         </span>
                         {item.whiteElo && (
-                          <span className="shrink-0 font-mono text-[11px] font-bold text-[#7c879b]">
+                          <span className="shrink-0 font-mono text-[13px] font-bold text-[#8d99ae]">
                             ({item.whiteElo})
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-[13px]">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#455066]" aria-hidden="true" />
+                      <div className="flex items-center gap-2 text-[15px] leading-snug">
+                        <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#3c4659] ring-1 ring-white/20" aria-hidden="true" />
                         <span
                           className={`truncate ${
                             item.playerSide === 'black' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
@@ -1289,7 +1443,7 @@ export function ReviewImportHub({
                           {item.blackName}
                         </span>
                         {item.blackElo && (
-                          <span className="shrink-0 font-mono text-[11px] font-bold text-[#7c879b]">
+                          <span className="shrink-0 font-mono text-[13px] font-bold text-[#8d99ae]">
                             ({item.blackElo})
                           </span>
                         )}
@@ -1297,27 +1451,27 @@ export function ReviewImportHub({
                     </div>
 
                     {/* Score + W/L/D Square */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      <div className="flex flex-col items-end font-mono text-xs leading-tight font-black text-[#dce4f0]">
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="flex flex-col items-end font-mono text-sm leading-tight font-black text-[#eef2f7]">
                         <span>{scores.w}</span>
                         <span>{scores.b}</span>
                       </div>
                       <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-black ${badge.bg}`}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-sm font-black ${badge.bg}`}
                       >
                         {badge.sym}
                       </span>
                     </div>
                   </div>
 
-                  {/* Opening + Time Control + Moves + Termination */}
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-bold text-[#8d99ae]">
-                    <span className="inline-flex items-center gap-1 text-[#cbd5e1]">
-                      <TimeClassIcon timeClass={item.timeClass} className="h-3.5 w-3.5" />
+                  {/* Speed + Opening + Moves + Termination */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-bold text-[#8d99ae]">
+                    <span className="inline-flex items-center gap-1.5 text-[#dce4f0]">
+                      <TimeClassIcon timeClass={item.timeClass} className="h-4 w-4" />
                       <span>{item.timeControlLabel}</span>
                     </span>
                     <span>·</span>
-                    <span className="truncate text-[#b8c4d8]">{item.openingLabel}</span>
+                    <span className="truncate text-[#cbd5e1]">{item.openingLabel}</span>
                     <span>·</span>
                     <span>{formatMovesWord(item.totalMoves, lang)}</span>
                     {termLabel && (
@@ -1328,67 +1482,67 @@ export function ReviewImportHub({
                     )}
                   </div>
 
-                  {/* Footer: Date + Quick Controls | Accuracy & Анализировать CTA */}
+                  {/* Footer: Date + Quick Controls | Accuracy & CTA */}
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <div
                       className="flex items-center gap-1"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <span className="mr-1 text-[11px] font-bold text-[#7c879b]">
+                      <span className="mr-1.5 text-[13px] font-bold text-[#8d99ae]">
                         {formatShortDate(item.playedAt, lang)}
                       </span>
                       <button
                         type="button"
                         onClick={() => toggleFavorite(item.id)}
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
                           item.isFavorite
                             ? 'bg-[#332d1e] text-[#f7c631]'
-                            : 'text-[#7c879b] hover:bg-[#323949] hover:text-white'
+                            : 'text-[#8d99ae] hover:bg-[#323949] hover:text-white'
                         }`}
                         title={lang === 'ru' ? 'В избранное' : lang === 'uk' ? 'В улюблені' : 'Favorite'}
                         aria-label="Toggle favorite"
                       >
-                        <Star className={`h-3.5 w-3.5 ${item.isFavorite ? 'fill-current' : ''}`} />
+                        <Star className={`h-4 w-4 ${item.isFavorite ? 'fill-current' : ''}`} />
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyPgn(item.id, item.pgn)}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#323949] hover:text-white"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8d99ae] transition hover:bg-[#323949] hover:text-white"
                         title={lang === 'ru' ? 'Копировать PGN' : lang === 'uk' ? 'Копіювати PGN' : 'Copy PGN'}
                         aria-label="Copy PGN"
                       >
                         {copiedId === item.id ? (
-                          <Check className="h-3.5 w-3.5 text-[#81b64c]" strokeWidth={3} />
+                          <Check className="h-4 w-4 text-[#81b64c]" strokeWidth={3} />
                         ) : (
-                          <Copy className="h-3.5 w-3.5" />
+                          <Copy className="h-4 w-4" />
                         )}
                       </button>
                       {item.savedReview && (
                         <button
                           type="button"
                           onClick={() => onDeleteSavedReview(item.savedReview!.id)}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8d99ae] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
                           title={lang === 'ru' ? 'Удалить разбор' : lang === 'uk' ? 'Видалити розбір' : 'Delete review'}
                           aria-label="Delete review"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       )}
                     </div>
 
                     <div
-                      className="flex items-center gap-1.5"
+                      className="flex items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
                         <>
-                          <span className="rounded-lg bg-[#1b1f27] px-2 py-1 font-mono text-[11px] font-black text-[#b0ec74]">
+                          <span className="rounded-lg bg-[#1b1f27] px-2.5 py-1.5 font-mono text-xs font-black text-[#b0ec74]">
                             {item.whiteAccuracy.toFixed(1)}% / {item.blackAccuracy.toFixed(1)}%
                           </span>
                           <button
                             type="button"
                             onClick={() => handleAnalyzeItem(item, true)}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2e3442] text-[#aeb9cc] transition hover:bg-[#384052] hover:text-white"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2e3442] text-[#aeb9cc] transition hover:bg-[#384052] hover:text-white"
                             title={
                               lang === 'ru'
                                 ? 'Анализировать заново'
@@ -1398,12 +1552,12 @@ export function ReviewImportHub({
                             }
                             aria-label="Re-analyze"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" />
+                            <RotateCcw className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleAnalyzeItem(item)}
-                            className="btn-tactile btn-slate rounded-lg px-3 py-1.5 text-xs font-black"
+                            className="btn-tactile btn-slate rounded-xl px-3.5 py-2 text-[13px] font-black"
                           >
                             {openBtnLabel}
                           </button>
@@ -1412,7 +1566,7 @@ export function ReviewImportHub({
                         <button
                           type="button"
                           onClick={() => handleAnalyzeItem(item)}
-                          className="btn-tactile btn-green rounded-lg px-3.5 py-1.5 text-xs font-black"
+                          className="btn-tactile btn-green rounded-xl px-4 py-2 text-[13px] font-black"
                         >
                           {analyzeBtnLabel}
                         </button>
@@ -1425,8 +1579,8 @@ export function ReviewImportHub({
           })}
         </div>
       ) : (
-        /* === CHESS.COM-INSPIRED CLEAN MINI-BOARD LIST ROWS === */
-        <div className="overflow-hidden rounded-2xl bg-[#242934] shadow-[0_6px_18px_rgba(0,0,0,0.26)] divide-y divide-white/6">
+        /* === DEFAULT VIEW: CHESS.COM-GRADE SPACIOUS MINI-BOARD LIST ROWS === */
+        <div className="divide-y divide-white/6 overflow-hidden rounded-2xl bg-[#242934] shadow-[0_6px_18px_rgba(0,0,0,0.26)]">
           {filteredItems.map((item) => {
             const scores = scoreTexts(item.pgnResult);
             const badge = resultBadge(item.result);
@@ -1437,22 +1591,22 @@ export function ReviewImportHub({
               <div
                 key={item.id}
                 onClick={() => handleAnalyzeItem(item)}
-                className="flex cursor-pointer items-center gap-3.5 px-4 py-3 transition hover:bg-[#2a303e]"
+                className="flex cursor-pointer items-center gap-4 px-5 py-4 transition hover:bg-[#2a303e] sm:gap-5"
               >
-                {/* 1. Mini-board */}
-                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={68} />
+                {/* 1. Crisp Mini-board */}
+                <MiniBoard fen={item.finalFen} orientation={item.playerSide} size={82} />
 
-                {/* 2. Time Control Column */}
-                <div className="hidden w-14 shrink-0 flex-col items-center justify-center gap-1 text-center sm:flex">
-                  <TimeClassIcon timeClass={item.timeClass} className="h-4.5 w-4.5" />
-                  <span className="text-[11px] font-extrabold text-[#aeb9cc]">{item.timeControlLabel}</span>
+                {/* 2. Speed Column */}
+                <div className="hidden w-16 shrink-0 flex-col items-center justify-center gap-1 text-center sm:flex">
+                  <TimeClassIcon timeClass={item.timeClass} className="h-5 w-5" />
+                  <span className="text-xs font-extrabold text-[#cbd5e1]">{item.timeControlLabel}</span>
                 </div>
 
                 {/* 3. Stacked Players + Opening / Moves / Termination */}
                 <div className="min-w-0 flex-1">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 text-[13.5px]">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2.5 text-[15px] leading-snug">
+                      <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#eef2f7]" aria-hidden="true" />
                       <span
                         className={`truncate ${
                           item.playerSide === 'white' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
@@ -1461,12 +1615,14 @@ export function ReviewImportHub({
                         {item.whiteName}
                       </span>
                       {item.whiteElo && (
-                        <span className="shrink-0 font-mono text-xs font-bold text-[#7c879b]">({item.whiteElo})</span>
+                        <span className="shrink-0 font-mono text-[13px] font-bold text-[#8d99ae]">
+                          ({item.whiteElo})
+                        </span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-[13.5px]">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-[3px] bg-[#455066]" aria-hidden="true" />
+                    <div className="flex items-center gap-2.5 text-[15px] leading-snug">
+                      <span className="h-3 w-3 shrink-0 rounded-[3px] bg-[#3c4659] ring-1 ring-white/20" aria-hidden="true" />
                       <span
                         className={`truncate ${
                           item.playerSide === 'black' ? 'font-black text-white' : 'font-bold text-[#cbd5e1]'
@@ -1475,13 +1631,15 @@ export function ReviewImportHub({
                         {item.blackName}
                       </span>
                       {item.blackElo && (
-                        <span className="shrink-0 font-mono text-xs font-bold text-[#7c879b]">({item.blackElo})</span>
+                        <span className="shrink-0 font-mono text-[13px] font-bold text-[#8d99ae]">
+                          ({item.blackElo})
+                        </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-bold text-[#8d99ae]">
-                    <span className="truncate text-[#b8c4d8]">{item.openingLabel}</span>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-bold text-[#8d99ae]">
+                    <span className="truncate text-[#cbd5e1]">{item.openingLabel}</span>
                     <span>·</span>
                     <span>{formatMovesWord(item.totalMoves, lang)}</span>
                     {termLabel && (
@@ -1494,13 +1652,13 @@ export function ReviewImportHub({
                 </div>
 
                 {/* 4. Score + W/L/D Result Square */}
-                <div className="flex shrink-0 items-center gap-2.5">
-                  <div className="flex flex-col items-end font-mono text-xs leading-snug font-black text-[#dce4f0]">
+                <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex flex-col items-end font-mono text-sm leading-tight font-black text-[#eef2f7]">
                     <span>{scores.w}</span>
                     <span>{scores.b}</span>
                   </div>
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-black ${badge.bg}`}
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-sm font-black ${badge.bg}`}
                   >
                     {badge.sym}
                   </span>
@@ -1508,19 +1666,19 @@ export function ReviewImportHub({
 
                 {/* 5. Accuracy OR Анализировать Button */}
                 <div
-                  className="flex w-[142px] shrink-0 items-center justify-end gap-2"
+                  className="flex w-[172px] shrink-0 items-center justify-end gap-2.5"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {isAnalyzed && item.whiteAccuracy !== undefined && item.blackAccuracy !== undefined ? (
                     <>
-                      <div className="flex flex-col items-end font-mono text-xs leading-snug font-black">
+                      <div className="flex flex-col items-end font-mono text-[13px] leading-tight font-black">
                         <span className="text-white">{item.whiteAccuracy.toFixed(1)}%</span>
                         <span className="text-[#98a4b8]">{item.blackAccuracy.toFixed(1)}%</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleAnalyzeItem(item)}
-                        className="btn-tactile btn-slate rounded-lg px-3 py-1.5 text-xs font-black"
+                        className="btn-tactile btn-slate rounded-xl px-3.5 py-2 text-[13px] font-black"
                       >
                         {openBtnLabel}
                       </button>
@@ -1529,7 +1687,7 @@ export function ReviewImportHub({
                     <button
                       type="button"
                       onClick={() => handleAnalyzeItem(item)}
-                      className="btn-tactile btn-green rounded-lg px-3.5 py-2 text-xs font-black"
+                      className="btn-tactile btn-green rounded-xl px-4 py-2 text-[13px] font-black"
                     >
                       {analyzeBtnLabel}
                     </button>
@@ -1538,47 +1696,47 @@ export function ReviewImportHub({
 
                 {/* 6. Date + Quick Actions (Favorite, Copy PGN, Delete) */}
                 <div
-                  className="hidden w-[142px] shrink-0 items-center justify-end gap-1 lg:flex"
+                  className="hidden w-[166px] shrink-0 items-center justify-end gap-1 lg:flex"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="mr-1.5 text-xs font-bold text-[#7c879b]">
+                  <span className="mr-2 text-[13px] font-bold text-[#8d99ae]">
                     {formatShortDate(item.playedAt, lang)}
                   </span>
                   <button
                     type="button"
                     onClick={() => toggleFavorite(item.id)}
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
                       item.isFavorite
                         ? 'bg-[#332d1e] text-[#f7c631]'
-                        : 'text-[#7c879b] hover:bg-[#323949] hover:text-white'
+                        : 'text-[#8d99ae] hover:bg-[#323949] hover:text-white'
                     }`}
                     title={lang === 'ru' ? 'В избранное' : lang === 'uk' ? 'В улюблені' : 'Favorite'}
                     aria-label="Toggle favorite"
                   >
-                    <Star className={`h-3.5 w-3.5 ${item.isFavorite ? 'fill-current' : ''}`} />
+                    <Star className={`h-4 w-4 ${item.isFavorite ? 'fill-current' : ''}`} />
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleCopyPgn(item.id, item.pgn)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#323949] hover:text-white"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8d99ae] transition hover:bg-[#323949] hover:text-white"
                     title={lang === 'ru' ? 'Копировать PGN' : lang === 'uk' ? 'Копіювати PGN' : 'Copy PGN'}
                     aria-label="Copy PGN"
                   >
                     {copiedId === item.id ? (
-                      <Check className="h-3.5 w-3.5 text-[#81b64c]" strokeWidth={3} />
+                      <Check className="h-4 w-4 text-[#81b64c]" strokeWidth={3} />
                     ) : (
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-4 w-4" />
                     )}
                   </button>
                   {item.savedReview && (
                     <button
                       type="button"
                       onClick={() => onDeleteSavedReview(item.savedReview!.id)}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7c879b] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#8d99ae] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
                       title={lang === 'ru' ? 'Удалить разбор' : lang === 'uk' ? 'Видалити розбір' : 'Delete review'}
                       aria-label="Delete review"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   )}
                 </div>

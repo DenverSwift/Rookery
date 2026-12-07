@@ -340,3 +340,21 @@ export async function fetchLichessGames(username: string, maxGames = 25): Promis
     maxGames,
   });
 }
+
+/**
+ * Fetches public Chess.com player avatar URL (returns undefined when absent or unreachable).
+ */
+export async function fetchChessComAvatar(username: string): Promise<string | undefined> {
+  const cleanUser = username.trim().toLowerCase();
+  if (!cleanUser) return undefined;
+  try {
+    const res = await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(cleanUser)}`);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { avatar?: unknown };
+    return typeof data.avatar === 'string' && /^https?:\/\//i.test(data.avatar)
+      ? data.avatar
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
