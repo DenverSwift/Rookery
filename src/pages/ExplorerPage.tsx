@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
-  Flame,
   GitBranch,
   LayoutGrid,
   ListTree,
@@ -1300,15 +1299,17 @@ export function ExplorerPage() {
               onClick={() => {
                 setGraphExpanded(false);
                 navigate(
-                  `/train?opening=${encodeURIComponent(family.id)}${
+                  `/opening/${encodeURIComponent(family.id)}?side=${orientation}${
                     activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
                   }`,
                 );
               }}
               className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
             >
-              <Flame className="h-4 w-4 fill-current" />
-              <span className="hidden sm:inline">{t.explorer.trainBtn}</span>
+              <BookOpen className="h-4 w-4" strokeWidth={2.5} />
+              <span className="hidden sm:inline">
+                {lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Study'}
+              </span>
             </button>
           )}
 
@@ -1463,26 +1464,17 @@ export function ExplorerPage() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => navigate(`/opening/${encodeURIComponent(family.id)}`)}
-                  className="btn-tactile btn-slate flex h-10 w-10 items-center justify-center rounded-xl"
-                  title={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
-                  aria-label={lang === 'ru' ? 'Страница дебюта' : lang === 'uk' ? 'Сторінка дебюту' : 'Opening Hub'}
-                >
-                  <BookOpen className="h-4.5 w-4.5 text-[#81b64c]" />
-                </button>
-                <button
-                  type="button"
                   onClick={() =>
                     navigate(
-                      `/train?opening=${encodeURIComponent(family.id)}${
+                      `/opening/${encodeURIComponent(family.id)}?side=${orientation}${
                         activeVariation ? `&variation=${encodeURIComponent(activeVariation.id)}` : ''
                       }`,
                     )
                   }
                   className="btn-tactile btn-green flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black"
                 >
-                  <Flame className="h-4 w-4 fill-current" />
-                  <span>{t.explorer.trainBtn}</span>
+                  <BookOpen className="h-4 w-4" strokeWidth={2.5} />
+                  <span>{lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Study'}</span>
                 </button>
               </div>
             )}

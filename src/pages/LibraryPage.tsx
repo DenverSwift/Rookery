@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Flame, GitBranch, Network, Search, Star, X } from 'lucide-react';
+import { BookOpen, GitBranch, Network, Search, Star, X } from 'lucide-react';
 import { loadOpeningsIndex } from '../data/openingsLoader';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
 import { computeLibraryMasteryMap } from '../engine/masteryEngine';
@@ -115,12 +115,6 @@ export function LibraryPage() {
     e.stopPropagation();
     setLastFamilyId(id);
     navigate(`/explore/${id}`);
-  }
-
-  function openTrainer(e: React.MouseEvent, id: string) {
-    e.stopPropagation();
-    setLastFamilyId(id);
-    navigate(`/train?opening=${encodeURIComponent(id)}`);
   }
 
   function clearFilters() {
@@ -325,15 +319,6 @@ export function LibraryPage() {
                     >
                       <GitBranch className="h-4 w-4 shrink-0 text-[#cbd5e1]" strokeWidth={2.5} />
                       <span>{t.library.explore}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => openTrainer(e, fam.id)}
-                      className="btn-tactile btn-slate flex items-center justify-center rounded-xl px-3 py-2.5 text-sm font-black"
-                      title={t.library.train}
-                      aria-label={t.library.train}
-                    >
-                      <Flame className="h-4 w-4 text-[#ffa459]" strokeWidth={2.5} />
                     </button>
                   </div>
                 </article>

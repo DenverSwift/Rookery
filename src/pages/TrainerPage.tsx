@@ -1991,6 +1991,52 @@ export function TrainerPage() {
     };
   }, [currentCard?.lineMoves, mode, playedStepsInLearn, sparringHistory, t.explorer.startPosition]);
 
+  if (!fromCourse) {
+    return (
+      <div className="mx-auto flex min-h-[75vh] max-w-xl flex-col items-center justify-center px-5 py-12 text-center">
+        <div className="flex w-full flex-col items-center gap-4 rounded-2xl bg-[#242934] p-8 shadow-[0_12px_32px_rgba(0,0,0,0.4)]">
+          <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-[#1b1f27]">
+            <Flame className="h-8 w-8 text-[#ffa459]" />
+            <span className="absolute -right-1.5 -bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[#2e3442] ring-2 ring-[#242934]">
+              <Lock className="h-3.5 w-3.5 text-[#98a4b8]" />
+            </span>
+          </div>
+
+          <span className="rounded-full bg-[#1b1f27] px-3 py-1 text-xs font-extrabold tracking-wide text-[#9fd0ff] uppercase">
+            {lang === 'ru' ? 'Будет сделано позже' : lang === 'uk' ? 'Буде зроблено пізніше' : 'Coming soon'}
+          </span>
+
+          <h1 className="text-2xl font-black tracking-tight text-white">
+            {lang === 'ru'
+              ? 'Тренировка с ИИ-тренером'
+              : lang === 'uk'
+                ? 'Тренування з ШІ-тренером'
+                : 'AI Coach Practice'}
+          </h1>
+
+          <p className="max-w-md text-sm font-medium leading-relaxed text-[#a9b4c7]">
+            {lang === 'ru'
+              ? 'Интерактивная игра с тренером и живым ИИ-чатом прямо во время партии будет доступна позже. Пока все тренировки дебютов, линии, ловушки и ответы соперника доступны внутри раздела «Дебюты».'
+              : lang === 'uk'
+                ? 'Інтерактивна гра з тренером і живим ШІ-чатом під час партії буде доступна пізніше. Поки всі тренування дебютів, лінії, пастки й відповіді суперника доступні в розділі «Дебюти».'
+                : 'Interactive coach games with live AI chat during the game are coming later. Meanwhile all opening drills, main lines, traps, and opponent deviations are ready inside Openings.'}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="btn-tactile btn-green mt-2 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-black"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>
+              {lang === 'ru' ? 'Перейти к дебютам' : lang === 'uk' ? 'Перейти до дебютів' : 'Go to Openings'}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com Animated Board + Duolingo Progress Bar */}
