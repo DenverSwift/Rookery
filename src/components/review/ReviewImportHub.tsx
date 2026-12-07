@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import {
   ArrowUpDown,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   FileUp,
@@ -23,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { MiniBoard } from '../chess/MiniBoard';
+import { PieceGlyph } from '../chess/MoveChipCard';
 import {
   fetchChessComGames,
   fetchLichessGames,
@@ -78,10 +80,8 @@ interface HistoryGameItem {
 
 interface ReviewImportHubProps {
   lang: Lang;
-  depth: 12 | 16;
   families: OpeningFamilySummary[];
   savedReviews: FullGameReviewRecord[];
-  onChangeDepth: (depth: 12 | 16) => void;
   onStartReview: (game: ImportedGameRaw) => void;
   onOpenSavedReview: (review: FullGameReviewRecord) => void;
   onDeleteSavedReview: (id: string) => void;
@@ -242,10 +242,8 @@ function TimeClassIcon({ timeClass, className = 'h-4 w-4' }: { timeClass: Histor
 
 export function ReviewImportHub({
   lang,
-  depth,
   families,
   savedReviews,
-  onChangeDepth,
   onStartReview,
   onOpenSavedReview,
   onDeleteSavedReview,
@@ -276,6 +274,8 @@ export function ReviewImportHub({
   const [resultFilter, setResultFilter] = useState<ResultFilter>('all');
   const [sideFilter, setSideFilter] = useState<Side | 'all'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Modals (Connect Account + Import PGN)
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -427,6 +427,25 @@ export function ReviewImportHub({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [accountModalOpen, pgnModalOpen]);
+
+  // Close sort dropdown on outside click or Escape
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSortMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [sortMenuOpen]);
 
   // Parsed PGN preview inside modal
   const parsedModalPgns = useMemo(() => {
@@ -642,36 +661,29 @@ export function ReviewImportHub({
     setSearch('');
   };
 
-  const cycleSort = () => {
-    setSortMode((prev) =>
-      prev === 'newest' ? 'oldest' : prev === 'oldest' ? 'accuracy' : prev === 'accuracy' ? 'elo' : 'newest',
-    );
-  };
-
-  const sortLabel =
-    sortMode === 'newest'
-      ? lang === 'ru'
-        ? 'Сначала новые ↓'
-        : lang === 'uk'
-          ? 'Спочатку нові ↓'
-          : 'Newest first ↓'
-      : sortMode === 'oldest'
-        ? lang === 'ru'
-          ? 'Сначала старые ↑'
-          : lang === 'uk'
-            ? 'Спочатку давні ↑'
-            : 'Oldest first ↑'
-        : sortMode === 'accuracy'
-          ? lang === 'ru'
-            ? 'По точности ↓'
-            : lang === 'uk'
-              ? 'За точністю ↓'
-              : 'By accuracy ↓'
-          : lang === 'ru'
-            ? 'По рейтингу ↓'
-            : lang === 'uk'
-              ? 'За рейтингом ↓'
-              : 'By rating ↓';
+  const sortOptions: Array<{ id: SortMode; shortLabel: string; fullLabel: string }> = [
+    {
+      id: 'newest',
+      shortLabel: lang === 'ru' ? 'Новые' : lang === 'uk' ? 'Нові' : 'Newest',
+      fullLabel: lang === 'ru' ? 'Сначала новые' : lang === 'uk' ? 'Спочатку нові' : 'Newest first',
+    },
+    {
+      id: 'oldest',
+      shortLabel: lang === 'ru' ? 'Старые' : lang === 'uk' ? 'Давні' : 'Oldest',
+      fullLabel: lang === 'ru' ? 'Сначала старые' : lang === 'uk' ? 'Спочатку давні' : 'Oldest first',
+    },
+    {
+      id: 'accuracy',
+      shortLabel: lang === 'ru' ? 'Точность' : lang === 'uk' ? 'Точність' : 'Accuracy',
+      fullLabel: lang === 'ru' ? 'По точности' : lang === 'uk' ? 'За точністю' : 'By accuracy',
+    },
+    {
+      id: 'elo',
+      shortLabel: lang === 'ru' ? 'Рейтинг' : lang === 'uk' ? 'Рейтинг' : 'Rating',
+      fullLabel: lang === 'ru' ? 'По рейтингу' : lang === 'uk' ? 'За рейтингом' : 'By rating',
+    },
+  ];
+  const activeSortOption = sortOptions.find((o) => o.id === sortMode) ?? sortOptions[0];
 
   const handleAnalyzeItem = (item: HistoryGameItem, forceReanalyze = false) => {
     if (item.savedReview && !forceReanalyze) {
@@ -734,22 +746,19 @@ export function ReviewImportHub({
         onChange={handlePgnFilePick}
       />
 
-      {/* === 1. CLEAN PAGE HEADER (1:1 LibraryPage Rhythm, Directly on #1b1f27 Canvas) === */}
-      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* === 1. UNIFORM-HEIGHT HEADER (ALL Controls Exact h-10 = 40px, Icons 16px) === */}
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{pageTitle}</h1>
-            <span className="font-mono text-xs font-extrabold text-[#7c879b]">
-              {hasActiveFilters ? `${filteredItems.length} / ${allItems.length}` : allItems.length}
-            </span>
-          </div>
+          <h1 className="text-[32px] leading-none font-black tracking-tight text-white">
+            {pageTitle}
+          </h1>
 
           {account && (
-            <div className="inline-flex items-center gap-1 rounded-xl bg-[#242934] p-1 pl-2.5">
+            <div className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#242934] p-1 pl-3">
               <button
                 type="button"
                 onClick={openAccountModal}
-                className="inline-flex items-center gap-2 pr-1 text-xs font-extrabold text-[#dce4f0] transition hover:text-white"
+                className="inline-flex h-8 items-center gap-2 rounded-lg pr-2 text-[13px] font-bold text-[#dce4f0] transition hover:text-white"
                 title={
                   lang === 'ru'
                     ? 'Сменить или отключить аккаунт'
@@ -758,94 +767,82 @@ export function ReviewImportHub({
                       : 'Switch or disconnect account'
                 }
               >
-                <span className="h-2 w-2 rounded-full bg-[#81b64c]" />
-                <span className="text-[#8d99ae]">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#81b64c]" />
+                <span className="font-black text-white">{account.username}</span>
+                <span className="text-xs font-bold text-[#7c879b]">
                   {account.provider === 'chesscom' ? 'Chess.com' : 'Lichess'}
                 </span>
-                <span className="text-white">{account.username}</span>
               </button>
+              <span className="h-4 w-px bg-white/10" aria-hidden="true" />
               <button
                 type="button"
                 disabled={syncing}
                 onClick={() => void syncAccountGames(account.provider, account.username, fetchLimit)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2e3442] text-[#cbd5e1] transition hover:bg-[#384052] hover:text-white disabled:opacity-50"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#98a4b8] transition hover:bg-[#2e3442] hover:text-white disabled:opacity-50"
                 title={lang === 'ru' ? 'Обновить партии' : lang === 'uk' ? 'Оновити партії' : 'Sync games'}
                 aria-label="Sync games"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
               </button>
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {allItems.length > 0 ? (
-            <>
-              <div className="relative min-w-[210px] flex-1 sm:w-[270px] sm:flex-none">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#98a4b8]" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={
-                    lang === 'ru'
-                      ? 'Соперник или дебют...'
-                      : lang === 'uk'
-                        ? 'Суперник або дебют...'
-                        : 'Opponent or opening...'
-                  }
-                  className="w-full rounded-xl border-2 border-transparent bg-[#242934] py-2.5 pr-9 pl-10 text-sm font-bold text-white placeholder:text-[#7c879b] focus:border-[#81b64c] focus:outline-none"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-[#98a4b8] hover:text-white"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPgnError(null);
-                  setPgnModalOpen(true);
-                }}
-                className="btn-tactile btn-slate inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-black"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.8} />
-                <span>PGN</span>
-              </button>
-
-              {!account && (
+        {allItems.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative h-10 min-w-[210px] flex-1 sm:w-[260px] sm:flex-none">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8d99ae]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  lang === 'ru'
+                    ? 'Соперник или дебют...'
+                    : lang === 'uk'
+                      ? 'Суперник або дебют...'
+                      : 'Opponent or opening...'
+                }
+                className="h-10 w-full rounded-xl bg-[#242934] pr-9 pl-10 text-[13px] font-bold text-white placeholder:text-[#7c879b] focus:ring-2 focus:ring-[#81b64c] focus:outline-none"
+              />
+              {search && (
                 <button
                   type="button"
-                  onClick={openAccountModal}
-                  className="btn-tactile btn-green inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-black"
+                  onClick={() => setSearch('')}
+                  className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[#98a4b8] hover:text-white"
+                  aria-label="Clear search"
                 >
-                  <Link2 className="h-4 w-4" strokeWidth={2.6} />
-                  <span>
-                    {lang === 'ru' ? 'Подключить аккаунт' : lang === 'uk' ? 'Підключити акаунт' : 'Connect account'}
-                  </span>
+                  <X className="h-4 w-4" />
                 </button>
               )}
-            </>
-          ) : (
+            </div>
+
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3.5 py-2.5 text-xs font-extrabold text-[#b7c2d6] transition hover:bg-[#2e3442] hover:text-white"
+              onClick={() => {
+                setPgnError(null);
+                setPgnModalOpen(true);
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#242934] px-3.5 text-[13px] font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
             >
-              <FileUp className="h-3.5 w-3.5" />
-              <span>
-                {lang === 'ru' ? 'Загрузить .pgn' : lang === 'uk' ? 'Завантажити .pgn' : 'Upload .pgn'}
-              </span>
+              <Plus className="h-4 w-4" strokeWidth={2.6} />
+              <span>PGN</span>
             </button>
-          )}
-        </div>
+
+            {!account && (
+              <button
+                type="button"
+                onClick={openAccountModal}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#81b64c] px-4 text-[13px] font-black text-white transition hover:bg-[#73a640]"
+              >
+                <Link2 className="h-4 w-4" strokeWidth={2.5} />
+                <span>
+                  {lang === 'ru' ? 'Аккаунт' : lang === 'uk' ? 'Акаунт' : 'Account'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Sync error banner (borderless opaque danger tint) */}
@@ -858,207 +855,289 @@ export function ReviewImportHub({
             className="rounded-lg p-1 hover:bg-black/20"
             aria-label="Dismiss"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {/* === 2. CHESS.COM-INSPIRED CONTROL BAR (2 Clean Balanced Rows, Zero Orphan Wrap) === */}
-      <div
-        className={`mb-5 flex flex-col gap-2 transition ${
-          allItems.length === 0 ? 'pointer-events-none opacity-45' : ''
-        }`}
-      >
-        {/* Row 1: Primary Scope + Time Control (Left) | Sort + Depth + Grid/List View (Right) */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* === 2. SINGLE-LINE ICON-FIRST CONTROL BAR (ALL Controls Exact h-9 = 36px, Inner h-7, Icons 16px) === */}
+      {allItems.length > 0 && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Scope Tabs: Все | Избранные | Разобранные */}
-            <div className="inline-flex rounded-xl bg-[#242934] p-1">
-              {(
-                [
-                  {
-                    id: 'all' as const,
-                    label: lang === 'ru' ? 'Все' : lang === 'uk' ? 'Усі' : 'All',
-                  },
-                  {
-                    id: 'favorites' as const,
-                    label:
-                      (lang === 'ru' ? 'Избранные' : lang === 'uk' ? 'Улюблені' : 'Favorites') +
-                      (favoritesCount > 0 ? ` (${favoritesCount})` : ''),
-                    star: true,
-                  },
-                  {
-                    id: 'analyzed' as const,
-                    label:
-                      (lang === 'ru' ? 'Разобранные' : lang === 'uk' ? 'Розібрані' : 'Reviewed') +
-                      (analyzedCount > 0 ? ` (${analyzedCount})` : ''),
-                  },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setScope(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                    scope === tab.id ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
-                  }`}
-                >
-                  {'star' in tab && tab.star && <Star className="h-3.5 w-3.5 fill-current" />}
-                  <span>{tab.label}</span>
-                </button>
-              ))}
+            {/* Primary Scope Tabs: Все (count) | ★ | Разобранные */}
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold transition ${
+                  scope === 'all' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                }`}
+              >
+                <span>{lang === 'ru' ? 'Все' : lang === 'uk' ? 'Усі' : 'All'}</span>
+                <span className="font-mono text-[11px] font-black opacity-80">
+                  {hasActiveFilters ? `${filteredItems.length}/${allItems.length}` : allItems.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScope((cur) => (cur === 'favorites' ? 'all' : 'favorites'))}
+                className={`inline-flex h-7 min-w-8 items-center justify-center gap-1 rounded-lg px-2 text-xs font-extrabold transition ${
+                  scope === 'favorites'
+                    ? 'bg-[#81b64c] text-white'
+                    : 'text-[#98a4b8] hover:text-[#f7c631]'
+                }`}
+                title={lang === 'ru' ? 'Избранные' : lang === 'uk' ? 'Улюблені' : 'Favorites'}
+                aria-label="Favorites"
+              >
+                <Star className={`h-4 w-4 ${scope === 'favorites' || favoritesCount > 0 ? 'fill-current' : ''}`} />
+                {favoritesCount > 0 && (
+                  <span className="font-mono text-[11px] font-black">{favoritesCount}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScope((cur) => (cur === 'analyzed' ? 'all' : 'analyzed'))}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-extrabold transition ${
+                  scope === 'analyzed' ? 'bg-[#81b64c] text-white' : 'text-[#98a4b8] hover:text-white'
+                }`}
+              >
+                <span>{lang === 'ru' ? 'Разобранные' : lang === 'uk' ? 'Розібрані' : 'Reviewed'}</span>
+                {analyzedCount > 0 && (
+                  <span className="font-mono text-[11px] font-black opacity-80">{analyzedCount}</span>
+                )}
+              </button>
             </div>
 
-            {/* Time Control Pills */}
-            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+            {/* Time Control Icons (Click to toggle on/off — matches exact card speed icons!) */}
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               {(
                 [
-                  { id: 'all' as const, label: lang === 'ru' ? 'Контроль' : lang === 'uk' ? 'Контроль' : 'Any speed' },
-                  { id: 'bullet' as const, label: lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet' },
-                  { id: 'blitz' as const, label: lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz' },
-                  { id: 'rapid' as const, label: lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid' },
-                  { id: 'classical' as const, label: lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical' },
+                  {
+                    id: 'bullet' as const,
+                    title: lang === 'ru' ? 'Пуля' : lang === 'uk' ? 'Куля' : 'Bullet',
+                    activeCls: 'bg-[#323949] text-[#ffa459]',
+                    idleCls: 'text-[#8d99ae] hover:text-[#ffa459]',
+                    icon: <Flame className="h-4 w-4" />,
+                  },
+                  {
+                    id: 'blitz' as const,
+                    title: lang === 'ru' ? 'Блиц' : lang === 'uk' ? 'Бліц' : 'Blitz',
+                    activeCls: 'bg-[#323949] text-[#f7c631]',
+                    idleCls: 'text-[#8d99ae] hover:text-[#f7c631]',
+                    icon: <Zap className="h-4 w-4" />,
+                  },
+                  {
+                    id: 'rapid' as const,
+                    title: lang === 'ru' ? 'Рапид' : lang === 'uk' ? 'Рапід' : 'Rapid',
+                    activeCls: 'bg-[#323949] text-[#81b64c]',
+                    idleCls: 'text-[#8d99ae] hover:text-[#81b64c]',
+                    icon: <Timer className="h-4 w-4" />,
+                  },
+                  {
+                    id: 'classical' as const,
+                    title: lang === 'ru' ? 'Классика' : lang === 'uk' ? 'Класика' : 'Classical',
+                    activeCls: 'bg-[#323949] text-white',
+                    idleCls: 'text-[#8d99ae] hover:text-white',
+                    icon: <Clock className="h-4 w-4" />,
+                  },
                 ] as const
               ).map((tc) => (
                 <button
                   key={tc.id}
                   type="button"
-                  onClick={() => setTimeFilter(tc.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                    timeFilter === tc.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  onClick={() => setTimeFilter((cur) => (cur === tc.id ? 'all' : tc.id))}
+                  className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
+                    timeFilter === tc.id ? tc.activeCls : tc.idleCls
                   }`}
+                  title={tc.title}
+                  aria-label={tc.title}
+                  aria-pressed={timeFilter === tc.id}
                 >
-                  {tc.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Right-aligned View + Sort + Depth Controls */}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={cycleSort}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#242934] px-3 py-2 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
-            >
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#81b64c]" />
-              <span>{sortLabel}</span>
-            </button>
-
-            {/* Engine Analysis Depth Toggle */}
-            <div
-              className="inline-flex rounded-xl bg-[#242934] p-1"
-              title={
-                lang === 'ru'
-                  ? 'Глубина движка Stockfish'
-                  : lang === 'uk'
-                    ? 'Глибина рушія Stockfish'
-                    : 'Stockfish analysis depth'
-              }
-            >
-              {([12, 16] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => onChangeDepth(d)}
-                  className={`rounded-lg px-2 py-1 font-mono text-[11px] font-black transition ${
-                    depth === d ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
-                  }`}
-                >
-                  d{d}
+                  {tc.icon}
                 </button>
               ))}
             </div>
 
-            {/* Grid (Variant 3 Cards) / List (Chess.com Rows) View Switcher */}
-            <div className="inline-flex rounded-xl bg-[#242934] p-1">
-              <button
-                type="button"
-                onClick={() => handleSetViewMode('grid')}
-                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                  viewMode === 'grid' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
-                }`}
-                title={lang === 'ru' ? 'Карточки' : lang === 'uk' ? 'Картки' : 'Grid'}
-                aria-label="Grid view"
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetViewMode('list')}
-                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
-                  viewMode === 'list' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
-                }`}
-                title={lang === 'ru' ? 'Список' : lang === 'uk' ? 'Список' : 'List'}
-                aria-label="List view"
-              >
-                <ListIcon className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 2: Secondary Filters (Result + Side + Reset — shown cleanly once games are present) */}
-        {allItems.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Result Filter Pills */}
-            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+            {/* Result Symbol Icons (+ / − / = — identical to game badges below!) */}
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               {(
                 [
-                  { id: 'all' as const, label: lang === 'ru' ? 'Итог' : lang === 'uk' ? 'Підсумок' : 'Result' },
-                  { id: 'win' as const, label: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins' },
-                  { id: 'loss' as const, label: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses' },
-                  { id: 'draw' as const, label: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws' },
+                  {
+                    id: 'win' as const,
+                    sym: '+',
+                    title: lang === 'ru' ? 'Победы' : lang === 'uk' ? 'Перемоги' : 'Wins',
+                    activeCls: 'bg-[#223225] text-[#b0ec74]',
+                    idleCls: 'text-[#8d99ae] hover:text-[#b0ec74]',
+                  },
+                  {
+                    id: 'loss' as const,
+                    sym: '−',
+                    title: lang === 'ru' ? 'Поражения' : lang === 'uk' ? 'Поразки' : 'Losses',
+                    activeCls: 'bg-[#362226] text-[#ffb3aa]',
+                    idleCls: 'text-[#8d99ae] hover:text-[#ffb3aa]',
+                  },
+                  {
+                    id: 'draw' as const,
+                    sym: '=',
+                    title: lang === 'ru' ? 'Ничьи' : lang === 'uk' ? 'Нічиї' : 'Draws',
+                    activeCls: 'bg-[#323949] text-white',
+                    idleCls: 'text-[#8d99ae] hover:text-white',
+                  },
                 ] as const
               ).map((rf) => (
                 <button
                   key={rf.id}
                   type="button"
-                  onClick={() => setResultFilter(rf.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                    resultFilter === rf.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  onClick={() => setResultFilter((cur) => (cur === rf.id ? 'all' : rf.id))}
+                  className={`flex h-7 w-8 items-center justify-center rounded-lg font-mono text-[15px] leading-none font-black transition ${
+                    resultFilter === rf.id ? rf.activeCls : rf.idleCls
                   }`}
+                  title={rf.title}
+                  aria-label={rf.title}
+                  aria-pressed={resultFilter === rf.id}
                 >
-                  {rf.label}
+                  {rf.sym}
                 </button>
               ))}
             </div>
 
-            {/* Color Filter Pills */}
-            <div className="inline-flex rounded-xl bg-[#242934] p-1">
+            {/* Side Filter Icons (Exact In-Game Maestro White / Black Kings) */}
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
               {(
                 [
-                  { id: 'all' as const, label: lang === 'ru' ? 'Цвет' : lang === 'uk' ? 'Колір' : 'Side' },
-                  { id: 'white' as const, label: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White' },
-                  { id: 'black' as const, label: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black' },
+                  {
+                    id: 'white' as const,
+                    title: lang === 'ru' ? 'Белые' : lang === 'uk' ? 'Білі' : 'White',
+                  },
+                  {
+                    id: 'black' as const,
+                    title: lang === 'ru' ? 'Чёрные' : lang === 'uk' ? 'Чорні' : 'Black',
+                  },
                 ] as const
               ).map((sf) => (
                 <button
                   key={sf.id}
                   type="button"
-                  onClick={() => setSideFilter(sf.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition ${
-                    sideFilter === sf.id ? 'bg-[#323949] text-white' : 'text-[#98a4b8] hover:text-white'
+                  onClick={() => setSideFilter((cur) => (cur === sf.id ? 'all' : sf.id))}
+                  className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
+                    sideFilter === sf.id
+                      ? 'bg-[#323949] opacity-100'
+                      : sf.id === 'black'
+                        ? 'opacity-90 hover:bg-[#2b3140] hover:opacity-100'
+                        : 'opacity-75 hover:bg-[#2b3140] hover:opacity-100'
                   }`}
+                  title={sf.title}
+                  aria-label={sf.title}
+                  aria-pressed={sideFilter === sf.id}
                 >
-                  {sf.label}
+                  <PieceGlyph
+                    piece="k"
+                    side={sf.id}
+                    size={18}
+                    className={
+                      sf.id === 'black'
+                        ? 'brightness-[1.35] drop-shadow-[0_0_1.5px_rgba(255,255,255,0.9)]'
+                        : ''
+                    }
+                  />
                 </button>
               ))}
             </div>
 
+            {/* Reset All Filters Icon Button (Only when active) */}
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold text-[#98a4b8] transition hover:bg-[#242934] hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#242934] text-[#98a4b8] transition hover:bg-[#362226] hover:text-[#ffb3aa]"
+                title={lang === 'ru' ? 'Сбросить фильтры' : lang === 'uk' ? 'Скинути фільтри' : 'Reset filters'}
+                aria-label="Reset filters"
               >
-                <X className="h-3.5 w-3.5" />
-                <span>{lang === 'ru' ? 'Сбросить' : lang === 'uk' ? 'Скинути' : 'Reset'}</span>
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
-        )}
-      </div>
+
+          {/* Right: Clean Sort Dropdown + Grid / List Switcher (Exact h-9!) */}
+          <div className="ml-auto flex items-center gap-2">
+            <div ref={sortMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setSortMenuOpen((o) => !o)}
+                className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#242934] px-3 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
+                aria-haspopup="listbox"
+                aria-expanded={sortMenuOpen}
+              >
+                <ArrowUpDown className="h-4 w-4 text-[#81b64c]" />
+                <span>{activeSortOption.shortLabel}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[#8d99ae] transition-transform ${
+                    sortMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {sortMenuOpen && (
+                <div
+                  role="listbox"
+                  className="absolute top-[calc(100%+6px)] right-0 z-30 w-44 rounded-xl bg-[#242934] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+                >
+                  {sortOptions.map((opt) => {
+                    const selected = sortMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setSortMode(opt.id);
+                          setSortMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-extrabold transition ${
+                          selected
+                            ? 'bg-[#323949] text-white'
+                            : 'text-[#aeb9cc] hover:bg-[#2b3140] hover:text-white'
+                        }`}
+                      >
+                        <span>{opt.fullLabel}</span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#81b64c]" strokeWidth={2.8} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-xl bg-[#242934] p-1">
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('grid')}
+                className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
+                  viewMode === 'grid' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                }`}
+                title={lang === 'ru' ? 'Карточки' : lang === 'uk' ? 'Картки' : 'Grid'}
+                aria-label="Grid view"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('list')}
+                className={`flex h-7 w-8 items-center justify-center rounded-lg transition ${
+                  viewMode === 'list' ? 'bg-[#323949] text-white' : 'text-[#8d99ae] hover:text-white'
+                }`}
+                title={lang === 'ru' ? 'Список' : lang === 'uk' ? 'Список' : 'List'}
+                aria-label="List view"
+              >
+                <ListIcon className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* === 3. MAIN CONTENT: Honest Variant 3 Empty State | Mini-Board Cards Grid | Chess.com Clean Rows === */}
       {allItems.length === 0 ? (

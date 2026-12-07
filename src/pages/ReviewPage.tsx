@@ -107,7 +107,7 @@ export function ReviewPage() {
 
   const [families, setFamilies] = useState<OpeningFamilySummary[]>([]);
   const [savedReviews, setSavedReviews] = useState<FullGameReviewRecord[]>([]);
-  const [depth, setDepth] = useState<12 | 16>(12);
+  const reviewDepth = 12;
 
   // Active review session state
   const [review, setReview] = useState<FullGameReviewRecord | null>(null);
@@ -165,7 +165,7 @@ export function ReviewPage() {
       void runFullGameReview({
         game,
         families: fams,
-        depth,
+        depth: reviewDepth,
         useCloudEval: true,
         shouldAbort: () => myEpoch !== runEpochRef.current,
         onProgress: (partial) => {
@@ -188,7 +188,7 @@ export function ReviewPage() {
           }
         });
     },
-    [depth, families, refreshSavedReviews],
+    [families, refreshSavedReviews],
   );
 
   // Auto-import PGN from Browser Extension or shared URL (?pgn=... or #pgn=...)
@@ -507,10 +507,8 @@ export function ReviewPage() {
     return (
       <ReviewImportHub
         lang={lang}
-        depth={depth}
         families={families}
         savedReviews={savedReviews}
-        onChangeDepth={setDepth}
         onStartReview={(g) => startGameAnalysis(g)}
         onOpenSavedReview={handleOpenSavedReview}
         onDeleteSavedReview={(id) => void handleDeleteSavedReview(id)}
