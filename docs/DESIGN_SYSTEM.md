@@ -24,7 +24,7 @@ Never introduce any of the following — they immediately break visual consisten
    - *Right:* solid opaque dark surface with zero border (`rounded-xl bg-[#362226] text-[#ffb3aa]`) + bold solid semantic pill (`bg-[#fa412d] text-white`).
 2. **NO frosted-glass chrome (`backdrop-blur-*`) combined with translucent hairline strokes** on floating toolbars, legends, or overlays. Use solid dark surfaces (`#202530` / `#181c24`) with clean elevation shadows.
 3. **NO native OS `<select>` elements anywhere in the app.** Always use [CustomSelect.tsx](../src/components/ui/CustomSelect.tsx).
-4. **NO downscaled board SVGs (`wK.svg` / `bK.svg`) inside small UI tags/buttons (< 28px).** Always use the crisp pixel-aligned geometric [SideIcon.tsx](../src/components/chess/SideIcon.tsx).
+4. **Use the exact in-game Maestro piece SVGs (`PieceGlyph` → `pieces/{w,b}{P,N,B,R,Q,K}.svg?v=maestro`) for ALL chess move & captured-piece icons** across the board, PGN strip, List tree, Graph tree, Coach speech bubbles, and MaterialBar — NEVER mismatched monochrome silhouettes or artificial rounded boxes around pieces. Reserve [SideIcon.tsx](../src/components/chess/SideIcon.tsx) strictly for compact White/Black player-side indicator badges.
 5. **NO emoji as UI icons** (always use `lucide-react` or dedicated geometric SVG components like `MoveRatingBadge` / `SideIcon`).
 6. **NO nested card soup** (card inside bordered card inside card) and no redundant explanatory paragraphs where a single scannable badge or 1-line clue works better.
 
@@ -118,9 +118,8 @@ Every item below was explicitly corrected and confirmed by the product owner. Vi
 2. **Coach utterances are ALWAYS crisp WHITE speech bubbles with a left pointer tail:**
    - Every Coach message across the entire app (Explorer off-book feedback, Briefing, Trainer, Puzzles, Game Review) MUST use `CoachAvatar` + `rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]` with the rotated white tail square and `<RichChessText theme="light" />`.
    - **NEVER** render a Coach message as a dark bordered text box.
-3. **Chess moves ALWAYS render crisp chess piece figures (`PieceGlyph`) — NEVER dots (`●/○`), NEVER bare SAN letters without figures, NEVER truncated moves, NEVER cryptic standalone `+N` badges:**
-   - Applies to **List tree** (`MoveTreeRenderer.tsx`), **Graph tree** (`OpeningGraphTree.tsx`), **PGN strip** (`ExplorerPage.tsx`), and **Coach move headlines**.
-   - Every move uses a miniature contrasting piece tile (`#eef2f7`/`#181c24` for White, `#141821`/`#f1f5f9` for Black) + `<PieceGlyph />` + destination/capture body (`e4`, `f3`, `exf4`, `O-O`).
+3. **Chess moves ALWAYS render the exact in-game Maestro chess piece assets (`PieceGlyph` → `pieces/{w,b}{P,N,B,R,Q,K}.svg?v=maestro`) — NEVER third-party monochrome silhouettes, NEVER artificial rounded boxes around pieces, NEVER dots (`●/○`), NEVER bare SAN letters without figures, NEVER truncated moves, NEVER cryptic standalone `+N` badges:**
+   - Applies to **List tree** (`MoveTreeRenderer.tsx`), **Graph tree** (`OpeningGraphTree.tsx`), **PGN strip** (`ExplorerPage.tsx`), **Coach move headlines & inline prose badges** (`RichChessText.tsx`, `InlineMovePill`), and **captured material strips** (`MaterialBar.tsx`).
    - Graph nodes MUST be wide enough (`LTR_NODE_W >= 132`, `TD_NODE_W >= 148`) so moves like `2...exf4` or `3...a6 ?` NEVER truncate to `2...e...` or `3...... ?`.
    - Collapsed branches use clear localized text (`Ещё N` / `Ще N` / `N more` in Graph, `Показать все ветки` / chevron toggle in List) — NEVER unexplained `+4 >`, `+14`, or `+1`.
 4. **Zero redundant Explorer chrome:**

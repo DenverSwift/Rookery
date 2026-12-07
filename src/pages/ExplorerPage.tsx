@@ -2064,16 +2064,7 @@ export function ExplorerPage() {
                                 : 'text-[#cbd5e1] hover:bg-[#2a3140] hover:text-white'
                           }`}
                         >
-                          <span
-                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
-                              isWhiteMove
-                                ? 'bg-[#eef2f7] text-[#181c24]'
-                                : 'bg-[#12161f] text-[#f1f5f9]'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <PieceGlyph piece={piece} size={11} />
-                          </span>
+                          <PieceGlyph piece={piece} side={isWhiteMove ? 'white' : 'black'} size={17} />
                           <span>{moveBody}</span>
                         </button>
                       </div>
@@ -2115,16 +2106,7 @@ export function ExplorerPage() {
                           }}
                           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[12px] font-bold text-[#98a4b8] hover:bg-[#2a3140] hover:text-white"
                         >
-                          <span
-                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
-                              isWhiteMove
-                                ? 'bg-[#eef2f7] text-[#181c24]'
-                                : 'bg-[#12161f] text-[#f1f5f9]'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <PieceGlyph piece={piece} size={11} />
-                          </span>
+                          <PieceGlyph piece={piece} side={isWhiteMove ? 'white' : 'black'} size={17} />
                           <span>{moveBody}</span>
                         </button>
                       </div>
@@ -2201,16 +2183,7 @@ export function ExplorerPage() {
                           <MoveRatingBadge rating={feedback.rating} size="xs" />
                           <span className="inline-flex items-center gap-1 font-mono text-[13.5px] font-black text-[#151a22]">
                             {lastNum && <span className="text-[12px] font-bold text-[#64748b]">{lastNum}</span>}
-                            <span
-                              className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${
-                                isWhiteLast
-                                  ? 'bg-[#e2e8f0] text-[#181c24]'
-                                  : 'bg-[#181c24] text-[#f8fafc]'
-                              }`}
-                              aria-hidden="true"
-                            >
-                              <PieceGlyph piece={playedPiece} size={13} />
-                            </span>
+                            <PieceGlyph piece={playedPiece} side={isWhiteLast ? 'white' : 'black'} size={20} />
                             <span>{playedBody}</span>
                           </span>
                           <span
@@ -2282,16 +2255,7 @@ export function ExplorerPage() {
                         >
                           <Play className="h-3 w-3 fill-current" />
                           <span>{lang === 'ru' ? 'Лучше:' : lang === 'uk' ? 'Краще:' : 'Best:'}</span>
-                          <span
-                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] ${
-                              isWhiteBest
-                                ? 'bg-[#eef2f7] text-[#181c24]'
-                                : 'bg-[#181c24] text-[#f8fafc]'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            <PieceGlyph piece={bestPiece} size={11} />
-                          </span>
+                          <PieceGlyph piece={bestPiece} side={isWhiteBest ? 'white' : 'black'} size={17} />
                           <span className="font-mono">{bestBody}</span>
                         </button>
                       );

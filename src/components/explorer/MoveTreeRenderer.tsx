@@ -167,17 +167,8 @@ function BranchRow({
                     {numPrefix}
                   </span>
 
-                  {/* Crisp chess piece figure tile (White vs Black piece, zero dots!) */}
-                  <span
-                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] ${
-                      isWhiteMove
-                        ? 'bg-[#eef2f7] text-[#181c24]'
-                        : 'bg-[#141821] text-[#f1f5f9]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    <PieceGlyph piece={piece} size={14} />
-                  </span>
+                  {/* Exact in-game Maestro chess piece asset */}
+                  <PieceGlyph piece={piece} side={isWhiteMove ? 'white' : 'black'} size={20} />
 
                   <span className="font-mono text-[13px] font-extrabold tracking-tight">
                     {moveBody}

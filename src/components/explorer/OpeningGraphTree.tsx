@@ -937,17 +937,8 @@ export function OpeningGraphTree({
                     {numPrefix}
                   </span>
 
-                  {/* Crisp chess piece figure tile (White vs Black piece, zero dots!) */}
-                  <span
-                    className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${
-                      isWhiteMove
-                        ? 'bg-[#eef2f7] text-[#181c24]'
-                        : 'bg-[#141821] text-[#f1f5f9]'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    <PieceGlyph piece={piece} size={13} />
-                  </span>
+                  {/* Exact in-game Maestro chess piece asset */}
+                  <PieceGlyph piece={piece} side={isWhiteMove ? 'white' : 'black'} size={20} />
 
                   <span className="truncate font-mono text-[12px] font-extrabold leading-none text-current">
                     {moveBody}

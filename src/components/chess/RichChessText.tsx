@@ -568,9 +568,11 @@ function ParsedMoveBadge({
       {token.moveNum && (
         <span className="font-mono text-[11px] font-semibold opacity-65">{token.moveNum}</span>
       )}
-      <span className="inline-flex shrink-0 items-center justify-center opacity-85" aria-hidden="true">
-        <PieceGlyph piece={token.piece} size={12} />
-      </span>
+      <PieceGlyph
+        piece={token.piece}
+        side={interactiveRef?.side ?? token.inferredSide ?? (theme === 'light' ? 'black' : 'white')}
+        size={15}
+      />
       <span className="font-mono text-[12.5px] font-bold leading-none tracking-tight">
         {token.displayBody}
         {token.annotation && <span className={`font-extrabold ${annCls}`}>{token.annotation}</span>}

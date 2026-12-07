@@ -1,4 +1,5 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
+import { pieceCodeToAsset } from '../../utils/chessHelpers';
 import type { Lang, Side } from '../../types/chess';
 
 export interface MoveChipInfo {
@@ -124,59 +125,35 @@ export function describeMoveChip(fen: string, uci: string, lang: Lang): MoveChip
 }
 
 /**
- * Crisp pixel-aligned geometric chess piece silhouettes (24x24) for compact inline pills.
+ * Renders the exact same volumetric Maestro chess piece asset used on the board
+ * so every move badge, PGN strip, list tree, graph node, and coach chip stays 100% visually consistent.
  */
-export function PieceGlyph({ piece, size = 14 }: { piece: PieceSymbol; size?: number }) {
-  switch (piece) {
-    case 'p':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="12" cy="7" r="3.6" />
-          <path d="M9.5 11.4h5l1.5 5.4H8l1.5-5.4z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-    case 'n':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M8.5 17.2c.2-2.6 1.8-4.1 3.3-5.2-1.1.3-2.6.5-3.8.2-.9-.2-1.5-1-1.3-2 .3-1.6 1.8-3.5 3.6-4.9l.5-2.1 2.2 1.2c3.2.5 5.1 3.1 5.1 6.7 0 2.4-.7 4.4-1.5 6.1H8.5z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-    case 'b':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="12" cy="4.2" r="1.7" />
-          <path d="M12 6.5c-2.7 1.7-4.4 4.4-4.4 7.1 0 1.6.7 2.8 1.6 3.6h5.6c.9-.8 1.6-2 1.6-3.6 0-2.7-1.7-5.4-4.4-7.1zm-.8 3.6h1.6v2.2h1.6v1.4h-1.6v1.8h-1.6v-1.8H9.6v-1.4h1.6v-2.2z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-    case 'r':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M6.5 4.5h2.6v2.2h1.6V4.5h2.6v2.2h1.6V4.5h2.6v4.6l-1.5 1.3v6.8H8v-6.8L6.5 9.1V4.5z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-    case 'q':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="7.5" r="1.4" />
-          <circle cx="9.5" cy="5.5" r="1.5" />
-          <circle cx="14.5" cy="5.5" r="1.5" />
-          <circle cx="19" cy="7.5" r="1.4" />
-          <path d="M5.5 9.5l3.1 4.2L9.8 7.6 12 13l2.2-5.4 1.2 6.1 3.1-4.2-1.8 7.7H7.3L5.5 9.5z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-    case 'k':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M11 2h2v2.4h2.2v2H13v1.8c2.8.45 5.2 2.35 5.2 5.05 0 2.1-1.3 3.75-2.85 4.75H8.65C7.1 17 5.8 15.35 5.8 13.25c0-2.7 2.4-4.6 5.2-5.05V6.4H8.8v-2H11V2z" />
-          <rect x="6" y="18.2" width="12" height="2.8" rx="1.4" />
-        </svg>
-      );
-  }
+export function PieceGlyph({
+  piece,
+  side = 'white',
+  size = 18,
+  className = '',
+}: {
+  piece: PieceSymbol;
+  side?: Side;
+  size?: number;
+  className?: string;
+}) {
+  const code = `${side === 'black' ? 'b' : 'w'}${piece.toUpperCase()}`;
+  return (
+    <img
+      src={pieceCodeToAsset(code)}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={`inline-block shrink-0 select-none object-contain ${
+        side === 'black' ? 'brightness-[1.18] drop-shadow-[0_0_1px_rgba(255,255,255,0.65)]' : ''
+      } ${className}`}
+      style={{ width: size, height: size }}
+    />
+  );
 }
 
 interface InlineMovePillProps {
@@ -224,9 +201,7 @@ export function InlineMovePill({
 
   const body = (
     <>
-      <span className="inline-flex shrink-0 items-center justify-center opacity-85" aria-hidden="true">
-        <PieceGlyph piece={info.piece} size={13} />
-      </span>
+      <PieceGlyph piece={info.piece} side={info.side} size={16} />
       {info.isCastleShort || info.isCastleLong ? (
         <span className="font-mono text-[12.5px] font-bold leading-none">{info.san}</span>
       ) : (
