@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpDown, BookOpen, GitBranch, Search, Star, X, Zap } from 'lucide-react';
 import { loadOpeningsIndex } from '../data/openingsLoader';
@@ -389,23 +389,11 @@ export function LibraryPage() {
               const diffLevel = getOpeningDifficulty(fam);
               const diffMeta = getOpeningDifficultyMeta(diffLevel, lang);
 
-              const cardStyle: CSSProperties = {
-                borderColor: diffMeta.cardBorder,
-                backgroundImage: diffMeta.cardWash,
-              };
-
               return (
                 <article
                   key={fam.id}
                   onClick={() => openHub(fam.id)}
-                  style={cardStyle}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = diffMeta.cardHoverBorder;
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = diffMeta.cardBorder;
-                  }}
-                  className="card-tactile group flex cursor-pointer flex-col gap-3.5 rounded-2xl border-2 p-4 transition-colors hover:bg-[#323949]"
+                  className="card-tactile group flex cursor-pointer flex-col gap-3.5 rounded-2xl border-2 border-transparent p-4 transition-colors hover:border-[#4b566d] hover:bg-[#323949]"
                 >
                   <div className="flex items-start gap-4">
                     <div title={fam.rootPgn} className="shrink-0">
@@ -468,12 +456,12 @@ export function LibraryPage() {
                         <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                       </div>
 
-                      {/* Compact Mastery Progress Meter synced to Opening Color */}
+                      {/* Compact Mastery Progress Meter */}
                       <div className="mt-2.5 flex items-center gap-2">
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181b22]">
                           <div
-                            className="h-full rounded-full transition-[width] duration-300"
-                            style={{ width: `${masteryPct}%`, backgroundColor: diffMeta.hex }}
+                            className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
+                            style={{ width: `${masteryPct}%` }}
                           />
                         </div>
                         <span
@@ -494,7 +482,7 @@ export function LibraryPage() {
                         e.stopPropagation();
                         openHub(fam.id);
                       }}
-                      className={`btn-tactile ${diffMeta.btnClass} flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black`}
+                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black"
                     >
                       <BookOpen className="h-4 w-4 shrink-0" strokeWidth={2.5} />
                       <span>{lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Study'}</span>

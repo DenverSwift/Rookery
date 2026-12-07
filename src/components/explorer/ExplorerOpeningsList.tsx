@@ -222,11 +222,7 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
                     onPreviewFen(null);
                     onSelectOpening(fam);
                   }}
-                  style={{
-                    borderColor: diffMeta.cardBorder,
-                    backgroundImage: diffMeta.cardWash,
-                  }}
-                  className="card-tactile group flex w-full shrink-0 items-center gap-3 rounded-2xl border-2 bg-[#2a303d] p-2.5 text-left transition hover:bg-[#323948]"
+                  className="card-tactile group flex w-full shrink-0 items-center gap-3 rounded-2xl border-2 border-transparent bg-[#2a303d] p-2.5 text-left transition hover:border-[#4b566d] hover:bg-[#323948]"
                 >
                   <MiniBoard fen={fam.rootFen} orientation={side} size={60} />
 
@@ -267,13 +263,7 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
                     </div>
                   </div>
 
-                  <span
-                    style={{
-                      backgroundColor: diffMeta.softBg,
-                      color: diffMeta.textColor,
-                    }}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:brightness-125"
-                  >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222834] text-[#98a4b8] transition group-hover:bg-[#384052] group-hover:text-white">
                     <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.8} />
                   </span>
                 </button>
