@@ -1,22 +1,34 @@
 # Rookery — Release Plan & Task Tracker
 
-## Phase 1 — Core Opening Workbench (DONE)
-- [x] **P1.1:** Verified ECO A00–E99 catalog (108 families, 993 variations, 3,865+ `chess.js`-verified lines, 0 transposition ply bugs).
-- [x] **P1.2:** Interactive SVG `ChessBoard`, Maestro piece set, `MiniBoard`, `EvalBar`, Chess.com move badges (`!!`..`??`), EN/UK/RU i18n.
-- [x] **P1.3:** Stockfish 19 WASM Web Worker, true piece-sacrifice `moveClassifier`, localized `ruleCoach`, Dexie IndexedDB, and `AiCoachModal` prompt export.
-- [x] **P1.4:** Top-Down Merged Opening Graph Tree (Miro touchpad pan/zoom, Fullscreen canvas + PiP board, Cards & List views, off-book branches).
-- [x] **P1.5:** ChessReps-style Trainer (`Learn` + `Practice SRS` + live `Sparring`), `InlineMovePill` hover/pin arrows, and 500 verified Lichess CC0 opening puzzles + Adaptive Elo + Puzzle Rush + `My Puzzles`.
+> Full business analysis, monetization strategy, 17-feature filter, and Go/No-Go gates live in [docs/ROADMAP.md](ROADMAP.md).
 
-## Phase 2 — Opening Mastery & Real Game Review (DONE)
-- [x] **P2.1 (Opening Hub, 4-Pillar Mastery & 60s Briefings):**
-  - Dedicated `/opening/:familyId` Course Hub with variation tracks and guided next-step CTA.
-  - 4-Pillar Mastery Engine (`25%` Principles & Lines + `20%` Sparring Resilience + `20%` Opening Tactics + `35%` Real Human Games) + catalog mastery bars.
-  - 60-second interactive on-board Briefings (24 handcrafted Top openings EN/UK/RU + deterministic structural briefings for all 108 families).
-- [x] **P2.2 (Real Game Import & Opening Leak Finder — `/review`):**
-  - Chess.com & Lichess public username import + PGN upload (100% browser-side, $0/mo).
-  - Background Stockfish 19 WASM opening-phase analyzer (moves 1–12) with IndexedDB eval cache & Stop control.
-  - Recurring opening leak detector + automatic personal puzzle generation into `Мои` + live unlock of the final `35%` Mastery pillar.
+## Foundation — Public Beta Workbench (DONE)
+- [x] **F1:** Verified ECO A00–E99 catalog (108 families, 993 variations, 3,865+ `chess.js`-verified lines), 1–5 lightning complexity tiers (`Easy` / `Medium` / `Hard` / `Master`), search, filters, favourites.
+- [x] **F2:** Interactive SVG `ChessBoard`, Maestro piece set, `MiniBoard`, `EvalBar`, Chess.com move badges (`!!`..`??`), 100% EN / UK / RU i18n.
+- [x] **F3:** Stockfish 19 WASM Web Worker, `moveClassifier`, localized `ruleCoach`, Dexie IndexedDB, and `AiCoachModal` prompt export.
+- [x] **F4:** Unified Opening Explorer (`/explore/:familyId` & `/explore/start`) — `List` (live Move-1 openings filter + inline variation accordions) and `Graph` (clean LTR canvas + fullscreen PiP), off-book Stockfish analysis.
+- [x] **F5:** Opening Course Hub (`/opening/:familyId`) with 4 active interactive stages (`Idea & Plan`, `Main Lines`, `Traps & Tactics`, `Opponent Deviations`), variation tracks, 4-pillar mastery, and 500 verified Lichess CC0 puzzles with 2-level Hub + Solver + Puzzle Rush.
 
-## Phase 3 — BYO-AI Coach & Local MCP Companion (NEXT)
-- [ ] **P3.1:** Live browser BYOK LLM calls (Gemini / OpenAI / Anthropic / OpenRouter / Ollama) inside `AiCoachModal` with position + tree + opening leak context.
-- [ ] **P3.2:** Optional local Node MCP companion server exposing exported games, mastery scores, and recurring leaks to Antigravity / Claude Desktop / Codex.
+## Phase 1 — Viral Acquisition Magnet (`$0`, NEXT)
+- [ ] **P1.1:** Upgrade `/review` and `moveClassifier.ts` to 1:1 Chess.com Game Review accuracy (MultiPV 2–3, win-chance curve, real sacrifices `!!`, unique moves `!`, calibrated `Accuracy %`, ECO book detection, background Web Worker queue) + benchmark on 30–50 Chess.com games.
+- [ ] **P1.2:** 1-click **"Send Mistakes to My Puzzles"** + opening leak links connecting `/review` → `/puzzles` & `/opening/:familyId`.
+- [ ] **P1.3:** MV3 Browser Extension for Chess.com & Lichess ("Analyze in Rookery" button after finished games; publish on Firefox/Edge free, Chrome Web Store after tester validation).
+- [ ] **Gate 1:** Release to real players (TG chess chats / Reddit / friends); validate 30–50 organic recurring Game Review users before Phase 2.
+
+## Phase 2 — Retention, Accounts & AI Coach (`$0` Free Tier)
+- [ ] **P2.1:** Supabase Free Tier auth (Google / Lichess OAuth2), Chess.com username link, Profile page, cloud sync.
+- [ ] **P2.2:** Personalized "Top 3 Leaks (Last 20 Games)" study recommendations & auto-generated puzzle packs.
+- [ ] **P2.3:** Unlock standalone Trainer → Live Play vs Coach + BYOK AI (Gemini Free / Groq / OpenRouter / Ollama).
+- [ ] **P2.4:** Light Duolingo retention loop (daily streak, daily goal, micro-animations, notifications) + installable PWA.
+- [ ] **Gate 2:** Validate 7-day retention and collect user feedback.
+
+## Phase 3 — Chess School Pilot & 100→2000 Curriculum (`$0`)
+- [ ] **P3.1:** Interview 2–3 real chess teachers before building school tools.
+- [ ] **P3.2:** Co-author structured 100 → 2000 Elo lesson track (rules, mates, tactics, endgames, strategy).
+- [ ] **P3.3:** Teacher Dashboard v1 (invite links, homework assignments, student error matrix) + free 3–6 mo pilot in 1–3 chess schools.
+- [ ] **Gate 3:** Enable B2B School subscriptions + B2C Pro ($2.5–4/mo for built-in zero-setup AI).
+
+## Phase 4 — Post-Revenue Expansion (Parked)
+- [ ] Capacitor (iOS / Android) & Tauri (Windows / macOS / Linux + native Stockfish) + OTB Chess Clock.
+- [ ] Voice Blindfold Mode.
+- [ ] Video → PGN research (only if funded demand is validated).

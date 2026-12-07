@@ -222,8 +222,11 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
                     onPreviewFen(null);
                     onSelectOpening(fam);
                   }}
-                  style={{ borderColor: diffMeta.cardBorder }}
-                  className="card-tactile group flex w-full shrink-0 items-center gap-3 rounded-2xl border bg-[#2a303d] p-2.5 text-left transition hover:bg-[#323948]"
+                  style={{
+                    borderColor: diffMeta.cardBorder,
+                    backgroundImage: diffMeta.cardWash,
+                  }}
+                  className="card-tactile group flex w-full shrink-0 items-center gap-3 rounded-2xl border-2 bg-[#2a303d] p-2.5 text-left transition hover:bg-[#323948]"
                 >
                   <MiniBoard fen={fam.rootFen} orientation={side} size={60} />
 
@@ -236,18 +239,15 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <span
-                        style={{
-                          backgroundColor: diffMeta.badgeBg,
-                          borderColor: diffMeta.badgeBorder,
-                        }}
-                        className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5"
+                        className="inline-flex items-center gap-0.5"
                         title={`${level}/5 · ${diffMeta.label}`}
+                        aria-label={`${level} / 5`}
                       >
                         {([1, 2, 3, 4, 5] as const).map((b) => (
                           <Zap
                             key={b}
-                            className="h-2.5 w-2.5"
-                            strokeWidth={2.5}
+                            className="h-3 w-3"
+                            strokeWidth={2.4}
                             style={{
                               color: b <= level ? diffMeta.hex : '#485368',
                               fill: b <= level ? diffMeta.hex : 'transparent',
@@ -267,7 +267,13 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
                     </div>
                   </div>
 
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#26c2a3]/14 text-[#5ce1c6] transition group-hover:bg-[#26c2a3] group-hover:text-white">
+                  <span
+                    style={{
+                      backgroundColor: diffMeta.softBg,
+                      color: diffMeta.textColor,
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:brightness-125"
+                  >
                     <ChevronRight className="h-4.5 w-4.5" strokeWidth={2.8} />
                   </span>
                 </button>

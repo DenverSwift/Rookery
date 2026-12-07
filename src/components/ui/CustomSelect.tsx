@@ -9,6 +9,8 @@ export interface CustomSelectOption {
   disabled?: boolean;
 }
 
+export type CustomSelectAccent = 'green' | 'blue' | 'amber' | 'red' | 'purple';
+
 interface CustomSelectProps {
   value: string;
   options: CustomSelectOption[];
@@ -18,7 +20,7 @@ interface CustomSelectProps {
   searchPlaceholder?: string;
   searchable?: boolean;
   hideTriggerBadge?: boolean;
-  accent?: 'green' | 'blue';
+  accent?: CustomSelectAccent;
   className?: string;
 }
 
@@ -120,13 +122,53 @@ export function CustomSelect({
     }
   };
 
-  const accentBorder = accent === 'blue' ? 'border-[#4aa3ff]' : 'border-[#81b64c]';
-  const accentSelectedBg = accent === 'blue' ? 'bg-[#4aa3ff]/18 text-white' : 'bg-[#81b64c]/18 text-white';
-  const accentCheck = accent === 'blue' ? 'text-[#4aa3ff]' : 'text-[#81b64c]';
-  const accentBadge =
-    accent === 'blue'
-      ? 'bg-[#4aa3ff]/18 text-[#8dc7ff]'
-      : 'bg-[#81b64c]/20 text-[#b0ec74]';
+  const ACCENT_STYLES: Record<
+    CustomSelectAccent,
+    { border: string; selectedBg: string; check: string; badge: string; focusRing: string }
+  > = {
+    green: {
+      border: 'border-[#81b64c]',
+      selectedBg: 'bg-[#81b64c]/18 text-white',
+      check: 'text-[#81b64c]',
+      badge: 'bg-[#81b64c]/20 text-[#b0ec74]',
+      focusRing: 'focus:ring-[#81b64c]',
+    },
+    blue: {
+      border: 'border-[#4aa3ff]',
+      selectedBg: 'bg-[#4aa3ff]/18 text-white',
+      check: 'text-[#4aa3ff]',
+      badge: 'bg-[#4aa3ff]/18 text-[#8dc7ff]',
+      focusRing: 'focus:ring-[#4aa3ff]',
+    },
+    amber: {
+      border: 'border-[#f7c631]',
+      selectedBg: 'bg-[#f7c631]/18 text-white',
+      check: 'text-[#f7c631]',
+      badge: 'bg-[#f7c631]/18 text-[#fad864]',
+      focusRing: 'focus:ring-[#f7c631]',
+    },
+    red: {
+      border: 'border-[#fa412d]',
+      selectedBg: 'bg-[#fa412d]/18 text-white',
+      check: 'text-[#fa412d]',
+      badge: 'bg-[#fa412d]/18 text-[#ff8a7d]',
+      focusRing: 'focus:ring-[#fa412d]',
+    },
+    purple: {
+      border: 'border-[#a855f7]',
+      selectedBg: 'bg-[#a855f7]/20 text-white',
+      check: 'text-[#a855f7]',
+      badge: 'bg-[#a855f7]/20 text-[#cf9eff]',
+      focusRing: 'focus:ring-[#a855f7]',
+    },
+  };
+
+  const accentStyle = ACCENT_STYLES[accent];
+  const accentBorder = accentStyle.border;
+  const accentSelectedBg = accentStyle.selectedBg;
+  const accentCheck = accentStyle.check;
+  const accentBadge = accentStyle.badge;
+  const accentFocusRing = accentStyle.focusRing;
 
   return (
     <div ref={rootRef} className={`relative ${className}`} onKeyDown={handleKeyNav}>
@@ -176,7 +218,7 @@ export function CustomSelect({
                     setHighlightedIdx(0);
                   }}
                   placeholder={searchPlaceholder}
-                  className="w-full rounded-xl bg-[#161921] py-2 pr-8 pl-9 text-sm font-bold text-white placeholder:text-[#748096] focus:outline-none focus:ring-2 focus:ring-[#81b64c]"
+                  className={`w-full rounded-xl bg-[#161921] py-2 pr-8 pl-9 text-sm font-bold text-white placeholder:text-[#748096] focus:outline-none focus:ring-2 ${accentFocusRing}`}
                 />
                 {query && (
                   <button

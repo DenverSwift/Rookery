@@ -73,6 +73,42 @@ body {
   box-shadow: 0 2px 0 #5c8a31;
 }
 
+.btn-amber {
+  background-color: #f0b922;
+  color: #1b1f27;
+  box-shadow: 0 4px 0 #b5830a;
+}
+.btn-amber:hover:not(:disabled) {
+  background-color: #fac738;
+}
+.btn-amber:active:not(:disabled) {
+  box-shadow: 0 2px 0 #b5830a;
+}
+
+.btn-red {
+  background-color: #e54537;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #a6261b;
+}
+.btn-red:hover:not(:disabled) {
+  background-color: #f05648;
+}
+.btn-red:active:not(:disabled) {
+  box-shadow: 0 2px 0 #a6261b;
+}
+
+.btn-purple {
+  background-color: #9346e8;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #6825b3;
+}
+.btn-purple:hover:not(:disabled) {
+  background-color: #a459f5;
+}
+.btn-purple:active:not(:disabled) {
+  box-shadow: 0 2px 0 #6825b3;
+}
+
 .btn-teal {
   background-color: #26c2a3;
   color: #ffffff;

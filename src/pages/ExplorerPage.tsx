@@ -27,6 +27,7 @@ import {
   loadOpeningsIndex,
   prefetchFamilyTree,
 } from '../data/openingsLoader';
+import { getOpeningDifficulty, getOpeningDifficultyMeta } from '../data/openingDifficulty';
 import { db } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
@@ -1632,6 +1633,10 @@ export function ExplorerPage() {
   }
 
   const evalBadgeText = currentEval ? formatEvalLabel(currentEval.cp, currentEval.mate) : '0.0';
+  const activeDiffTarget = loadedFamily ?? pendingFamilySummary ?? recognizedFreeFamily;
+  const activeFamilyDiff = activeDiffTarget
+    ? getOpeningDifficultyMeta(getOpeningDifficulty(activeDiffTarget), lang)
+    : null;
   const canStepBack = isFreeStartMode
     ? freeMoves.length > 0
     : Boolean(activeNodeId || (loadedFamily && loadedFamily.rootMoves.length > 0));
@@ -1862,7 +1867,10 @@ export function ExplorerPage() {
       {/* RIGHT: Opening Explorer Inspector */}
       <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[540px]">
         {/* === UNIFIED HEADER === */}
-        <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-3.5 py-3">
+        <div
+          style={activeFamilyDiff ? { backgroundImage: activeFamilyDiff.panelWash } : undefined}
+          className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-3.5 py-3"
+        >
           {/* Row 1: Opening Switcher + Calm Course Pill + Inline Eval */}
           <div className="flex items-center gap-2">
             <CustomSelect
@@ -1880,6 +1888,7 @@ export function ExplorerPage() {
                 }
               }}
               ariaLabel="Opening"
+              accent={activeFamilyDiff?.selectAccent ?? 'green'}
               searchPlaceholder={t.library.searchPlaceholder}
               hideTriggerBadge
               className="min-w-0 flex-1"
@@ -1890,7 +1899,7 @@ export function ExplorerPage() {
               <button
                 type="button"
                 onClick={openCourse}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#81b64c]/30 bg-[#81b64c]/15 px-2.5 py-2 text-xs font-extrabold text-[#9fd36b] transition hover:bg-[#81b64c]/25"
+                className={`btn-tactile ${activeFamilyDiff?.btnClass ?? 'btn-green'} inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-black`}
                 title={
                   lang === 'ru'
                     ? 'Открыть курс дебюта'
@@ -1899,11 +1908,11 @@ export function ExplorerPage() {
                       : 'Open opening course'
                 }
               >
-                <BookOpen className="h-3.5 w-3.5" strokeWidth={2.4} />
+                <BookOpen className="h-3.5 w-3.5" strokeWidth={2.5} />
                 <span className="hidden sm:inline">
                   {lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Course'}
                 </span>
-                <ArrowUpRight className="h-3.5 w-3.5 opacity-80" />
+                <ArrowUpRight className="h-3.5 w-3.5 opacity-85" />
               </button>
             )}
 
@@ -1911,7 +1920,12 @@ export function ExplorerPage() {
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#181c24] px-2.5 py-2 font-mono text-xs font-black text-[#dce4f0]"
               title="Stockfish"
             >
-              {thinking && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#26c2a3]" />}
+              {thinking && (
+                <span
+                  className="h-1.5 w-1.5 animate-pulse rounded-full"
+                  style={{ backgroundColor: activeFamilyDiff?.hex ?? '#26c2a3' }}
+                />
+              )}
               <span>{evalBadgeText}</span>
             </span>
           </div>
@@ -1940,10 +1954,20 @@ export function ExplorerPage() {
                     key={m.id}
                     type="button"
                     onClick={() => setTreeViewMode(m.id)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-extrabold transition ${
+                    style={
+                      active && activeFamilyDiff
+                        ? {
+                            backgroundColor: activeFamilyDiff.softBg,
+                            color: activeFamilyDiff.textColor,
+                          }
+                        : undefined
+                    }
+                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold transition ${
                       active
-                        ? 'border-[#26c2a3]/45 bg-[#26c2a3]/18 text-[#5ce1c6]'
-                        : 'border-transparent text-[#8e9bb0] hover:text-white'
+                        ? activeFamilyDiff
+                          ? ''
+                          : 'bg-[#26c2a3]/20 text-[#5ce1c6]'
+                        : 'text-[#8e9bb0] hover:text-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -2084,11 +2108,21 @@ export function ExplorerPage() {
                               if (target) handleSelectTreeNode(activeVariation.id, target, true);
                             }
                           }}
+                          style={
+                            isActive && !step.isTemp && activeFamilyDiff
+                              ? {
+                                  backgroundColor: activeFamilyDiff.softBg,
+                                  color: activeFamilyDiff.textColor,
+                                }
+                              : undefined
+                          }
                           className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[12px] font-extrabold transition ${
                             isActive
                               ? step.isTemp
-                                ? 'bg-[#ffa459]/22 text-[#ffd4ad] ring-1 ring-[#ffa459]/60'
-                                : 'bg-[#26c2a3]/22 text-[#6ee7d0] ring-1 ring-[#26c2a3]/55'
+                                ? 'bg-[#ffa459]/22 text-[#ffd4ad]'
+                                : activeFamilyDiff
+                                  ? ''
+                                  : 'bg-[#26c2a3]/22 text-[#6ee7d0]'
                               : step.isTemp
                                 ? 'text-[#d9b696] hover:bg-[#2c2732] hover:text-white'
                                 : 'text-[#cbd5e1] hover:bg-[#2a3140] hover:text-white'
@@ -2334,6 +2368,7 @@ export function ExplorerPage() {
                 activePathIds={activePathIds}
                 isLeafOrOffBook={isLeafOrOffBook}
                 engineContinuation={engineContinuation}
+                accentMeta={activeFamilyDiff}
                 orientation={orientation}
                 lang={lang}
                 pickVariationLabel={t.explorer.pickVariation}

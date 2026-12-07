@@ -41,10 +41,10 @@ const DIFFICULTY_FILTERS: {
   badgeText: string;
 }[] = [
   { id: 'all', badgeText: 'all' },
-  { id: 'easy', hex: '#81b64c', activeBg: 'rgba(129, 182, 76, 0.22)', activeText: '#a6dc6e', badgeText: '1–2' },
-  { id: 'medium', hex: '#f7c631', activeBg: 'rgba(247, 198, 49, 0.22)', activeText: '#fad864', badgeText: '3' },
-  { id: 'hard', hex: '#fa412d', activeBg: 'rgba(250, 65, 45, 0.22)', activeText: '#ff8577', badgeText: '4' },
-  { id: 'master', hex: '#a855f7', activeBg: 'rgba(168, 85, 247, 0.24)', activeText: '#c993ff', badgeText: '5' },
+  { id: 'easy', hex: '#81b64c', activeBg: '#81b64c', activeText: '#ffffff', badgeText: '1–2' },
+  { id: 'medium', hex: '#f7c631', activeBg: '#f0b922', activeText: '#1b1f27', badgeText: '3' },
+  { id: 'hard', hex: '#fa412d', activeBg: '#e54537', activeText: '#ffffff', badgeText: '4' },
+  { id: 'master', hex: '#a855f7', activeBg: '#9346e8', activeText: '#ffffff', badgeText: '5' },
 ];
 
 export function LibraryPage() {
@@ -287,7 +287,6 @@ export function LibraryPage() {
                     ? {
                         backgroundColor: df.activeBg,
                         color: df.activeText,
-                        boxShadow: `inset 0 0 0 1px ${df.hex}66`,
                       }
                     : undefined
                 }
@@ -302,7 +301,10 @@ export function LibraryPage() {
                 {df.hex && (
                   <Zap
                     className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: df.hex, fill: active ? df.hex : 'transparent' }}
+                    style={{
+                      color: active ? df.activeText : df.hex,
+                      fill: active ? df.activeText : 'transparent',
+                    }}
                     strokeWidth={2.5}
                   />
                 )}
@@ -427,38 +429,32 @@ export function LibraryPage() {
                         </button>
                       </div>
 
-                      {/* Primary Orientation Signal: 1–5 Lightning Complexity Scale */}
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {/* Primary Orientation Signal: 1–5 Lightning Complexity Scale (clean inline, zero pill border) */}
+                      <div
+                        className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                        title={`${diffLevel}/5 · ${diffMeta.hint}`}
+                      >
+                        <span className="inline-flex items-center gap-0.5" aria-label={`${diffLevel} / 5`}>
+                          {([1, 2, 3, 4, 5] as const).map((bolt) => {
+                            const filled = bolt <= diffLevel;
+                            return (
+                              <Zap
+                                key={bolt}
+                                className="h-3.5 w-3.5"
+                                strokeWidth={2.4}
+                                style={{
+                                  color: filled ? diffMeta.hex : '#485368',
+                                  fill: filled ? diffMeta.hex : 'transparent',
+                                }}
+                              />
+                            );
+                          })}
+                        </span>
                         <span
-                          title={`${diffLevel}/5 · ${diffMeta.hint}`}
-                          style={{
-                            backgroundColor: diffMeta.badgeBg,
-                            borderColor: diffMeta.badgeBorder,
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border px-2 py-1"
+                          style={{ color: diffMeta.textColor }}
+                          className="text-[12px] font-black leading-none"
                         >
-                          <span className="inline-flex items-center gap-0.5" aria-label={`${diffLevel} / 5`}>
-                            {([1, 2, 3, 4, 5] as const).map((bolt) => {
-                              const filled = bolt <= diffLevel;
-                              return (
-                                <Zap
-                                  key={bolt}
-                                  className="h-3.5 w-3.5"
-                                  strokeWidth={2.4}
-                                  style={{
-                                    color: filled ? diffMeta.hex : '#485368',
-                                    fill: filled ? diffMeta.hex : 'transparent',
-                                  }}
-                                />
-                              );
-                            })}
-                          </span>
-                          <span
-                            style={{ color: diffMeta.textColor }}
-                            className="text-[11.5px] font-black leading-none"
-                          >
-                            {diffMeta.label}
-                          </span>
+                          {diffMeta.label}
                         </span>
                       </div>
 
@@ -472,12 +468,12 @@ export function LibraryPage() {
                         <span>{formatCountWord(lang, fam.variationCount, 'variations')}</span>
                       </div>
 
-                      {/* Compact Mastery Progress Meter */}
+                      {/* Compact Mastery Progress Meter synced to Opening Color */}
                       <div className="mt-2.5 flex items-center gap-2">
                         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181b22]">
                           <div
-                            className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
-                            style={{ width: `${masteryPct}%` }}
+                            className="h-full rounded-full transition-[width] duration-300"
+                            style={{ width: `${masteryPct}%`, backgroundColor: diffMeta.hex }}
                           />
                         </div>
                         <span
@@ -498,7 +494,7 @@ export function LibraryPage() {
                         e.stopPropagation();
                         openHub(fam.id);
                       }}
-                      className="btn-tactile btn-green flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black"
+                      className={`btn-tactile ${diffMeta.btnClass} flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-black`}
                     >
                       <BookOpen className="h-4 w-4 shrink-0" strokeWidth={2.5} />
                       <span>{lang === 'ru' ? 'Курс' : lang === 'uk' ? 'Курс' : 'Study'}</span>

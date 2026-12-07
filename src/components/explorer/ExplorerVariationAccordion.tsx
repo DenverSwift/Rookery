@@ -4,6 +4,7 @@ import { MiniBoard } from '../chess/MiniBoard';
 import { MoveTreeRenderer } from './MoveTreeRenderer';
 import { localizeVariationName } from '../../i18n/openingNames';
 import { formatCountWord } from '../../i18n/translations';
+import type { OpeningDifficultyMeta } from '../../data/openingDifficulty';
 import type { EngineContinuationBrief } from './ExplorerOpeningsList';
 import type { Lang, MoveTreeNode, OpeningVariation, Side } from '../../types/chess';
 
@@ -17,6 +18,7 @@ interface ExplorerVariationAccordionProps {
   activePathIds: Set<string>;
   isLeafOrOffBook: boolean;
   engineContinuation: EngineContinuationBrief | null;
+  accentMeta?: OpeningDifficultyMeta | null;
   orientation: Side;
   lang: Lang;
   pickVariationLabel: string;
@@ -41,6 +43,7 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
   activePathIds,
   isLeafOrOffBook,
   engineContinuation,
+  accentMeta,
   orientation,
   lang,
   pickVariationLabel,
@@ -95,15 +98,26 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
           const isCurrentVar = activeVarId === v.id;
           const roots = workingTrees[v.id] ?? v.tree;
 
+          const accentHex = accentMeta?.hex ?? '#26c2a3';
+          const accentText = accentMeta?.textColor ?? '#6ee7d0';
+          const accentSoftBg = accentMeta?.softBg ?? 'rgba(38, 194, 163, 0.16)';
+          const accentBtnBg = accentMeta?.btnBg ?? '#26c2a3';
+          const accentBtnText = accentMeta?.btnTextColor ?? '#ffffff';
+
           return (
             <div
               key={v.id}
-              className={`shrink-0 overflow-hidden rounded-2xl border transition-colors ${
+              style={
                 isOpen && isCurrentVar
-                  ? 'border-[#26c2a3]/75 bg-[#2a313f]'
+                  ? { borderColor: accentHex }
+                  : undefined
+              }
+              className={`shrink-0 overflow-hidden rounded-2xl border-2 transition-colors ${
+                isOpen && isCurrentVar
+                  ? 'bg-[#2a313f]'
                   : isOpen
-                    ? 'border-white/15 bg-[#2a303d]'
-                    : 'border-white/6 bg-[#2a303d] hover:border-[#26c2a3]/55 hover:bg-[#313847]'
+                    ? 'border-[#3d4658] bg-[#2a303d]'
+                    : 'border-transparent bg-[#2a303d] hover:bg-[#313847]'
               }`}
             >
               {/* Variation Card Header (same crisp visual clarity as Branch Picker cards!) */}
@@ -128,7 +142,10 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                     <span className="truncate text-[15px] font-black text-white">
                       {localizeVariationName(v.name, lang)}
                     </span>
-                    <span className="rounded-md bg-[#26c2a3]/18 px-1.5 py-0.5 font-mono text-[11.5px] font-extrabold text-[#6ee7d0]">
+                    <span
+                      style={{ backgroundColor: accentSoftBg, color: accentText }}
+                      className="rounded-md px-1.5 py-0.5 font-mono text-[11.5px] font-extrabold"
+                    >
                       {v.trigger}
                     </span>
                   </div>
@@ -136,9 +153,11 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                   <div className="mt-2 flex items-center gap-2">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181c24]">
                       <div
-                        className="h-full rounded-full bg-[#26c2a3]/75"
+                        className="h-full rounded-full"
                         style={{
                           width: `${Math.min(100, Math.max(10, Math.round((v.lineCount / Math.max(1, totalLineCount)) * 100)))}%`,
+                          backgroundColor: accentHex,
+                          opacity: 0.85,
                         }}
                       />
                     </div>
@@ -149,11 +168,12 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                 </div>
 
                 <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                  style={
                     isOpen
-                      ? 'bg-[#26c2a3] text-white'
-                      : 'bg-[#26c2a3]/15 text-[#5ce1c6] group-hover:bg-[#26c2a3] group-hover:text-white'
-                  }`}
+                      ? { backgroundColor: accentBtnBg, color: accentBtnText }
+                      : { backgroundColor: accentSoftBg, color: accentText }
+                  }
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:brightness-125"
                 >
                   <ChevronRight
                     className={`h-4.5 w-4.5 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
@@ -169,6 +189,7 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                     nodes={roots}
                     activeNodeId={isCurrentVar ? activeNodeId : null}
                     activePathIds={isCurrentVar ? activePathIds : new Set()}
+                    accentMeta={accentMeta}
                     onSelectNode={(node) => onSelectTreeNode(v.id, node)}
                     onHoverNode={onHoverTreeNode}
                     onDeleteTempNode={(nodeId) => onDeleteTempNode(v.id, nodeId)}

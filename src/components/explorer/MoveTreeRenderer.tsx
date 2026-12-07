@@ -4,12 +4,14 @@ import { MoveRatingBadge } from '../chess/MoveRatingBadge';
 import { collectLinearChain, formatPlySan } from '../../utils/treeHelpers';
 import { localizeVariationName } from '../../i18n/openingNames';
 import { useAppStore } from '../../store/useAppStore';
+import type { OpeningDifficultyMeta } from '../../data/openingDifficulty';
 import type { MoveTreeNode } from '../../types/chess';
 
 interface MoveTreeRendererProps {
   nodes: MoveTreeNode[];
   activeNodeId: string | null;
   activePathIds: Set<string>;
+  accentMeta?: OpeningDifficultyMeta | null;
   onSelectNode: (node: MoveTreeNode) => void;
   onHoverNode?: (node: MoveTreeNode | null) => void;
   onDeleteTempNode?: (nodeId: string) => void;
@@ -20,6 +22,7 @@ export function MoveTreeRenderer({
   nodes,
   activeNodeId,
   activePathIds,
+  accentMeta,
   onSelectNode,
   onHoverNode,
   onDeleteTempNode,
@@ -59,6 +62,7 @@ export function MoveTreeRenderer({
             defaultExpanded={hasVisibleChildren}
             activeNodeId={activeNodeId}
             activePathIds={activePathIds}
+            accentMeta={accentMeta}
             onSelectNode={onSelectNode}
             onHoverNode={onHoverNode}
             onDeleteTempNode={onDeleteTempNode}
@@ -86,6 +90,7 @@ interface BranchRowProps {
   defaultExpanded: boolean;
   activeNodeId: string | null;
   activePathIds: Set<string>;
+  accentMeta?: OpeningDifficultyMeta | null;
   onSelectNode: (node: MoveTreeNode) => void;
   onHoverNode?: (node: MoveTreeNode | null) => void;
   onDeleteTempNode?: (nodeId: string) => void;
@@ -98,6 +103,7 @@ function BranchRow({
   defaultExpanded,
   activeNodeId,
   activePathIds,
+  accentMeta,
   onSelectNode,
   onHoverNode,
   onDeleteTempNode,
@@ -123,16 +129,26 @@ function BranchRow({
             <div key={node.id} className="inline-flex items-center gap-1">
               {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#525d73]" strokeWidth={2.6} />}
               <div
-                className={`inline-flex items-center rounded-xl border transition ${
+                style={
+                  isActive && accentMeta
+                    ? {
+                        borderColor: accentMeta.hex,
+                        backgroundColor: accentMeta.activeRowBg,
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center rounded-xl border-2 transition ${
                   isActive
-                    ? 'border-[#26c2a3] bg-[#223539] text-white shadow-[0_0_0_2px_rgba(38,194,163,0.18)]'
+                    ? accentMeta
+                      ? 'text-white'
+                      : 'border-[#26c2a3] bg-[#223539] text-white'
                     : node.isTemp
                       ? `border-dashed border-[#ffa459]/75 bg-[#2a242d] text-[#ffd8b5] ${
                           isTempInactive ? 'opacity-65 hover:opacity-100' : 'opacity-100'
                         }`
                       : isOnPath
                         ? 'border-[#4f5d75] bg-[#2c3343] text-white'
-                        : 'border-white/8 bg-[#282e3b] text-[#e2e8f2] hover:border-[#26c2a3]/55 hover:bg-[#323949] hover:text-white'
+                        : 'border-transparent bg-[#282e3b] text-[#e2e8f2] hover:bg-[#323949] hover:text-white'
                 }`}
               >
                 <button
@@ -187,7 +203,10 @@ function BranchRow({
           <button
             type="button"
             onClick={() => setManualOpen(true)}
-            className="inline-flex h-7 items-center gap-0.5 rounded-lg bg-[#242a36] px-2 text-xs font-extrabold text-[#5ce1c6] transition hover:bg-[#2f3747]"
+            style={accentMeta ? { color: accentMeta.textColor } : undefined}
+            className={`inline-flex h-7 items-center gap-0.5 rounded-lg bg-[#242a36] px-2 text-xs font-extrabold transition hover:bg-[#2f3747] ${
+              accentMeta ? '' : 'text-[#5ce1c6]'
+            }`}
             title="Expand branch"
           >
             <span>+{tailChildren.length}</span>
@@ -201,6 +220,7 @@ function BranchRow({
           nodes={tailChildren}
           activeNodeId={activeNodeId}
           activePathIds={activePathIds}
+          accentMeta={accentMeta}
           onSelectNode={onSelectNode}
           onHoverNode={onHoverNode}
           onDeleteTempNode={onDeleteTempNode}

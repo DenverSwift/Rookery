@@ -1,19 +1,28 @@
-import type { Lang, OpeningFamilySummary } from '../types/chess';
+import type { Lang } from '../types/chess';
 
 export type OpeningDifficulty = 1 | 2 | 3 | 4 | 5;
 export type DifficultyTier = 'easy' | 'medium' | 'hard' | 'master';
 export type DifficultyTierFilter = 'all' | DifficultyTier;
+export type DifficultyButtonClass = 'btn-green' | 'btn-amber' | 'btn-red' | 'btn-purple';
+export type DifficultySelectAccent = 'green' | 'amber' | 'red' | 'purple';
 
 export interface OpeningDifficultyMeta {
   level: OpeningDifficulty;
   tier: DifficultyTier;
   hex: string;
+  stepLightHex: string;
   textColor: string;
-  badgeBg: string;
-  badgeBorder: string;
+  btnClass: DifficultyButtonClass;
+  btnBg: string;
+  btnLip: string;
+  btnTextColor: string;
+  selectAccent: DifficultySelectAccent;
+  softBg: string;
+  activeRowBg: string;
   cardBorder: string;
   cardHoverBorder: string;
   cardWash: string;
+  panelWash: string;
   label: string;
   hint: string;
 }
@@ -146,17 +155,23 @@ export const OPENING_DIFFICULTY_MAP: Record<string, OpeningDifficulty> = {
   'pterodactyl-defense': 5,
 };
 
-export function getOpeningDifficulty(
-  family: Pick<OpeningFamilySummary, 'id' | 'lineCount' | 'variationCount'>,
-): OpeningDifficulty {
+export function getOpeningDifficulty(family: {
+  id: string;
+  lineCount?: number;
+  variationCount?: number;
+  variations?: readonly unknown[];
+}): OpeningDifficulty {
   const mapped = OPENING_DIFFICULTY_MAP[family.id];
   if (mapped) return mapped;
 
+  const lines = family.lineCount ?? 0;
+  const vars = family.variationCount ?? family.variations?.length ?? 0;
+
   // Deterministic fallback for any unmapped opening family
-  if (family.lineCount >= 180) return 5;
-  if (family.lineCount >= 90 || family.variationCount >= 20) return 4;
-  if (family.lineCount >= 35) return 3;
-  if (family.lineCount >= 12) return 2;
+  if (lines >= 180) return 5;
+  if (lines >= 90 || vars >= 20) return 4;
+  if (lines >= 35) return 3;
+  if (lines >= 12) return 2;
   return 1;
 }
 
@@ -211,12 +226,19 @@ export function getOpeningDifficultyMeta(
       level,
       tier,
       hex: '#81b64c',
+      stepLightHex: '#a6d973',
       textColor: '#a6dc6e',
-      badgeBg: 'rgba(129, 182, 76, 0.14)',
-      badgeBorder: 'rgba(129, 182, 76, 0.34)',
+      btnClass: 'btn-green',
+      btnBg: '#81b64c',
+      btnLip: '#5c8a31',
+      btnTextColor: '#ffffff',
+      selectAccent: 'green',
+      softBg: 'rgba(129, 182, 76, 0.18)',
+      activeRowBg: '#223026',
       cardBorder: 'rgba(129, 182, 76, 0.30)',
       cardHoverBorder: 'rgba(129, 182, 76, 0.78)',
       cardWash: 'linear-gradient(135deg, rgba(129, 182, 76, 0.10) 0%, rgba(129, 182, 76, 0) 52%)',
+      panelWash: 'linear-gradient(180deg, rgba(129, 182, 76, 0.08) 0%, rgba(129, 182, 76, 0) 28%)',
       ...copy,
     };
   }
@@ -226,12 +248,19 @@ export function getOpeningDifficultyMeta(
       level,
       tier,
       hex: '#f7c631',
+      stepLightHex: '#ffe078',
       textColor: '#fad864',
-      badgeBg: 'rgba(247, 198, 49, 0.14)',
-      badgeBorder: 'rgba(247, 198, 49, 0.36)',
+      btnClass: 'btn-amber',
+      btnBg: '#f0b922',
+      btnLip: '#b5830a',
+      btnTextColor: '#1b1f27',
+      selectAccent: 'amber',
+      softBg: 'rgba(247, 198, 49, 0.17)',
+      activeRowBg: '#302b1e',
       cardBorder: 'rgba(247, 198, 49, 0.30)',
       cardHoverBorder: 'rgba(247, 198, 49, 0.78)',
       cardWash: 'linear-gradient(135deg, rgba(247, 198, 49, 0.10) 0%, rgba(247, 198, 49, 0) 52%)',
+      panelWash: 'linear-gradient(180deg, rgba(247, 198, 49, 0.08) 0%, rgba(247, 198, 49, 0) 28%)',
       ...copy,
     };
   }
@@ -241,12 +270,19 @@ export function getOpeningDifficultyMeta(
       level,
       tier,
       hex: '#fa412d',
-      textColor: '#ff8577',
-      badgeBg: 'rgba(250, 65, 45, 0.14)',
-      badgeBorder: 'rgba(250, 65, 45, 0.36)',
+      stepLightHex: '#ff7a6b',
+      textColor: '#ff8a7d',
+      btnClass: 'btn-red',
+      btnBg: '#e54537',
+      btnLip: '#a6261b',
+      btnTextColor: '#ffffff',
+      selectAccent: 'red',
+      softBg: 'rgba(250, 65, 45, 0.17)',
+      activeRowBg: '#332125',
       cardBorder: 'rgba(250, 65, 45, 0.30)',
       cardHoverBorder: 'rgba(250, 65, 45, 0.78)',
       cardWash: 'linear-gradient(135deg, rgba(250, 65, 45, 0.10) 0%, rgba(250, 65, 45, 0) 52%)',
+      panelWash: 'linear-gradient(180deg, rgba(250, 65, 45, 0.08) 0%, rgba(250, 65, 45, 0) 28%)',
       ...copy,
     };
   }
@@ -256,12 +292,19 @@ export function getOpeningDifficultyMeta(
     level,
     tier,
     hex: '#a855f7',
-    textColor: '#c993ff',
-    badgeBg: 'rgba(168, 85, 247, 0.16)',
-    badgeBorder: 'rgba(168, 85, 247, 0.40)',
+    stepLightHex: '#c88cff',
+    textColor: '#cf9eff',
+    btnClass: 'btn-purple',
+    btnBg: '#9346e8',
+    btnLip: '#6825b3',
+    btnTextColor: '#ffffff',
+    selectAccent: 'purple',
+    softBg: 'rgba(168, 85, 247, 0.19)',
+    activeRowBg: '#2b2238',
     cardBorder: 'rgba(168, 85, 247, 0.34)',
     cardHoverBorder: 'rgba(168, 85, 247, 0.82)',
     cardWash: 'linear-gradient(135deg, rgba(168, 85, 247, 0.12) 0%, rgba(168, 85, 247, 0) 54%)',
+    panelWash: 'linear-gradient(180deg, rgba(168, 85, 247, 0.10) 0%, rgba(168, 85, 247, 0) 30%)',
     ...copy,
   };
 }

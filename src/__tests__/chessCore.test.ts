@@ -2036,16 +2036,28 @@ describe('Puzzles Hub Catalog, Explorer LTR Layout & Opening Difficulty Scale', 
       if (level <= 2) {
         expect(getDifficultyTier(level)).toBe('easy');
         expect(meta.hex).toBe('#81b64c');
+        expect(meta.btnClass).toBe('btn-green');
+        expect(meta.selectAccent).toBe('green');
       } else if (level === 3) {
         expect(getDifficultyTier(level)).toBe('medium');
         expect(meta.hex).toBe('#f7c631');
+        expect(meta.btnClass).toBe('btn-amber');
+        expect(meta.selectAccent).toBe('amber');
+        expect(meta.btnTextColor).toBe('#1b1f27');
       } else if (level === 4) {
         expect(getDifficultyTier(level)).toBe('hard');
         expect(meta.hex).toBe('#fa412d');
+        expect(meta.btnClass).toBe('btn-red');
+        expect(meta.selectAccent).toBe('red');
       } else {
         expect(getDifficultyTier(level)).toBe('master');
         expect(meta.hex).toBe('#a855f7');
+        expect(meta.btnClass).toBe('btn-purple');
+        expect(meta.selectAccent).toBe('purple');
       }
+      expect(meta.btnBg).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(meta.btnLip).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(meta.activeRowBg).toMatch(/^#[0-9a-f]{6}$/i);
 
       if (fam.featured) featuredTiers.add(meta.tier);
     }

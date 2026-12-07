@@ -30,6 +30,10 @@ npm run build          # Type-check & production build
 
 ## Roadmap
 
-- **Phase 1 (Current):** Verified ECO Library, Hybrid 2-Level Opening Tree (Variations → Moves + inline expand + off-book temp branches), Interactive Board + Stockfish WASM + Chess.com-style ratings & rule-based Coach, ChessReps-style SRS Trainer & Custom Opening Puzzles.
-- **Phase 2:** Chess.com / Lichess / PGN game import, Web Worker batch review queue, recurring opening leak detector, Mastery & Play-Style stats, mistake-derived puzzles.
-- **Phase 3:** BYO-AI Coach (Gemini / OpenAI / Claude / Ollama BYOK + 1-click prompt export) + local MCP companion server.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the full product strategy, B2B2C monetization model, and validation gates:
+
+- **Foundation (Live):** 108 verified ECO opening families, 4-stage interactive opening courses, unified List/Graph Opening Tree, Stockfish 19 WASM coach, and 500 verified Lichess CC0 puzzles + Puzzle Rush.
+- **Phase 1 (Next):** 1:1 Chess.com-grade free Game Review (MultiPV + background Web Worker + mistake-to-puzzle pipeline) & Chess.com/Lichess browser extension.
+- **Phase 2:** Free-tier accounts (Google / Lichess OAuth + Chess.com link), personalized leak packs, live Play vs Coach with BYOK AI, Duolingo retention loop, and installable PWA.
+- **Phase 3:** 100 → 2000 Elo curriculum co-built with real coaches, Teacher Dashboard v1, and free chess school pilots.
+- **Phase 4 (Post-Revenue):** Native mobile/desktop wrappers (Capacitor / Tauri), OTB clock, and Voice Blindfold mode.
