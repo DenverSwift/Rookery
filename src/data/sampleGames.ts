@@ -1,10 +1,15 @@
-import type { Lang } from '../types/chess';
+import type { Lang, MoveRating } from '../types/chess';
 
 export interface SampleReviewGame {
   id: string;
   title: Record<Lang, string>;
   subtitle: Record<Lang, string>;
   badge: Record<Lang, string>;
+  /** Key moment ply (1-indexed) shown live on the full board when previewing this game */
+  previewPly: number;
+  previewRating: MoveRating;
+  previewCp: number;
+  previewMate: number | null;
   pgn: string;
 }
 
@@ -17,15 +22,19 @@ export const SAMPLE_REVIEW_GAMES: SampleReviewGame[] = [
       en: "Morphy's Opera Game (1858)",
     },
     subtitle: {
-      ru: '17 ходов · жертва коня и ферзя с матом',
-      uk: '17 ходів · жертва коня і ферзя з матом',
-      en: '17 moves · knight & queen sacrifice checkmate',
+      ru: '17 ходов · 16. Qb8+!! жертва ферзя с матом',
+      uk: '17 ходів · 16. Qb8+!! жертва ферзя з матом',
+      en: '17 moves · 16. Qb8+!! queen sacrifice mate',
     },
     badge: {
       ru: 'Жертва !!',
       uk: 'Жертва !!',
       en: 'Sacrifice !!',
     },
+    previewPly: 31, // 16. Qb8+!!
+    previewRating: 'brilliant',
+    previewCp: 10000,
+    previewMate: 1,
     pgn: `[Event "Paris Opera"]
 [Site "Paris FRA"]
 [Date "1858.11.02"]
@@ -41,20 +50,24 @@ export const SAMPLE_REVIEW_GAMES: SampleReviewGame[] = [
   {
     id: 'sample-club-italian',
     title: {
-      ru: 'Клубная партия: Итальянская (1150 Elo)',
-      uk: 'Клубна партія: Італійська (1150 Elo)',
-      en: 'Club Game: Italian Attack (1150 Elo)',
+      ru: 'Итальянская партия (1150 Elo)',
+      uk: 'Італійська партія (1150 Elo)',
+      en: 'Italian Game (1150 Elo)',
     },
     subtitle: {
-      ru: '19 ходов · типичные зевки, упущенный шанс и вилка',
-      uk: '19 ходів · типові зівки, упущений шанс і вилка',
-      en: '19 moves · realistic club blunders, misses & fork',
+      ru: '19 ходов · зевки и контратака на f7',
+      uk: '19 ходів · зівки та контратака на f7',
+      en: '19 moves · club blunders & f7 counterattack',
     },
     badge: {
       ru: 'Зевки ??',
       uk: 'Зівки ??',
       en: 'Club ??',
     },
+    previewPly: 20, // 10...Bxa1??
+    previewRating: 'blunder',
+    previewCp: 460,
+    previewMate: null,
     pgn: `[Event "Rated Blitz game"]
 [Site "Chess.com"]
 [Date "2026.11.18"]
@@ -71,20 +84,24 @@ export const SAMPLE_REVIEW_GAMES: SampleReviewGame[] = [
   {
     id: 'sample-sicilian-miniature',
     title: {
-      ru: 'Сицилианская защита: быстрый разгром',
-      uk: 'Сицилійський захист: швидкий розгром',
-      en: 'Sicilian Defense: Tactical Miniature',
+      ru: 'Сицилианская · Югославская атака',
+      uk: 'Сицилійський · Югославська атака',
+      en: 'Sicilian · Yugoslav Attack',
     },
     subtitle: {
-      ru: '16 ходов · острая атака на короля в центре',
-      uk: '16 ходів · гостра атака на короля в центрі',
-      en: '16 moves · sharp attack against an uncastled king',
+      ru: '23 хода · 21. Rxh5!! штурм рокировки',
+      uk: '23 ходи · 21. Rxh5!! штурм рокіровки',
+      en: '23 moves · 21. Rxh5!! kingside storm',
     },
     badge: {
-      ru: 'Сицилианка',
-      uk: 'Сицилійка',
-      en: 'Sicilian',
+      ru: 'Атака !',
+      uk: 'Атака !',
+      en: 'Attack !',
     },
+    previewPly: 41, // 21. Rxh5!!
+    previewRating: 'great',
+    previewCp: 580,
+    previewMate: null,
     pgn: `[Event "Rated Rapid game"]
 [Site "Lichess"]
 [Date "2026.11.24"]

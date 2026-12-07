@@ -748,7 +748,7 @@ export function ReviewPage() {
 
         <div className="flex w-full max-w-[600px] flex-col gap-1.5 lg:w-[min(calc(100vh-118px),calc(100vw-650px),720px)] lg:max-w-none">
           {/* Top Player Nameplate */}
-          <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex h-[28px] items-center justify-between gap-2 px-0.5">
             <div className="flex min-w-0 items-center gap-2">
               <SideIcon side={topPlayer.side} size="sm" />
               <span className="truncate text-sm font-black text-white">{topPlayer.name}</span>
@@ -775,7 +775,7 @@ export function ReviewPage() {
           />
 
           {/* Bottom Player Nameplate */}
-          <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex h-[28px] items-center justify-between gap-2 px-0.5">
             <div className="flex min-w-0 items-center gap-2">
               <SideIcon side={bottomPlayer.side} size="sm" />
               <span className="truncate text-sm font-black text-white">{bottomPlayer.name}</span>
