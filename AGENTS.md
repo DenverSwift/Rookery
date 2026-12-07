@@ -17,6 +17,7 @@ Read this file at the start of any coding session in `D:\Projects\rookery`.
   - Hard rule: **NEVER** ship redundant Explorer chrome (no `+0.3` top eval pill, no `Переход →` pill, no next-move chip row, no `Принятый · C33–C39` badge under PGN strip, no empty move-0 PGN strip) and **NEVER** ship mock sample games in `/review` (`Анализ`).
   - Hard rule: **NEVER** ship flat equal-weight dashboard soup (2×2 identical stat cards with redundant buttons, 5-button 3D toolbars, duplicate CTAs on one viewport, or card-wrapped page headers). Enforce the **60 / 30 / 10 Attention Budget** (`docs/DESIGN_SYSTEM.md` §6): ONE focal primary action, compact scannable rows for progress/lists, quiet canvas-level header & secondary links.
   - Hard rule: **NEVER** use native `<select>` (use `CustomSelect.tsx`) or tiny downscaled board SVGs inside buttons (use `SideIcon.tsx`).
+  - Hard rule (**Load More / Show All / Pagination Visibility Contract**): NEVER render `"Загрузить ещё"`, `"Показать все"`, or pagination controls under an empty state (`filtered.length === 0`), under active filters or search (`hasActiveFilters`), inside local-only tabs/scopes (`favorites`, `analyzed`, `saved`), or when the source/remote has no remaining items (`!hasMoreRemote` / `filtered.length >= total`). Always sync `fetchLimit` and `hasMoreRemote` with persisted/cached state so reload never creates a no-op button.
 - **Blind UX Verification:** See [docs/UX_CRITIC.md](docs/UX_CRITIC.md) for running cold-start usability critiques via isolated `delegate_task`.
 
 ## 3. Technical Invariants

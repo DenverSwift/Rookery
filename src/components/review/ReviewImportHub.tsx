@@ -264,7 +264,10 @@ export function ReviewImportHub({
   // Sync / load state
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [fetchLimit, setFetchLimit] = useState(25);
+  const [fetchLimit, setFetchLimit] = useState(() => Math.min(100, Math.max(25, fetchedGames.length)));
+  const [hasMoreRemote, setHasMoreRemote] = useState(
+    () => fetchedGames.length >= 25 && fetchedGames.length < 100,
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Filters & search
@@ -362,8 +365,9 @@ export function ReviewImportHub({
         setAccount(nextAccount);
         setFetchedGames(games);
         setFetchLimit(limit);
+        setHasMoreRemote(games.length >= limit && limit < 100);
         writeJson(STORAGE_ACCOUNT, nextAccount);
-        writeJson(STORAGE_CACHED_GAMES, games.slice(0, 60));
+        writeJson(STORAGE_CACHED_GAMES, games.slice(0, 100));
 
         if (games.length === 0) {
           const msg =
@@ -404,6 +408,8 @@ export function ReviewImportHub({
   const handleDisconnectAccount = () => {
     setAccount(null);
     setFetchedGames([]);
+    setFetchLimit(25);
+    setHasMoreRemote(false);
     setSyncError(null);
     setModalError(null);
     setAccountModalOpen(false);
@@ -1582,8 +1588,13 @@ export function ReviewImportHub({
         </div>
       )}
 
-      {/* Load More Games Button (when account connected and under max limit) */}
-      {account && fetchedGames.length >= fetchLimit && fetchLimit < 100 && (
+      {/* Load More Games Button — STRICT Contract: ONLY on unfiltered 'all' feed with visible rows AND more remote games */}
+      {account &&
+        scope === 'all' &&
+        !hasActiveFilters &&
+        filteredItems.length > 0 &&
+        hasMoreRemote &&
+        fetchLimit < 100 && (
         <div className="mt-5 flex justify-center">
           <button
             type="button"

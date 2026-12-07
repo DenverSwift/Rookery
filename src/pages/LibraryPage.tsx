@@ -502,7 +502,13 @@ export function LibraryPage() {
             })}
           </div>
 
-          {scope === 'featured' && !search && (
+          {scope === 'featured' &&
+            !search &&
+            difficultyFilter === 'all' &&
+            sideFilter === 'all' &&
+            firstMoveFilter === 'all' &&
+            filtered.length > 0 &&
+            filtered.length < families.length && (
             <div className="mt-8 flex justify-center">
               <button
                 type="button"

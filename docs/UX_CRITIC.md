@@ -42,7 +42,7 @@ Every critic run outputs:
 1. **5-Second First Impression**
 2. **Step-by-Step Diary** (`clicked -> expected -> actually saw`)
 3. **Severity-Ranked Defects:**
-   - `P0` Blocker / broken interaction / dead end
+   - `P0` Blocker / broken interaction / dead end (including stray "Load more" / "Show all" / pagination buttons rendered under empty states, active filters, or local-only tabs)
    - `P1` Confusion / blind guessing / UX friction
    - `P2` Visual polish / copywriting / design-system drift / mobile layout
 4. **What Worked Well** (max 3 factual points)
