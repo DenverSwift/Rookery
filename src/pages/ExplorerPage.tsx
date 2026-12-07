@@ -22,7 +22,12 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
+import {
+  getCachedFamilyTree,
+  loadFamilyTree,
+  loadOpeningsIndex,
+  prefetchFamilyTree,
+} from '../data/openingsLoader';
 import { db } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
@@ -91,6 +96,8 @@ interface ExplorerLocationState {
   freeMoves?: string[];
   preserveOrientation?: Side;
   transposedFrom?: { id: string; name: string };
+  pendingFen?: string;
+  pendingMoves?: string[];
 }
 
 interface FuturePgnStep {
@@ -245,8 +252,13 @@ export function ExplorerPage() {
   locationStateRef.current = location.state as ExplorerLocationState | null;
 
   const [allFamilies, setAllFamilies] = useState<OpeningFamilySummary[]>([]);
-  const [family, setFamily] = useState<OpeningFamilyTree | null>(null);
-  const [loading, setLoading] = useState(!isFreeStartMode);
+  const [family, setFamily] = useState<OpeningFamilyTree | null>(() =>
+    isFreeStartMode ? null : getCachedFamilyTree(familyId),
+  );
+  const [loading, setLoading] = useState(() =>
+    isFreeStartMode ? false : !getCachedFamilyTree(familyId),
+  );
+  const [loadFailed, setLoadFailed] = useState(false);
   const [graphExpanded, setGraphExpanded] = useState(false);
   const [pipHidden, setPipHidden] = useState(false);
   const [transposedFrom, setTransposedFrom] = useState<{ id: string; name: string } | null>(null);
@@ -340,19 +352,43 @@ export function ExplorerPage() {
     void loadOpeningsIndex().then((idx) => setAllFamilies(idx.families));
   }, []);
 
-  // Load family tree when familyId changes
+  // Load family tree when familyId changes (uses synchronous cache fast-path to prevent any flash!)
   useEffect(() => {
     if (isFreeStartMode) {
       setFamily(null);
       setLoading(false);
+      setLoadFailed(false);
       setSelectedVarId(null);
       setActiveNodeId(null);
       setPreviewFen(null);
       return;
     }
 
-    let alive = true;
-    setLoading(true);
+    const applyLoadedFamily = (data: OpeningFamilyTree) => {
+      setFamily(data);
+      setLoadFailed(false);
+      const urlSide = searchParams.get('side');
+      const preserved = locationStateRef.current?.preserveOrientation;
+      setOrientation(
+        urlSide === 'white' || urlSide === 'black'
+          ? urlSide
+          : (preserved ?? data.side),
+      );
+      const trees: Record<string, MoveTreeNode[]> = {};
+      for (const v of data.variations) {
+        trees[v.id] = v.tree;
+      }
+      setWorkingTrees(trees);
+      const requestedVar = searchParams.get('variation');
+      const matchedVar = requestedVar
+        ? (data.variations.find((v) => v.id === requestedVar)?.id ?? null)
+        : null;
+      const firstVar = matchedVar ?? data.variations[0]?.id ?? null;
+      setActiveVarId(firstVar);
+      setSelectedVarId(matchedVar);
+      setLoading(false);
+    };
+
     setLastFamilyId(familyId);
     setSelectedVarId(null);
     setActiveNodeId(null);
@@ -361,37 +397,32 @@ export function ExplorerPage() {
     setFeedback(null);
     setShowBestArrow(false);
     setOffBookEvaluating(false);
+    setLoadFailed(false);
     setTransposedFrom(locationStateRef.current?.transposedFrom ?? null);
+
+    // Synchronous cache fast-path: zero loading frame!
+    const cached = getCachedFamilyTree(familyId);
+    if (cached) {
+      applyLoadedFamily(cached);
+      return () => {
+        stockfish.stop();
+      };
+    }
+
+    let alive = true;
+    setLoading(true);
 
     loadFamilyTree(familyId)
       .then((data) => {
         if (!alive) return;
-        setFamily(data);
-        const urlSide = searchParams.get('side');
-        const preserved = locationStateRef.current?.preserveOrientation;
-        setOrientation(
-          urlSide === 'white' || urlSide === 'black'
-            ? urlSide
-            : (preserved ?? data.side),
-        );
-        const trees: Record<string, MoveTreeNode[]> = {};
-        for (const v of data.variations) {
-          trees[v.id] = v.tree;
-        }
-        setWorkingTrees(trees);
-        const requestedVar = searchParams.get('variation');
-        const matchedVar = requestedVar
-          ? (data.variations.find((v) => v.id === requestedVar)?.id ?? null)
-          : null;
-        const firstVar = matchedVar ?? data.variations[0]?.id ?? null;
-        setActiveVarId(firstVar);
-        setSelectedVarId(matchedVar);
+        applyLoadedFamily(data);
       })
       .catch(() => {
-        if (alive) setFamily(null);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
+        if (alive) {
+          setFamily(null);
+          setLoadFailed(true);
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -400,11 +431,24 @@ export function ExplorerPage() {
     };
   }, [familyId, isFreeStartMode, searchParams, setLastFamilyId]);
 
+  const isFamilyLoading = !isFreeStartMode && (loading || !family || family.id !== familyId);
+  const loadedFamily = !isFreeStartMode && family && family.id === familyId ? family : null;
+  const pendingFamilySummary = useMemo(
+    () => (isFreeStartMode ? null : (allFamilies.find((f) => f.id === familyId) ?? null)),
+    [allFamilies, familyId, isFreeStartMode],
+  );
+  const pendingMoves = (location.state as ExplorerLocationState | null)?.pendingMoves;
+  const pendingFen = (location.state as ExplorerLocationState | null)?.pendingFen;
+  const pendingReplay = useMemo(
+    () => (pendingMoves && pendingMoves.length > 0 ? replayMovesFromStart(pendingMoves) : null),
+    [pendingMoves],
+  );
+
   const activeVariation: OpeningVariation | null = useMemo(() => {
-    if (!family) return null;
-    const id = selectedVarId ?? activeVarId ?? family.variations[0]?.id;
-    return family.variations.find((v) => v.id === id) ?? family.variations[0] ?? null;
-  }, [activeVarId, family, selectedVarId]);
+    if (!loadedFamily) return null;
+    const id = selectedVarId ?? activeVarId ?? loadedFamily.variations[0]?.id;
+    return loadedFamily.variations.find((v) => v.id === id) ?? loadedFamily.variations[0] ?? null;
+  }, [activeVarId, loadedFamily, selectedVarId]);
 
   const activeTreeRoots: MoveTreeNode[] = useMemo(() => {
     if (!activeVariation) return [];
@@ -443,7 +487,9 @@ export function ExplorerPage() {
   const currentNode = activeNodePath.length ? activeNodePath[activeNodePath.length - 1] : null;
   const currentFen = isFreeStartMode
     ? freeReplay.fen
-    : (currentNode?.fen ?? family?.rootFen ?? INITIAL_FEN);
+    : loadedFamily
+      ? (currentNode?.fen ?? loadedFamily.rootFen)
+      : (pendingReplay?.fen ?? pendingFen ?? pendingFamilySummary?.rootFen ?? family?.rootFen ?? INITIAL_FEN);
 
   const sideToMove: Side = useMemo(
     () => (currentFen.split(' ')[1] === 'b' ? 'black' : 'white'),
@@ -477,8 +523,21 @@ export function ExplorerPage() {
         };
       });
     }
-    if (!family) return [];
-    const base = family.rootMoves.map((m) => ({
+    if (!loadedFamily) {
+      if (pendingReplay?.steps.length) {
+        return pendingReplay.steps.map((s) => ({
+          id: `pending-${s.ply}`,
+          san: s.san,
+          uci: s.uci,
+          fen: s.fen,
+          ply: s.ply,
+          rating: 'book' as MoveRating,
+          isTemp: false,
+        }));
+      }
+      return [];
+    }
+    const base = loadedFamily.rootMoves.map((m) => ({
       id: `root-${m.ply}`,
       san: m.san,
       uci: m.uci,
@@ -497,7 +556,16 @@ export function ExplorerPage() {
       isTemp: Boolean(n.isTemp),
     }));
     return [...base, ...branch];
-  }, [activeNodePath, allFamilies, family, feedback?.rating, freeMoves, freeReplay.steps, isFreeStartMode]);
+  }, [
+    activeNodePath,
+    allFamilies,
+    feedback?.rating,
+    freeMoves,
+    freeReplay.steps,
+    isFreeStartMode,
+    loadedFamily,
+    pendingReplay,
+  ]);
 
   // Auto-scroll horizontal PGN strip to keep active move in view
   useEffect(() => {
@@ -614,7 +682,7 @@ export function ExplorerPage() {
       return { graphRoot: rootNode, graphActiveId: activeId, graphActivePathIds: pathSet };
     }
 
-    if (!family) {
+    if (!loadedFamily) {
       const startNode: GraphTreeNode = {
         id: 'graph-start',
         san: 'Start',
@@ -629,7 +697,7 @@ export function ExplorerPage() {
     }
 
     return buildMergedFamilyGraph({
-      family,
+      family: loadedFamily,
       workingTrees,
       activeVarId: selectedVarId ?? activeVarId,
       activeNodePath,
@@ -641,12 +709,12 @@ export function ExplorerPage() {
     activeNodePath,
     activeVarId,
     allFamilies,
-    family,
     feedback?.rating,
     freeMoves,
     freeReplay.steps,
     isFreeStartMode,
     lang,
+    loadedFamily,
     selectedVarId,
     t.explorer.startPosition,
     workingTrees,
@@ -791,9 +859,25 @@ export function ExplorerPage() {
     }
   }, []);
 
+  // Silently prefetch immediate 1-move target families while exploring from Move 1 so transitions are 0ms instant!
+  useEffect(() => {
+    if (!isFreeStartMode || !allFamilies.length || !bookCandidates.length) return;
+    let prefetched = 0;
+    for (const c of bookCandidates) {
+      if (prefetched >= 6) break;
+      const meta = c.meta as { kind: 'trie'; ucis: string[] } | undefined;
+      if (meta?.kind !== 'trie') continue;
+      const target = findOpeningFamilyByMoves(allFamilies, meta.ucis);
+      if (target) {
+        prefetchFamilyTree(target.id);
+        prefetched++;
+      }
+    }
+  }, [allFamilies, bookCandidates, isFreeStartMode]);
+
   // Sync prompt context & trigger background eval on FEN change
   useEffect(() => {
-    if (!isFreeStartMode && !family) return;
+    if (!isFreeStartMode && !loadedFamily) return;
 
     setPuzzleSaved(false);
     if (skipAutoEvalFenRef.current === currentFen) {
@@ -802,9 +886,9 @@ export function ExplorerPage() {
     }
     void runPositionEvaluation(currentFen).then((ev) => {
       const bestSan = ev?.bestMoveUci ? (uciToSan(currentFen, ev.bestMoveUci) ?? undefined) : undefined;
-      const openingName = family
+      const openingName = loadedFamily
         ? (() => {
-            const famDisplay = localizeOpeningName(family.id, family.name, lang);
+            const famDisplay = localizeOpeningName(loadedFamily.id, loadedFamily.name, lang);
             const varDisplay = activeVariation ? localizeVariationName(activeVariation.name, lang) : '';
             return varDisplay ? `${famDisplay}: ${varDisplay}` : famDisplay;
           })()
@@ -823,10 +907,10 @@ export function ExplorerPage() {
   }, [
     activeVariation,
     currentFen,
-    family,
     fullLineSteps,
     isFreeStartMode,
     lang,
+    loadedFamily,
     recognizedFreeFamily,
     runPositionEvaluation,
     setPromptContext,
@@ -916,7 +1000,13 @@ export function ExplorerPage() {
         playMoveSound(gNode.san.includes('x'));
         const matched = findOpeningFamilyByMoves(allFamilies, meta.ucis);
         if (matched) {
-          navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
+          navigate(`/explore/${matched.id}`, {
+            state: {
+              preserveOrientation: orientation,
+              pendingFen: gNode.fen,
+              pendingMoves: meta.ucis,
+            },
+          });
         } else {
           setFreeMoves(meta.ucis);
           setFeedback(null);
@@ -1011,7 +1101,13 @@ export function ExplorerPage() {
         const nextMoves = [...freeMoves, uci];
         const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
         if (matched) {
-          navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
+          navigate(`/explore/${matched.id}`, {
+            state: {
+              preserveOrientation: orientation,
+              pendingFen: fenAfter,
+              pendingMoves: nextMoves,
+            },
+          });
           return true;
         }
 
@@ -1079,10 +1175,10 @@ export function ExplorerPage() {
         return true;
       }
 
-      if (!family) return false;
+      if (!loadedFamily) return false;
 
       // 1. Existing direct child in current variation
-      const targetVarId = selectedVarId ?? activeVarId ?? family.variations[0]?.id ?? null;
+      const targetVarId = selectedVarId ?? activeVarId ?? loadedFamily.variations[0]?.id ?? null;
       if (targetVarId) {
         const roots = workingTrees[targetVarId] ?? [];
         const existingChild = findChildByUci(roots, activeNodeId, uci);
@@ -1096,7 +1192,7 @@ export function ExplorerPage() {
 
       // 2. Cross-variation book lookup inside same family
       const nextUciPath = [...activeNodePath.map((n) => n.uci), uci];
-      for (const v of family.variations) {
+      for (const v of loadedFamily.variations) {
         const vRoots = workingTrees[v.id] ?? v.tree;
         const matchedNode = findNodeByUciPath(vRoots, nextUciPath);
         if (matchedNode) {
@@ -1109,18 +1205,20 @@ export function ExplorerPage() {
 
       // 3. Cross-family book transition (preserving context with back pill!)
       const fullUcis = [
-        ...family.rootMoves.map((m) => m.uci),
+        ...loadedFamily.rootMoves.map((m) => m.uci),
         ...activeNodePath.map((n) => n.uci),
         uci,
       ];
-      const crossMatch = resolveCrossFamilyMove(allFamilies, fullUcis, family.id);
+      const crossMatch = resolveCrossFamilyMove(allFamilies, fullUcis, loadedFamily.id);
       if (crossMatch?.kind === 'family') {
         navigate(`/explore/${crossMatch.family.id}`, {
           state: {
             preserveOrientation: orientation,
+            pendingFen: fenAfter,
+            pendingMoves: fullUcis,
             transposedFrom: {
-              id: family.id,
-              name: localizeOpeningName(family.id, family.name, lang),
+              id: loadedFamily.id,
+              name: localizeOpeningName(loadedFamily.id, loadedFamily.name, lang),
             },
           },
         });
@@ -1136,7 +1234,7 @@ export function ExplorerPage() {
       if (!targetVarId) return false;
 
       // 4. Off-book move -> attach temp branch & evaluate with Stockfish
-      const nextPly = currentNode ? currentNode.ply + 1 : family.rootMoves.length + 1;
+      const nextPly = currentNode ? currentNode.ply + 1 : loadedFamily.rootMoves.length + 1;
       const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const tempNode: MoveTreeNode = {
         id: tempId,
@@ -1221,11 +1319,11 @@ export function ExplorerPage() {
       allFamilies,
       currentFen,
       currentNode,
-      family,
       freeMoves,
       handleSelectTreeNode,
       isFreeStartMode,
       lang,
+      loadedFamily,
       navigate,
       orientation,
       runPositionEvaluation,
@@ -1443,7 +1541,12 @@ export function ExplorerPage() {
       const matched = findOpeningFamilyByMoves(allFamilies, nextMoves);
       playMoveSound(false);
       if (matched) {
-        navigate(`/explore/${matched.id}`, { state: { preserveOrientation: orientation } });
+        navigate(`/explore/${matched.id}`, {
+          state: {
+            preserveOrientation: orientation,
+            pendingMoves: nextMoves,
+          },
+        });
       } else {
         setFreeMoves(nextMoves);
         setFeedback(null);
@@ -1716,7 +1819,8 @@ export function ExplorerPage() {
   );
 
   // Determine course link target (works in BOTH family mode AND recognized free-start positions!)
-  const courseTargetFamilyId = family?.id ?? recognizedFreeFamily?.id ?? null;
+  const courseTargetFamilyId =
+    loadedFamily?.id ?? pendingFamilySummary?.id ?? recognizedFreeFamily?.id ?? null;
   const openCourse = useCallback(() => {
     if (!courseTargetFamilyId) return;
     setGraphExpanded(false);
@@ -1738,15 +1842,7 @@ export function ExplorerPage() {
     };
   }, [currentEval, currentFen, thinking]);
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="h-[520px] animate-pulse rounded-2xl bg-[#242934]" />
-      </div>
-    );
-  }
-
-  if (!isFreeStartMode && !family) {
+  if (!isFreeStartMode && loadFailed && !loading) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center gap-4 px-4 py-20 text-center">
         <p className="text-xl font-black">{t.library.empty}</p>
@@ -1862,7 +1958,7 @@ export function ExplorerPage() {
         {/* Floating Top-Left Control Bar */}
         <div className="pointer-events-auto absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-white/8 bg-[#202530]/95 p-2 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-xs">
           <CustomSelect
-            value={isFreeStartMode ? 'start' : (family?.id ?? 'start')}
+            value={isFreeStartMode ? 'start' : familyId}
             onChange={(val) => {
               if (val === 'start') {
                 navigate('/explore/start', { state: { freeMoves: [], preserveOrientation: orientation } });
@@ -2012,7 +2108,7 @@ export function ExplorerPage() {
           {/* Row 1: Opening Switcher + Calm Secondary Course Pill + Inline Eval */}
           <div className="flex items-center gap-2">
             <CustomSelect
-              value={isFreeStartMode ? 'start' : (family?.id ?? 'start')}
+              value={isFreeStartMode ? 'start' : familyId}
               onChange={(val) => {
                 if (val === 'start') {
                   navigate('/explore/start', {
@@ -2442,7 +2538,17 @@ export function ExplorerPage() {
 
         {/* === CENTER WORKSPACE: Ходы (default) | Варианты | Граф (LTR sidebar / mobile fullscreen CTA) === */}
         <div className="min-h-0 flex-1 overflow-hidden p-3">
-          {effectiveViewMode === 'moves' ? (
+          {isFamilyLoading ? (
+            <div className="flex h-full flex-col gap-2 pt-1">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div
+                  key={i}
+                  className="h-11 animate-pulse rounded-xl bg-[#2a303d]"
+                  style={{ opacity: 1 - i * 0.14 }}
+                />
+              ))}
+            </div>
+          ) : effectiveViewMode === 'moves' ? (
             <ExplorerMovesList
               lang={lang}
               sideToMove={sideToMove}
