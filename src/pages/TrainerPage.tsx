@@ -29,7 +29,6 @@ import {
   Trophy,
 } from 'lucide-react';
 import { loadFamilyTree, loadOpeningsIndex } from '../data/openingsLoader';
-import { getOpeningDifficulty, getOpeningDifficultyMeta } from '../data/openingDifficulty';
 import {
   db,
   makeTrackKey,
@@ -2038,11 +2037,6 @@ export function TrainerPage() {
     );
   }
 
-  const diffMeta = getOpeningDifficultyMeta(
-    getOpeningDifficulty(family ?? { id: selectedFamilyId }),
-    lang,
-  );
-
   return (
     <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-3 py-3 sm:px-5 sm:py-4 lg:h-screen lg:flex-row lg:items-center lg:justify-center lg:gap-6 lg:overflow-hidden">
       {/* LEFT: Full-Scale Chess.com Animated Board + Duolingo Progress Bar */}
@@ -2050,8 +2044,8 @@ export function TrainerPage() {
         <div className="w-full max-w-[600px] lg:w-[min(calc(100vh-112px),calc(100vw-650px),740px)] lg:max-w-none">
           <div className="mb-2.5 h-3.5 w-full overflow-hidden rounded-full bg-[#242934] shadow-inner">
             <div
-              className="h-full rounded-full transition-[width] duration-300"
-              style={{ width: `${Math.max(4, progressPct)}%`, backgroundColor: diffMeta.hex }}
+              className="h-full rounded-full bg-[#81b64c] transition-[width] duration-300"
+              style={{ width: `${Math.max(4, progressPct)}%` }}
             />
           </div>
 
@@ -2069,10 +2063,7 @@ export function TrainerPage() {
       </div>
 
       {/* RIGHT: Tall Trainer Panel matching Board Height */}
-      <div
-        style={{ backgroundImage: diffMeta.panelWash }}
-        className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[390px] lg:max-w-[530px]"
-      >
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[390px] lg:max-w-[530px]">
         {/* Header + Controls: Split Clean Course Mode (fromCourse=1) vs Full Standalone Workbench (/train) */}
         {fromCourse ? (
           <>
@@ -2083,7 +2074,7 @@ export function TrainerPage() {
                   onClick={() => navigate(courseBackUrl)}
                   className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" style={{ color: diffMeta.textColor }} />
+                  <ArrowLeft className="h-3.5 w-3.5 text-[#81b64c]" />
                   <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
                 </button>
 
@@ -2164,18 +2155,9 @@ export function TrainerPage() {
                           fromCourse: '1',
                         });
                       }}
-                      style={
-                        isSelected
-                          ? {
-                              backgroundColor: diffMeta.btnBg,
-                              color: diffMeta.btnTextColor,
-                              boxShadow: `0 2px 0 ${diffMeta.btnLip}`,
-                            }
-                          : undefined
-                      }
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition ${
                         isSelected
-                          ? ''
+                          ? 'bg-[#3b82f6] text-white shadow-[0_2px_0_#2563eb]'
                           : isDone
                             ? 'bg-[#223225] text-[#b0ec74] hover:bg-[#2a3f2d] hover:text-white'
                             : 'bg-[#1b1f27] text-[#98a4b8] hover:bg-[#2e3442] hover:text-white'
@@ -2183,8 +2165,7 @@ export function TrainerPage() {
                     >
                       {isDone && (
                         <Check
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: isSelected ? diffMeta.btnTextColor : '#81b64c' }}
+                          className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#d7f5ba]' : 'text-[#81b64c]'}`}
                           strokeWidth={3}
                         />
                       )}
@@ -2484,10 +2465,7 @@ export function TrainerPage() {
                     trainingLines.length > 1 ? 'hover:bg-[#262c38]' : 'cursor-default'
                   }`}
                 >
-                  <span
-                    style={{ color: diffMeta.textColor }}
-                    className="inline-flex h-5 shrink-0 items-center justify-center rounded-md bg-[#262c38] px-1.5 font-mono text-[11px] font-black"
-                  >
+                  <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-md bg-[#262c38] px-1.5 font-mono text-[11px] font-black text-[#b0ec74]">
                     {lineIdx + 1}/{trainingLines.length}
                   </span>
                   <span className="truncate text-xs font-black text-white">
@@ -2575,32 +2553,20 @@ export function TrainerPage() {
                         key={ln.id}
                         type="button"
                         onClick={() => selectLearnLine(idx, !isDeviationsStage)}
-                        style={
-                          isActive
-                            ? {
-                                backgroundColor: diffMeta.activeRowBg,
-                                boxShadow: `inset 0 0 0 2px ${diffMeta.hex}`,
-                              }
-                            : undefined
-                        }
                         className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition ${
                           isActive
-                            ? 'text-white'
+                            ? 'bg-[#1f2d40] text-white ring-1 ring-[#4aa3ff]/70'
                             : 'text-[#cbd5e1] hover:bg-[#242934] hover:text-white'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span
-                            style={
-                              isDone || isActive
-                                ? {
-                                    backgroundColor: diffMeta.btnBg,
-                                    color: diffMeta.btnTextColor,
-                                  }
-                                : undefined
-                            }
                             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
-                              isDone || isActive ? '' : 'bg-[#242934] text-[#98a4b8]'
+                              isDone
+                                ? 'bg-[#81b64c] text-white'
+                                : isActive
+                                  ? 'bg-[#4aa3ff] text-white'
+                                  : 'bg-[#242934] text-[#98a4b8]'
                             }`}
                           >
                             {isDone ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : idx + 1}
@@ -3552,7 +3518,7 @@ export function TrainerPage() {
                       fromCourse: '1',
                     });
                   }}
-                  className={`btn-tactile ${diffMeta.btnClass} flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                  className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 >
                   <span className="truncate">
                     {lang === 'ru'
@@ -3567,7 +3533,7 @@ export function TrainerPage() {
                 <button
                   type="button"
                   onClick={() => navigate(courseBackUrl)}
-                  className={`btn-tactile ${diffMeta.btnClass} flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                  className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 >
                   <BookOpen className="h-4.5 w-4.5 shrink-0" />
                   <span className="truncate">
@@ -3584,7 +3550,7 @@ export function TrainerPage() {
               <button
                 type="button"
                 onClick={() => navigate(`${courseBackUrl}&launch=traps`)}
-                className={`btn-tactile ${diffMeta.btnClass} flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
               >
                 <span className="truncate">
                   {lang === 'ru'
@@ -3599,7 +3565,7 @@ export function TrainerPage() {
               <button
                 type="button"
                 onClick={() => switchLearnLine(1)}
-                className={`btn-tactile ${diffMeta.btnClass} flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                className="btn-tactile btn-green flex w-full min-w-0 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 title={nextTrainingLine ? nextTrainingLine.title[lang] : t.trainer.nextLine}
               >
                 <span className="truncate">
@@ -3640,7 +3606,7 @@ export function TrainerPage() {
                         : 'flex-1'
                     }`}
                   >
-                    <BookOpen className="h-4 w-4 shrink-0" style={{ color: diffMeta.textColor }} />
+                    <BookOpen className="h-4 w-4 shrink-0 text-[#81b64c]" />
                     <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
                   </button>
                 )}
@@ -3658,14 +3624,14 @@ export function TrainerPage() {
                     onClick={() => navigate(courseBackUrl)}
                     className="btn-tactile btn-slate flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-3.5 text-sm font-black whitespace-nowrap"
                   >
-                    <BookOpen className="h-4 w-4 shrink-0" style={{ color: diffMeta.textColor }} />
+                    <BookOpen className="h-4 w-4 shrink-0 text-[#81b64c]" />
                     <span>{lang === 'ru' ? 'К курсу' : lang === 'uk' ? 'До курсу' : 'Course'}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => startSparringGame(family, playSide)}
-                  className={`btn-tactile ${diffMeta.btnClass} flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                  className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                 >
                   <Swords className="h-4.5 w-4.5 shrink-0" />
                   <span className="truncate">{t.trainer.sparringNewGame}</span>
@@ -3677,7 +3643,7 @@ export function TrainerPage() {
                   <button
                     type="button"
                     onClick={() => navigate(courseBackUrl)}
-                    className={`btn-tactile ${diffMeta.btnClass} flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black`}
+                    className="btn-tactile btn-green flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-black"
                   >
                     <BookOpen className="h-4.5 w-4.5 shrink-0" />
                     <span className="truncate">
@@ -3688,7 +3654,7 @@ export function TrainerPage() {
                 <button
                   type="button"
                   onClick={() => restartSession(false)}
-                  className={`btn-tactile ${fromCourse ? 'btn-slate shrink-0 px-4' : `${diffMeta.btnClass} flex-1 px-4`} flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black whitespace-nowrap`}
+                  className={`btn-tactile ${fromCourse ? 'btn-slate shrink-0 px-4' : 'btn-green flex-1 px-4'} flex items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black whitespace-nowrap`}
                 >
                   <RefreshCw className="h-4.5 w-4.5 shrink-0" />
                   <span>{t.trainer.restart}</span>

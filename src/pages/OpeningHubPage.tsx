@@ -11,7 +11,6 @@ import {
   Trophy,
 } from 'lucide-react';
 import { loadFamilyTree } from '../data/openingsLoader';
-import { getOpeningDifficulty, getOpeningDifficultyMeta } from '../data/openingDifficulty';
 import { loadPuzzlePack } from '../engine/puzzleEngine';
 import { buildOpeningBriefing } from '../data/openingBriefings';
 import { buildOpeningTrapLesson, getTrapLessonIds } from '../data/openingTrapLessons';
@@ -438,7 +437,6 @@ export function OpeningHubPage() {
 
   const openingTitle = localizeOpeningName(family.id, family.name, lang);
   const variationTitle = localizeVariationName(activeVariation.name, lang);
-  const diffMeta = getOpeningDifficultyMeta(getOpeningDifficulty(family), lang);
 
   const ideaResumeKey = makeLessonCheckpointKey('idea', family.id, activeVariation.id, selectedSide);
   const trapsResumeKey = makeLessonCheckpointKey('traps', family.id, activeVariation.id, selectedSide);
@@ -451,7 +449,6 @@ export function OpeningHubPage() {
         openingTitle={`${openingTitle} · ${variationTitle}`}
         sideOverride={selectedSide}
         lang={lang}
-        theme={diffMeta}
         resumeKey={ideaResumeKey}
         onComplete={(score, total, goNext) => void handleCompleteIdeaLesson(score, total, goNext)}
         onClose={closeActiveLesson}
@@ -467,7 +464,6 @@ export function OpeningHubPage() {
         openingTitle={`${openingTitle} · ${variationTitle}`}
         sideOverride={selectedSide}
         lang={lang}
-        theme={diffMeta}
         resumeKey={trapsResumeKey}
         finalCtaLabel={
           lang === 'ru'
@@ -615,11 +611,8 @@ export function OpeningHubPage() {
           <div className="mb-2.5 flex h-3.5 w-full gap-1.5 overflow-hidden rounded-full bg-[#2a3140] p-[2px] shadow-inner">
             <div className="h-full flex-[80] overflow-hidden rounded-l-full bg-[#1a1f28]">
               <div
-                className="h-full rounded-l-full transition-[width] duration-300"
-                style={{
-                  width: `${Math.round((trackMastery.localPercent / 80) * 100)}%`,
-                  backgroundColor: diffMeta.hex,
-                }}
+                className="h-full rounded-l-full bg-[#81b64c] transition-[width] duration-300"
+                style={{ width: `${Math.round((trackMastery.localPercent / 80) * 100)}%` }}
               />
             </div>
             <div className="h-full flex-[20] overflow-hidden rounded-r-full bg-[#1a1f28]">
@@ -650,11 +643,8 @@ export function OpeningHubPage() {
         </div>
       </div>
 
-      {/* RIGHT: Consistent Rookery Course Panel synced to Opening Difficulty Color */}
-      <div
-        style={{ backgroundImage: diffMeta.panelWash }}
-        className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]"
-      >
+      {/* RIGHT: Consistent Rookery Course Panel */}
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]">
         {/* Clean 2-line Header: Top Nav/Actions + Full Untruncated Opening Title */}
         <div className="flex flex-col gap-2.5 border-b border-white/8 pb-3">
           <div className="flex items-center justify-between gap-2">
@@ -677,7 +667,7 @@ export function OpeningHubPage() {
                 }
                 className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-3 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] hover:text-white"
               >
-                <GitBranch className="h-3.5 w-3.5" style={{ color: diffMeta.textColor }} />
+                <GitBranch className="h-3.5 w-3.5 text-[#26c2a3]" />
                 <span>{t.nav.explorer}</span>
               </button>
 
@@ -692,10 +682,7 @@ export function OpeningHubPage() {
                 <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
               </button>
 
-              <span
-                style={{ color: diffMeta.textColor }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 font-mono text-xs font-black"
-              >
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 font-mono text-xs font-black text-[#b0ec74]">
                 <Trophy className="h-3.5 w-3.5 text-[#f7c631]" />
                 <span>{trackMastery.totalPercent}%</span>
               </span>
@@ -703,15 +690,8 @@ export function OpeningHubPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span
-              style={{
-                backgroundColor: diffMeta.btnBg,
-                boxShadow: `0 3px 0 ${diffMeta.btnLip}`,
-                color: diffMeta.btnTextColor,
-              }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-            >
-              <GraduationCap className="h-5 w-5" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#81b64c] shadow-[0_3px_0_#537c2d]">
+              <GraduationCap className="h-5 w-5 text-white" />
             </span>
             <h1 className="min-w-0 flex-1 truncate text-xl font-black tracking-tight text-white">
               {openingTitle}
@@ -743,7 +723,6 @@ export function OpeningHubPage() {
             value={activeVariation.id}
             onChange={handleChangeVariation}
             ariaLabel="Variation"
-            accent={diffMeta.selectAccent}
             searchable={sortedVariations.length > 8}
             searchPlaceholder={t.library.searchPlaceholder}
             options={sortedVariations.map((v) => ({
@@ -802,38 +781,13 @@ export function OpeningHubPage() {
                   Math.min(100, Math.max(0, Math.round((st.points / Math.max(1, st.maxPoints)) * 100))),
                 );
             const isRealGames = st.id === 'real_games';
-            const fillBgColor = isRealGames ? 'rgba(74, 163, 255, 0.18)' : diffMeta.softBg;
-            const barLineColor = isRealGames ? '#4aa3ff' : diffMeta.hex;
+            const fillBgClass = isRealGames ? 'bg-[#4aa3ff]/18' : 'bg-[#81b64c]/18';
+            const barLineClass = isRealGames ? 'bg-[#4aa3ff]' : 'bg-[#81b64c]';
             const countText = st.done
               ? `${st.points}/${st.maxPoints}%`
               : stageCheckpoint && stageCheckpoint.maxStepIdx > 0 && checkpointTotal > 0
                 ? `${stageCheckpoint.maxStepIdx}/${checkpointTotal}`
                 : `${st.currentCount}/${st.targetCount}`;
-
-            const rowStyle = isSelected
-              ? st.locked
-                ? {
-                    backgroundColor: '#1b202b',
-                    boxShadow: `inset 0 0 0 2px ${diffMeta.cardBorder}`,
-                  }
-                : {
-                    backgroundColor: diffMeta.activeRowBg,
-                    boxShadow: `inset 0 0 0 2px ${diffMeta.hex}`,
-                  }
-              : undefined;
-
-            const badgeStyle = st.locked
-              ? undefined
-              : st.done || isSelected
-                ? {
-                    backgroundColor: diffMeta.btnBg,
-                    color: diffMeta.btnTextColor,
-                  }
-                : fillPct > 0
-                  ? isRealGames
-                    ? { backgroundColor: 'rgba(74, 163, 255, 0.25)', color: '#8cc8ff' }
-                    : { backgroundColor: diffMeta.softBg, color: diffMeta.textColor }
-                  : undefined;
 
             return (
               <button
@@ -844,22 +798,21 @@ export function OpeningHubPage() {
                 onDoubleClick={() => {
                   if (!st.locked) launchStage(st.id);
                 }}
-                style={rowStyle}
                 className={`relative flex min-h-[46px] flex-1 items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2 text-left transition ${
                   st.locked
                     ? isSelected
-                      ? 'opacity-85'
+                      ? 'bg-[#1b2330] opacity-85 ring-inset ring-2 ring-[#4aa3ff]/60'
                       : 'bg-[#181c24] opacity-65 hover:opacity-80'
                     : isSelected
-                      ? ''
+                      ? 'bg-[#1d2838] ring-inset ring-2 ring-[#4aa3ff]'
                       : 'bg-[#191d26] hover:bg-[#232937]'
                 }`}
               >
                 {/* Horizontal Background Progress Fill */}
                 {fillPct > 0 && (
                   <span
-                    className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-300"
-                    style={{ width: `${fillPct}%`, backgroundColor: fillBgColor }}
+                    className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-300 ${fillBgClass}`}
+                    style={{ width: `${fillPct}%` }}
                     aria-hidden="true"
                   />
                 )}
@@ -871,17 +824,26 @@ export function OpeningHubPage() {
                 >
                   {fillPct > 0 && (
                     <span
-                      className="block h-full transition-[width] duration-300"
-                      style={{ width: `${fillPct}%`, backgroundColor: barLineColor }}
+                      className={`block h-full transition-[width] duration-300 ${barLineClass}`}
+                      style={{ width: `${fillPct}%` }}
                     />
                   )}
                 </span>
 
                 {/* Step Status Badge */}
                 <span
-                  style={badgeStyle}
                   className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-black ${
-                    !badgeStyle ? 'bg-[#282f3d] text-[#8d99ae]' : ''
+                    st.locked
+                      ? 'bg-[#282f3d] text-[#8d99ae]'
+                      : st.done
+                        ? 'bg-[#81b64c] text-white'
+                        : isSelected
+                          ? 'bg-[#4aa3ff] text-white'
+                          : fillPct > 0
+                            ? isRealGames
+                              ? 'bg-[#4aa3ff]/25 text-[#8cc8ff]'
+                              : 'bg-[#81b64c]/25 text-[#b0ec74]'
+                            : 'bg-[#282f3d] text-[#8d99ae]'
                   }`}
                 >
                   {st.done ? (
@@ -915,20 +877,15 @@ export function OpeningHubPage() {
                   ) : (
                     <>
                       <span
-                        style={
-                          !st.locked && (st.done || (isSelected && fillPct === 0))
-                            ? { color: diffMeta.textColor }
-                            : undefined
-                        }
                         className={`font-mono text-xs font-black ${
                           st.locked
                             ? 'text-[#6c788e]'
                             : st.done
-                              ? ''
+                              ? 'text-[#b0ec74]'
                               : fillPct > 0
                                 ? 'text-white'
                                 : isSelected
-                                  ? ''
+                                  ? 'text-[#9fd0ff]'
                                   : 'text-[#8490a6]'
                         }`}
                       >
@@ -947,7 +904,7 @@ export function OpeningHubPage() {
           })}
         </div>
 
-        {/* Bottom ONE Primary CTA — synced to Opening Difficulty Color */}
+        {/* Bottom ONE Primary CTA — disabled cleanly while Real Games stage is locked */}
         <button
           type="button"
           disabled={focusedStage.locked}
@@ -955,7 +912,7 @@ export function OpeningHubPage() {
           className={`btn-tactile flex w-full shrink-0 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black ${
             focusedStage.locked
               ? 'btn-slate cursor-not-allowed opacity-55'
-              : diffMeta.btnClass
+              : 'btn-green'
           }`}
         >
           {focusedStage.locked && <Lock className="h-4 w-4 shrink-0" />}

@@ -22,7 +22,6 @@ import {
 } from '../chess/RichChessText';
 import { CoachAvatar, type CoachMood } from '../coach/CoachAvatar';
 import { getCoachMeta, getCoachName, getCoachWrongLessonMove } from '../../data/coaches';
-import { getOpeningDifficultyMeta, type OpeningDifficultyMeta } from '../../data/openingDifficulty';
 import { useAppStore } from '../../store/useAppStore';
 import type { LessonAnimStep, ResolvedOpeningBriefing } from '../../data/openingBriefings';
 import type { Lang, MoveRating } from '../../types/chess';
@@ -38,8 +37,6 @@ interface BriefingSessionProps {
   openingTitle: string;
   sideOverride?: 'white' | 'black';
   lang: Lang;
-  /** Optional opening difficulty color theme to sync progress bar, CTA, and chrome */
-  theme?: OpeningDifficultyMeta;
   /** Persistent key so closing or reloading mid-lesson resumes at the exact step */
   resumeKey?: string;
   onComplete: (quizScore: number, quizTotal: number, goToNextStage?: boolean) => void;
@@ -53,14 +50,12 @@ export function BriefingSession({
   openingTitle,
   sideOverride,
   lang,
-  theme,
   resumeKey,
   onComplete,
   onClose,
   finalCtaLabel,
 }: BriefingSessionProps) {
   const { coachId } = useAppStore();
-  const activeTheme = theme ?? getOpeningDifficultyMeta(1, lang);
   const initialCheckpoint = useMemo(() => {
     const saved = loadLessonCheckpoint(resumeKey);
     if (!saved || briefing.steps.length === 0) return null;
@@ -867,18 +862,11 @@ export function BriefingSession({
                       }
                     }}
                     aria-label={`Step ${idx + 1}`}
-                    style={
+                    className={`h-2.5 rounded-full transition-colors ${
                       isCurrent
-                        ? { backgroundColor: activeTheme.stepLightHex }
+                        ? 'cursor-default bg-[#a6d973]'
                         : isDone
-                          ? { backgroundColor: activeTheme.hex }
-                          : undefined
-                    }
-                    className={`h-2.5 rounded-full transition-[opacity,background-color] ${
-                      isCurrent
-                        ? 'cursor-default'
-                        : isDone
-                          ? 'cursor-pointer hover:brightness-110'
+                          ? 'cursor-pointer bg-[#81b64c] hover:bg-[#95ca60]'
                           : 'cursor-default bg-[#242934]'
                     }`}
                   />
@@ -904,11 +892,8 @@ export function BriefingSession({
         </div>
       </div>
 
-      {/* RIGHT: Focused Coach Storyboard Panel synced to Opening Color */}
-      <div
-        style={{ backgroundImage: activeTheme.panelWash }}
-        className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]"
-      >
+      {/* RIGHT: Focused Coach Storyboard Panel (Zero bullet clutter!) */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-2xl bg-[#242934] p-5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[530px]">
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-0.5">
           {/* Clean Header (Chapter label when in multi-chapter storyboard, zero subtitle bloat!) */}
           <div className="flex items-center justify-between gap-2 border-b border-white/8 pb-3">
@@ -922,7 +907,7 @@ export function BriefingSession({
                 disabled={isAnimating}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#1b1f27] px-2.5 py-1.5 text-xs font-black text-[#dce4f0] transition hover:bg-[#2e3442] disabled:opacity-45"
               >
-                <RotateCcw className="h-3.5 w-3.5" style={{ color: activeTheme.textColor }} />
+                <RotateCcw className="h-3.5 w-3.5 text-[#26c2a3]" />
                 <span>{lang === 'ru' ? 'Повторить' : lang === 'uk' ? 'Повторити' : 'Replay'}</span>
               </button>
             )}
@@ -1109,10 +1094,7 @@ export function BriefingSession({
                           isOpen ? (
                             <Undo2 className="h-3.5 w-3.5 shrink-0 text-[#9aa6ba]" />
                           ) : (
-                            <Play
-                              className="h-3.5 w-3.5 shrink-0 fill-current"
-                              style={{ color: activeTheme.hex }}
-                            />
+                            <Play className="h-3.5 w-3.5 shrink-0 fill-current text-[#81b64c]" />
                           )
                         ) : (
                           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#9aa6ba]" />
@@ -1224,10 +1206,7 @@ export function BriefingSession({
                   </>
                 ) : (
                   <>
-                    <Play
-                      className="h-3.5 w-3.5 shrink-0 fill-current"
-                      style={{ color: activeTheme.hex }}
-                    />
+                    <Play className="h-3.5 w-3.5 shrink-0 fill-current text-[#81b64c]" />
                     <span className="truncate">{step.proofDemo.label}</span>
                   </>
                 )}
@@ -1286,10 +1265,7 @@ export function BriefingSession({
                     key={i}
                     className="flex items-start gap-2.5 text-[13.5px] font-medium leading-[1.55] text-[#cbd5e1]"
                   >
-                    <span
-                      className="mt-0.5 shrink-0 font-mono text-xs font-bold"
-                      style={{ color: activeTheme.textColor }}
-                    >
+                    <span className="mt-0.5 shrink-0 font-mono text-xs font-bold text-[#81b64c]">
                       {i + 1}.
                     </span>
                     <span>
@@ -1465,7 +1441,7 @@ export function BriefingSession({
                 type="button"
                 disabled={!canAdvance}
                 onClick={handleNext}
-                className={`btn-tactile ${activeTheme.btnClass} flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black disabled:opacity-40`}
+                className="btn-tactile btn-green flex flex-1 items-center justify-center gap-2 rounded-xl py-3.5 text-base font-black disabled:opacity-40"
               >
                 <span className="truncate">{primaryNextLabel}</span>
                 <ArrowRight className="h-5 w-5 shrink-0" strokeWidth={2.8} />

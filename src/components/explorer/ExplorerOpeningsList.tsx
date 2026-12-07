@@ -120,13 +120,13 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
                 onHoverArrow(null);
                 onPlayEngineMove(engineContinuation.uci);
               }}
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#81b64c]/30 bg-[#222c26] px-3 py-2.5 text-left transition hover:border-[#81b64c]/65 hover:bg-[#28362d]"
+              className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#223225] px-3 py-2.5 text-left transition hover:bg-[#2a3f2d]"
             >
               <div className="flex items-center gap-2.5">
                 <span className="font-mono text-[14px] font-black text-[#b8ec81]">
                   {engineContinuation.san}
                 </span>
-                <span className="text-[12.5px] font-bold text-[#c4d5c6]">
+                <span className="text-[12.5px] font-bold text-[#cfe4c8]">
                   {lang === 'ru'
                     ? 'Лучший ход по Stockfish'
                     : lang === 'uk'
@@ -141,7 +141,7 @@ export const ExplorerOpeningsList = memo(function ExplorerOpeningsList({
               )}
             </button>
           ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-white/6 bg-[#1f242f] px-3 py-2.5 text-[12.5px] font-bold text-[#8a96ab]">
+            <div className="flex items-center gap-2 rounded-xl bg-[#242934] px-3 py-2.5 text-[12.5px] font-bold text-[#8a96ab]">
               <span className="h-2 w-2 animate-pulse rounded-full bg-[#81b64c]" />
               <span>
                 {lang === 'ru'

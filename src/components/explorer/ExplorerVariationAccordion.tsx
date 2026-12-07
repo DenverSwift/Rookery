@@ -4,7 +4,6 @@ import { MiniBoard } from '../chess/MiniBoard';
 import { MoveTreeRenderer } from './MoveTreeRenderer';
 import { localizeVariationName } from '../../i18n/openingNames';
 import { formatCountWord } from '../../i18n/translations';
-import type { OpeningDifficultyMeta } from '../../data/openingDifficulty';
 import type { EngineContinuationBrief } from './ExplorerOpeningsList';
 import type { Lang, MoveTreeNode, OpeningVariation, Side } from '../../types/chess';
 
@@ -18,7 +17,6 @@ interface ExplorerVariationAccordionProps {
   activePathIds: Set<string>;
   isLeafOrOffBook: boolean;
   engineContinuation: EngineContinuationBrief | null;
-  accentMeta?: OpeningDifficultyMeta | null;
   orientation: Side;
   lang: Lang;
   pickVariationLabel: string;
@@ -43,7 +41,6 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
   activePathIds,
   isLeafOrOffBook,
   engineContinuation,
-  accentMeta,
   orientation,
   lang,
   pickVariationLabel,
@@ -98,29 +95,14 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
           const isCurrentVar = activeVarId === v.id;
           const roots = workingTrees[v.id] ?? v.tree;
 
-          const accentHex = accentMeta?.hex ?? '#26c2a3';
-          const accentText = accentMeta?.textColor ?? '#6ee7d0';
-          const accentSoftBg = accentMeta?.softBg ?? 'rgba(38, 194, 163, 0.16)';
-          const accentBtnBg = accentMeta?.btnBg ?? '#26c2a3';
-          const accentBtnText = accentMeta?.btnTextColor ?? '#ffffff';
-
           return (
             <div
               key={v.id}
-              style={
-                isOpen && isCurrentVar
-                  ? { borderColor: accentHex }
-                  : undefined
-              }
-              className={`shrink-0 overflow-hidden rounded-2xl border-2 transition-colors ${
-                isOpen && isCurrentVar
-                  ? 'bg-[#2a313f]'
-                  : isOpen
-                    ? 'border-[#3d4658] bg-[#2a303d]'
-                    : 'border-transparent bg-[#2a303d] hover:bg-[#313847]'
+              className={`shrink-0 overflow-hidden rounded-2xl transition-colors ${
+                isOpen ? 'bg-[#2c3342]' : 'bg-[#2a303d] hover:bg-[#313847]'
               }`}
             >
-              {/* Variation Card Header (same crisp visual clarity as Branch Picker cards!) */}
+              {/* Variation Card Header — calm solid dark card, always Rookery Green accent, zero borders */}
               <button
                 type="button"
                 onMouseEnter={() => {
@@ -142,10 +124,7 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                     <span className="truncate text-[15px] font-black text-white">
                       {localizeVariationName(v.name, lang)}
                     </span>
-                    <span
-                      style={{ backgroundColor: accentSoftBg, color: accentText }}
-                      className="rounded-md px-1.5 py-0.5 font-mono text-[11.5px] font-extrabold"
-                    >
+                    <span className="rounded-md bg-[#223225] px-1.5 py-0.5 font-mono text-[11.5px] font-extrabold text-[#b0ec74]">
                       {v.trigger}
                     </span>
                   </div>
@@ -153,11 +132,9 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                   <div className="mt-2 flex items-center gap-2">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#181c24]">
                       <div
-                        className="h-full rounded-full"
+                        className="h-full rounded-full bg-[#81b64c]"
                         style={{
                           width: `${Math.min(100, Math.max(10, Math.round((v.lineCount / Math.max(1, totalLineCount)) * 100)))}%`,
-                          backgroundColor: accentHex,
-                          opacity: 0.85,
                         }}
                       />
                     </div>
@@ -168,12 +145,11 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                 </div>
 
                 <span
-                  style={
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
                     isOpen
-                      ? { backgroundColor: accentBtnBg, color: accentBtnText }
-                      : { backgroundColor: accentSoftBg, color: accentText }
-                  }
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:brightness-125"
+                      ? 'bg-[#81b64c] text-white'
+                      : 'bg-[#222834] text-[#98a4b8] group-hover:bg-[#384052] group-hover:text-white'
+                  }`}
                 >
                   <ChevronRight
                     className={`h-4.5 w-4.5 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}
@@ -182,20 +158,19 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                 </span>
               </button>
 
-              {/* Inline Dropdown Move Tree right below the variation header */}
+              {/* Inline Move Tree inside expanded variation */}
               {isOpen && (
-                <div className="border-t border-white/8 bg-[#1c212b] p-3">
+                <div className="border-t border-white/8 bg-[#1b1f27] p-3">
                   <MoveTreeRenderer
                     nodes={roots}
                     activeNodeId={isCurrentVar ? activeNodeId : null}
                     activePathIds={isCurrentVar ? activePathIds : new Set()}
-                    accentMeta={accentMeta}
                     onSelectNode={(node) => onSelectTreeNode(v.id, node)}
                     onHoverNode={onHoverTreeNode}
                     onDeleteTempNode={(nodeId) => onDeleteTempNode(v.id, nodeId)}
                   />
 
-                  {/* Compact Stockfish continuation when user reached end of this book line or went off-book */}
+                  {/* Stockfish continuation when at end of book line or off-book */}
                   {isCurrentVar && isLeafOrOffBook && engineContinuation && (
                     <div className="mt-3 border-t border-white/8 pt-2.5">
                       {!engineContinuation.thinking && engineContinuation.uci.length >= 4 ? (
@@ -213,14 +188,14 @@ export const ExplorerVariationAccordion = memo(function ExplorerVariationAccordi
                             onHoverArrow(null);
                             onPlayEngineMove(engineContinuation.uci);
                           }}
-                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#81b64c]/30 bg-[#222c26] px-3 py-2 text-left transition hover:border-[#81b64c]/65 hover:bg-[#28362d]"
+                          className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#223225] px-3 py-2 text-left transition hover:bg-[#2a3f2d]"
                         >
                           <div className="flex items-center gap-2">
                             <Cpu className="h-3.5 w-3.5 text-[#81b64c]" />
                             <span className="font-mono text-[13px] font-black text-[#b8ec81]">
                               {engineContinuation.san}
                             </span>
-                            <span className="text-xs font-bold text-[#c4d5c6]">
+                            <span className="text-xs font-bold text-[#cfe4c8]">
                               {lang === 'ru'
                                 ? 'Продолжить по Stockfish'
                                 : lang === 'uk'

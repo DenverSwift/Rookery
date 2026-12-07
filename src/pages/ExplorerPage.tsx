@@ -27,7 +27,6 @@ import {
   loadOpeningsIndex,
   prefetchFamilyTree,
 } from '../data/openingsLoader';
-import { getOpeningDifficulty, getOpeningDifficultyMeta } from '../data/openingDifficulty';
 import { db } from '../db/database';
 import { ChessBoard, type BoardArrow } from '../components/chess/ChessBoard';
 import { EvalBar } from '../components/chess/EvalBar';
@@ -1565,7 +1564,9 @@ export function ExplorerPage() {
   );
 
   const courseTargetFamilyId =
-    loadedFamily?.id ?? pendingFamilySummary?.id ?? recognizedFreeFamily?.id ?? null;
+    loadedFamily?.id ??
+    pendingFamilySummary?.id ??
+    (matchingStartFamilies.length === 1 ? matchingStartFamilies[0].id : null);
 
   const openCourse = useCallback(() => {
     if (!courseTargetFamilyId) return;
@@ -1627,10 +1628,6 @@ export function ExplorerPage() {
   }
 
   const evalBadgeText = currentEval ? formatEvalLabel(currentEval.cp, currentEval.mate) : '0.0';
-  const activeDiffTarget = loadedFamily ?? pendingFamilySummary ?? recognizedFreeFamily;
-  const activeFamilyDiff = activeDiffTarget
-    ? getOpeningDifficultyMeta(getOpeningDifficulty(activeDiffTarget), lang)
-    : null;
   const canStepBack = isFreeStartMode
     ? freeMoves.length > 0
     : Boolean(activeNodeId || (loadedFamily && loadedFamily.rootMoves.length > 0));
@@ -1730,7 +1727,7 @@ export function ExplorerPage() {
             <button
               type="button"
               onClick={openCourse}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#81b64c]/35 bg-[#81b64c]/15 px-3 py-2 text-xs font-extrabold text-[#a6dc6e] transition hover:bg-[#81b64c]/25"
+              className="btn-tactile btn-green inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black"
             >
               <BookOpen className="h-3.5 w-3.5" strokeWidth={2.5} />
               <span className="hidden sm:inline">
@@ -1855,12 +1852,9 @@ export function ExplorerPage() {
 
       {/* RIGHT: Opening Explorer Inspector */}
       <section className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#242934] shadow-[0_8px_24px_rgba(0,0,0,0.35)] lg:h-[min(calc(100vh-36px),800px)] lg:min-w-[400px] lg:max-w-[540px]">
-        {/* === UNIFIED HEADER === */}
-        <div
-          style={activeFamilyDiff ? { backgroundImage: activeFamilyDiff.panelWash } : undefined}
-          className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-3.5 py-3"
-        >
-          {/* Row 1: Opening Switcher + Calm Course Pill + Inline Eval */}
+        {/* === UNIFIED HEADER (Calm solid dark surface, always Rookery Green CTA!) === */}
+        <div className="flex shrink-0 flex-col gap-2.5 rounded-t-2xl border-b border-white/8 bg-[#20252f] px-3.5 py-3">
+          {/* Row 1: Opening Switcher + Always-Green Course CTA */}
           <div className="flex items-center gap-2">
             <CustomSelect
               value={isFreeStartMode ? 'start' : familyId}
@@ -1877,7 +1871,7 @@ export function ExplorerPage() {
                 }
               }}
               ariaLabel="Opening"
-              accent={activeFamilyDiff?.selectAccent ?? 'green'}
+              accent="green"
               searchPlaceholder={t.library.searchPlaceholder}
               hideTriggerBadge
               className="min-w-0 flex-1"
@@ -1888,7 +1882,7 @@ export function ExplorerPage() {
               <button
                 type="button"
                 onClick={openCourse}
-                className={`btn-tactile ${activeFamilyDiff?.btnClass ?? 'btn-green'} inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-black`}
+                className="btn-tactile btn-green inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-black"
                 title={
                   lang === 'ru'
                     ? 'Открыть курс дебюта'
@@ -1930,20 +1924,8 @@ export function ExplorerPage() {
                     key={m.id}
                     type="button"
                     onClick={() => setTreeViewMode(m.id)}
-                    style={
-                      active && activeFamilyDiff
-                        ? {
-                            backgroundColor: activeFamilyDiff.softBg,
-                            color: activeFamilyDiff.textColor,
-                          }
-                        : undefined
-                    }
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold transition ${
-                      active
-                        ? activeFamilyDiff
-                          ? ''
-                          : 'bg-[#26c2a3]/20 text-[#5ce1c6]'
-                        : 'text-[#8e9bb0] hover:text-white'
+                      active ? 'bg-[#323949] text-white' : 'text-[#8e9bb0] hover:text-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -2072,23 +2054,13 @@ export function ExplorerPage() {
                               if (target) handleSelectTreeNode(activeVariation.id, target, true);
                             }
                           }}
-                          style={
-                            isActive && !step.isTemp && activeFamilyDiff
-                              ? {
-                                  backgroundColor: activeFamilyDiff.softBg,
-                                  color: activeFamilyDiff.textColor,
-                                }
-                              : undefined
-                          }
                           className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[12px] font-extrabold transition ${
                             isActive
                               ? step.isTemp
-                                ? 'bg-[#ffa459]/22 text-[#ffd4ad]'
-                                : activeFamilyDiff
-                                  ? ''
-                                  : 'bg-[#26c2a3]/22 text-[#6ee7d0]'
+                                ? 'bg-[#332d1e] text-[#f7d875]'
+                                : 'bg-[#81b64c] text-white'
                               : step.isTemp
-                                ? 'text-[#d9b696] hover:bg-[#2c2732] hover:text-white'
+                                ? 'text-[#d9b672] hover:bg-[#2c2732] hover:text-white'
                                 : 'text-[#cbd5e1] hover:bg-[#2a3140] hover:text-white'
                           }`}
                         >
@@ -2154,7 +2126,7 @@ export function ExplorerPage() {
                         state: { preserveOrientation: orientation },
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded-md border border-[#26c2a3]/30 bg-[#26c2a3]/12 px-2 py-0.5 text-[11px] font-extrabold text-[#6ee7d0] transition hover:bg-[#26c2a3]/22"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#223225] px-2 py-0.5 text-[11px] font-extrabold text-[#b0ec74] transition hover:bg-[#2b402f]"
                   >
                     <ArrowLeft className="h-3 w-3" />
                     <span>
@@ -2169,103 +2141,104 @@ export function ExplorerPage() {
           )}
         </div>
 
-        {/* === OFF-BOOK COACH DEVIATION CARD (Rendered ONLY when off-book; fixed min-height = 0 layout shift!) === */}
+        {/* === OFF-BOOK COACH SPEECH BUBBLE (Signature white speech bubble with tail, zero dark bordered box!) === */}
         {isOffBook && (
-          <div className="shrink-0 border-b border-white/8 bg-[#222430] px-3.5 py-3">
-            <div className="flex min-h-[104px] flex-col justify-between gap-2.5 rounded-2xl border border-[#ffa459]/30 bg-[#1b1e28] p-3">
-              <div className="flex items-start gap-2.5">
-                <CoachAvatar mood={offBookMood} size="sm" interactive />
-                <div className="min-w-0 flex-1">
-                  {offBookEvaluating && !feedback ? (
-                    <div className="flex flex-col gap-1.5 pt-0.5">
-                      <div className="flex items-center gap-2 text-[13px] font-extrabold text-[#cbd5e1]">
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-[#ffa459]" />
-                        <span>
-                          {lang === 'ru'
-                            ? 'Вне теории — оцениваю ход…'
-                            : lang === 'uk'
-                              ? 'Поза теорією — оцінюю хід…'
-                              : 'Out of book — evaluating move…'}
-                        </span>
-                      </div>
-                      <div className="h-3 w-3/4 animate-pulse rounded bg-white/8" />
-                    </div>
-                  ) : feedback ? (
-                    <>
-                      <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                        <MoveRatingBadge rating={feedback.rating} size="xs" />
-                        <span className="font-mono text-[13px] font-black text-white">
-                          {lastStep ? formatPlySan(lastStep.ply, lastStep.san) : feedback.playedSan}
-                        </span>
-                        <span
-                          className="rounded-md px-1.5 py-0.5 text-[10.5px] font-black text-white"
-                          style={{ backgroundColor: RATING_META[feedback.rating].bg }}
-                        >
-                          {t.ratings[feedback.rating]}
-                        </span>
-                      </div>
-                      <p className="line-clamp-2 text-[12.5px] font-medium leading-relaxed text-[#c6d1e3]">
-                        <RichChessText
-                          text={feedback.message}
-                          theme="dark"
-                          boardFen={currentFen}
-                          interactiveMoves={explorerInteractiveMoves}
-                          onHoverMove={setHoverMoveRef}
-                        />
-                      </p>
-                    </>
-                  ) : (
-                    <p className="pt-1 text-[13px] font-bold text-[#c6d1e3]">
-                      {lang === 'ru'
-                        ? 'Вы вышли за пределы дебютной теории.'
-                        : lang === 'uk'
-                          ? 'Ви вийшли за межі дебютної теорії.'
-                          : 'You left opening book theory.'}
-                    </p>
-                  )}
-                </div>
-              </div>
+          <div className="shrink-0 border-b border-white/8 bg-[#20252f] px-3.5 py-3">
+            <div className="flex items-start gap-3">
+              <CoachAvatar mood={offBookMood} size="md" interactive />
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleReturnToTheory}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#2a3140] px-3 py-1.5 text-xs font-extrabold text-[#dce4f0] transition hover:border-[#26c2a3]/60 hover:bg-[#333c4e] hover:text-white"
-                >
-                  <CornerUpLeft className="h-3.5 w-3.5 text-[#5ce1c6]" />
-                  <span>
-                    {lang === 'ru'
-                      ? 'Вернуться в теорию'
-                      : lang === 'uk'
-                        ? 'Повернутись у теорію'
-                        : 'Return to theory'}
-                  </span>
-                </button>
+              <div className="relative min-w-0 flex-1 rounded-2xl bg-white px-4 py-3 text-[#1b1f27] shadow-[0_4px_0_rgba(0,0,0,0.28)]">
+                <span
+                  className="pointer-events-none absolute top-5 -left-1.5 h-3 w-3 rotate-45 rounded-[2px] bg-white"
+                  aria-hidden="true"
+                />
 
-                {canShowBetterAlternative && feedback?.bestUci && feedback.bestSan && (
-                  <button
-                    type="button"
-                    onMouseEnter={() =>
-                      setHoverArrow({
-                        from: feedback.bestUci!.slice(0, 2),
-                        to: feedback.bestUci!.slice(2, 4),
-                        color: GREEN_BEST_ARROW,
-                      })
-                    }
-                    onMouseLeave={() => setHoverArrow(null)}
-                    onClick={handleShowBestOnBoard}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#81b64c]/40 bg-[#81b64c]/18 px-3 py-1.5 text-xs font-extrabold text-[#b8ec81] transition hover:bg-[#81b64c]/30"
-                  >
-                    <Play className="h-3 w-3 fill-current" />
+                {offBookEvaluating && !feedback ? (
+                  <div className="flex items-center gap-2 py-1 text-[13.5px] font-extrabold text-[#475569]">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#81b64c]" />
                     <span>
                       {lang === 'ru'
-                        ? `Лучше было: ${feedback.bestSan}`
+                        ? 'Вне теории — оцениваю ход…'
                         : lang === 'uk'
-                          ? `Краще було: ${feedback.bestSan}`
-                          : `Better was: ${feedback.bestSan}`}
+                          ? 'Поза теорією — оцінюю хід…'
+                          : 'Out of book — evaluating move…'}
+                    </span>
+                  </div>
+                ) : feedback ? (
+                  <>
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <MoveRatingBadge rating={feedback.rating} size="xs" />
+                      <span className="font-mono text-[13.5px] font-black text-[#151a22]">
+                        {lastStep ? formatPlySan(lastStep.ply, lastStep.san) : feedback.playedSan}
+                      </span>
+                      <span
+                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-black text-white"
+                        style={{ backgroundColor: RATING_META[feedback.rating].bg }}
+                      >
+                        {t.ratings[feedback.rating]}
+                      </span>
+                    </div>
+                    <p className="text-[13px] font-bold leading-snug text-[#2c3444]">
+                      <RichChessText
+                        text={feedback.message}
+                        theme="light"
+                        boardFen={currentFen}
+                        interactiveMoves={explorerInteractiveMoves}
+                        onHoverMove={setHoverMoveRef}
+                      />
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[13px] font-bold text-[#2c3444]">
+                    {lang === 'ru'
+                      ? 'Вы вышли за пределы дебютной теории.'
+                      : lang === 'uk'
+                        ? 'Ви вийшли за межі дебютної теорії.'
+                        : 'You left opening book theory.'}
+                  </p>
+                )}
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleReturnToTheory}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#eef2f7] px-2.5 py-1 text-xs font-extrabold text-[#2c3444] transition hover:bg-[#dce4ee]"
+                  >
+                    <CornerUpLeft className="h-3.5 w-3.5 text-[#5c8a31]" />
+                    <span>
+                      {lang === 'ru'
+                        ? 'В теорию'
+                        : lang === 'uk'
+                          ? 'У теорію'
+                          : 'Back to book'}
                     </span>
                   </button>
-                )}
+
+                  {canShowBetterAlternative && feedback?.bestUci && feedback.bestSan && (
+                    <button
+                      type="button"
+                      onMouseEnter={() =>
+                        setHoverArrow({
+                          from: feedback.bestUci!.slice(0, 2),
+                          to: feedback.bestUci!.slice(2, 4),
+                          color: GREEN_BEST_ARROW,
+                        })
+                      }
+                      onMouseLeave={() => setHoverArrow(null)}
+                      onClick={handleShowBestOnBoard}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#81b64c] px-2.5 py-1 text-xs font-black text-white transition hover:bg-[#72a63f]"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      <span>
+                        {lang === 'ru'
+                          ? `Лучше: ${feedback.bestSan}`
+                          : lang === 'uk'
+                            ? `Краще: ${feedback.bestSan}`
+                            : `Best: ${feedback.bestSan}`}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -2307,7 +2280,6 @@ export function ExplorerPage() {
                 activePathIds={activePathIds}
                 isLeafOrOffBook={isLeafOrOffBook}
                 engineContinuation={engineContinuation}
-                accentMeta={activeFamilyDiff}
                 orientation={orientation}
                 lang={lang}
                 pickVariationLabel={t.explorer.pickVariation}
