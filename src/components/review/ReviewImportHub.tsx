@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import {
-  AlertTriangle,
   ArrowUpDown,
-  ArrowUpRight,
   Check,
   Clock,
   Copy,
@@ -34,7 +31,6 @@ import {
   type ImportedGameRaw,
 } from '../../engine/gameImporter';
 import { classifyGameOpening } from '../../engine/gameOpeningAnalyzer';
-import { buildReviewInsights } from '../../engine/reviewInsights';
 import { localizeOpeningName } from '../../i18n/openingNames';
 import { INITIAL_FEN } from '../../utils/chessHelpers';
 import type { FullGameReviewRecord, Lang, OpeningFamilySummary, Side } from '../../types/chess';
@@ -254,8 +250,6 @@ export function ReviewImportHub({
   onOpenSavedReview,
   onDeleteSavedReview,
 }: ReviewImportHubProps) {
-  const navigate = useNavigate();
-
   // Persistent account, cached fetched games, favorites, view mode
   const [account, setAccount] = useState<ConnectedAccount | null>(() => readJson<ConnectedAccount | null>(STORAGE_ACCOUNT, null));
   const [fetchedGames, setFetchedGames] = useState<ImportedGameRaw[]>(() => readJson<ImportedGameRaw[]>(STORAGE_CACHED_GAMES, []));
@@ -602,12 +596,6 @@ export function ReviewImportHub({
 
     return items;
   }, [families, favoriteIds, fetchedGames, lang, savedReviews]);
-
-  const insights = useMemo(
-    () => buildReviewInsights(savedReviews.filter((r) => r.source !== 'sample')),
-    [savedReviews],
-  );
-  const topLeak = insights?.topLeaks[0] ?? null;
 
   const favoritesCount = useMemo(() => allItems.filter((i) => i.isFavorite).length, [allItems]);
   const analyzedCount = useMemo(() => allItems.filter((i) => Boolean(i.savedReview)).length, [allItems]);
@@ -1071,36 +1059,6 @@ export function ReviewImportHub({
           </div>
         )}
       </div>
-
-      {/* Subtle 1-Line Opening Leak Shortcut (shown ONLY when user has real reviewed games with a leak) */}
-      {topLeak && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#242934] px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5 text-xs font-extrabold">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#f08030]" />
-            <span className="text-[#98a4b8]">
-              {lang === 'ru'
-                ? 'Чаще всего проседает дебют:'
-                : lang === 'uk'
-                  ? 'Найчастіше просідає дебют:'
-                  : 'Top opening leak:'}
-            </span>
-            <span className="truncate text-white">
-              {localizeOpeningName(topLeak.familyId, topLeak.familyName, lang)}
-            </span>
-            <span className="rounded-md bg-[#332d1e] px-1.5 py-0.5 font-mono text-[11px] font-black text-[#f7d875]">
-              {topLeak.avgAccuracy.toFixed(0)}%
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(`/opening/${topLeak.familyId}?side=${topLeak.side}`)}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#2e3442] px-2.5 py-1 text-xs font-extrabold text-[#dce4f0] transition hover:bg-[#384052] hover:text-white"
-          >
-            <span>{lang === 'ru' ? 'Открыть курс' : lang === 'uk' ? 'Відкрити курс' : 'Open course'}</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* === 3. MAIN CONTENT: Honest Variant 3 Empty State | Mini-Board Cards Grid | Chess.com Clean Rows === */}
       {allItems.length === 0 ? (

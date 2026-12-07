@@ -128,7 +128,8 @@ Every item below was explicitly corrected and confirmed by the product owner. Vi
    - No `Переход → ...` pill or next-move chip row (`2. Nf3`, `2. f4`, …) above the openings list.
    - No redundant variation/ECO pill (`Принятый · C33–C39`) under the PGN strip.
    - No premature `Курс ↗` button on ambiguous Move-1 positions (show only when an opening is selected or uniquely matched).
-5. **`Анализ` (`/review`) Hub Standards:**
-   - Zero mock sample games; default state before connecting an account is an honest empty state over calm Variant-3 mini-board silhouettes.
+5. **`Анализ` (`/review`) Hub & Game Review Standards:**
+   - Zero mock sample games; default state before connecting an account is an honest full-height empty state over calm Variant-3 mini-board silhouettes.
    - Action CTA on unreviewed games reads **`Анализировать`** (`Аналізувати` / `Analyze`), never noun `Анализ`.
-   - Inspired by Chess.com's game history (mini-board, time control icon + duration, stacked White/Black players + ratings, opening + move count + termination, `1/0` + W/L/D badge, accuracy or `Анализировать`, date, favorite star, Grid/List switcher, filters & sort) without Chess.com's clutter.
+   - Hub follows Chess.com's game history (mini-board, time control icon + duration, stacked White/Black players + ratings, opening + move count + termination, `1/0` + W/L/D badge, accuracy or `Анализировать`, date, favorite star, Grid/List switcher, filters & sort) without Chess.com's clutter.
+   - Active Game Review (`ReviewPage.tsx`) follows Chess.com's clean 2-step flow (**Summary** → `Начать разбор` → **Walkthrough** with `→ Следующий`, 2-column Maestro notation, bottom `EvalGraph`, 5-button playback) — **NO course links (`Курс ↗`), NO phase breakdown cards, NO puzzle-export bloat, NO rating-estimate clutter**.
